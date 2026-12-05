@@ -18,6 +18,8 @@ export function createModelFooter(options: {
   slots(): HostSlotsService | null
   schedule(): void
   dismiss(): void
+  /** Swap the card between the root rows and the contributed detail pane. */
+  displayPane(pane: HTMLElement | null): boolean
   /** Hand the focus back to the picker's trigger once a dialog is gone. */
   restoreFocus(): void
   /** Whether the seat refuses selection changes right now (a model selection is in flight). */
@@ -39,6 +41,8 @@ export function createModelFooter(options: {
     slots: options.slots,
     locked: options.locked,
     dismiss: options.dismiss,
+    displayPane: options.displayPane,
+    restoreFocus: options.restoreFocus,
     notice: (text) => toast.show({ text }),
     schedule: options.schedule,
   })
@@ -75,6 +79,7 @@ export function createModelFooter(options: {
       teamMode.refresh()
       pluginOptions.refresh()
     },
+    closePane: pluginOptions.closePane,
     dispose() {
       teamMode.dispose()
       pluginOptions.dispose()

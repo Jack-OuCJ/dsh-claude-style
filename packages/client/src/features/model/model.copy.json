@@ -23,5 +23,6 @@
   "teamDisableCancel": { "zh": "取消", "en": "Cancel" },
   "teamDisableConfirm": { "zh": "确认停用", "en": "Disable" },
   "teamDisableClose": { "zh": "关闭", "en": "Close" },
-  "pluginPaneUnsupported": { "zh": "当前模型选择器无法直接打开此项设置面板，请先关闭「重绘模型选择器」后操作。", "en": "This option opens a native model-menu settings pane. Turn off Model picker restyle first to open it." }
+  "pluginPaneUnavailable": { "zh": "此设置面板暂不可用。", "en": "This settings pane is unavailable." },
+  "pluginPaneBack": { "zh": "返回模型菜单", "en": "Back to model menu" }
 }

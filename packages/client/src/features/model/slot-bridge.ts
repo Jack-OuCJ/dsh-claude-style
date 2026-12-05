@@ -74,7 +74,8 @@ export interface BridgeSink {
 export interface SlotBridge {
   attach(sink: BridgeSink): number
   publish(id: number, next: Partial<BridgeSink>): void
-  detach(id: number): void
+  /** Release this participant and all of its attached sinks. */
+  dispose(): void
   /** How many registration changes one watched slot has seen: render signatures carry it. */
   revision(key: string): number
 }
@@ -413,9 +414,7 @@ function acquireBridgeHub(ctx: HostContext, schedule: () => void): BridgeHub {
   return hub
 }
 
-function releaseBridgeHub(hub: BridgeHub, schedule: () => void, sinkId: number): void {
-  const removed = hub.sinks.delete(sinkId)
-  if (removed) hub.notify()
+function releaseBridgeHub(hub: BridgeHub, schedule: () => void): void {
   hub.schedules.delete(schedule)
   hub.refs -= 1
   if (hub.refs <= 0) {
@@ -435,10 +434,15 @@ function releaseBridgeHub(hub: BridgeHub, schedule: () => void, sinkId: number):
  * registry in the injected scope; the bridge registration rides that scope).
  */
 export function acquireSlotBridge(ctx: HostContext, schedule: () => void): SlotBridge {
-  const hub = acquireBridgeHub(ctx, schedule)
+  // Each participant independently leaves the hub even if its scheduler is shared.
+  const wake = () => schedule()
+  const hub = acquireBridgeHub(ctx, wake)
+  const sinkIds = new Set<number>()
+  let disposed = false
   return {
     attach(sink) {
       const id = ++nextSinkId
+      sinkIds.add(id)
       hub.sinks.set(id, { ...sink, cells: [...sink.cells] })
       syncWatches(hub)
       hub.notify()
@@ -466,8 +470,13 @@ export function acquireSlotBridge(ctx: HostContext, schedule: () => void): SlotB
       }
       if (changed) hub.notify()
     },
-    detach(id) {
-      releaseBridgeHub(hub, schedule, id)
+    dispose() {
+      if (disposed) return
+      disposed = true
+      for (const id of sinkIds) hub.sinks.delete(id)
+      sinkIds.clear()
+      hub.notify()
+      releaseBridgeHub(hub, wake)
       syncWatches(hub)
     },
     revision(key) {

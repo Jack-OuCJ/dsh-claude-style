@@ -134,7 +134,7 @@ export interface HostShortcutsService {
 /** `inject` waits for slot declaration; both registration calls return their undo function (D76). */
 export interface HostSlotsService {
   entries(key: string): HostSlotRegistration[]
-  /** The entries a list slot renders: one per id, the winner of each, as its owner reads them. */
+  /** The winning entries as their owner reads them, one per id in a list or key in a keyed slot. */
   entriesOfSlot(key: string): HostSlotRegistration[]
   inject(key: string, callback: () => (() => void) | void): () => void
   register(options: HostSlotOptions, component: unknown): () => void
@@ -162,7 +162,7 @@ export interface HostSidebarPins {
 /** One registered slot entry: how it was declared, the component the owner renders, and the store it hands out. */
 export interface HostSlotRegistration {
   /** A label is a string or a thunk the owner re-reads on every projection, so it follows the locale. */
-  options: { id?: string, label?: string | (() => string), priority?: number }
+  options: { id?: string, key?: string, label?: string | (() => string), priority?: number }
   /** The React component the slot's owner renders for this entry. */
   component?: unknown
   /** The dictionary namespace the owner binds into the entry's `t` prop. */
