@@ -153,6 +153,31 @@ export interface HostSlotOptions {
   label?(): string
 }
 
+/** The host model menu's session-scoped list of option rows (D3). */
+export const MODEL_OPTIONS_SLOT_KEY = 'conversation.input.model.options'
+
+/** The host model menu's keyed detail panes, when declared by the composer (D3). */
+export const MODEL_PANE_SLOT_KEY = 'conversation.input.model.pane'
+
+/** Controls supplied to the host's model option rows and detail panes (D3). */
+export interface HostModelMenuControls {
+  locked: boolean
+  /** Close the menu and return focus to the model trigger. */
+  dismiss(): void
+  reportFailure(message: string): void
+}
+
+/** The keyed detail pane and its accessible title (D3). */
+export interface HostModelPaneRef {
+  key: string
+  title: string
+}
+
+/** The list slot also lets an option open its keyed detail pane (D3). */
+export interface HostModelMenuOptionProps extends HostModelMenuControls {
+  openPane(pane: HostModelPaneRef): void
+}
+
 /** The sidebar's pin list, as its registration's business face hands it out: the unpinned panel ids (held in memory until the host plugin reloads) and the one write. */
 export interface HostSidebarPins {
   unpinned: HostSnapshotSource<readonly string[]>

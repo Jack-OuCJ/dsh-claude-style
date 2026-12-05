@@ -41,8 +41,10 @@ test('leaves a closed level-2 picker alone until it holds a query', () => {
   const forget = vi.fn()
   let query = false
   const sub = makeSub(forget, () => query)
+  const onClose = vi.fn()
   const cards = createModelCards({
     onOpen() {},
+    onClose,
     createSub: () => sub,
     anchor: () => null,
     trigger: () => null,
@@ -51,6 +53,7 @@ test('leaves a closed level-2 picker alone until it holds a query', () => {
   cards.ensureChrome()
   cards.closeAll()
   expect(forget).not.toHaveBeenCalled()
+  expect(onClose).not.toHaveBeenCalled()
 
   query = true
   cards.closeAll()
