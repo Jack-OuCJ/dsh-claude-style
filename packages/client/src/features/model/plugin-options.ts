@@ -2,15 +2,12 @@ import { buildElement } from '@dsh-claude-style/engine/dom'
 import { MODEL_MENU_PANE_ATTRIBUTE, MODEL_PLUGIN_OPTION_ID_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
 import { currentSessionId } from '@dsh-claude-style/engine/host'
 import type { HostContext } from '@dsh-claude-style/engine/host'
-import type { HostSlotRegistration, HostSlotsService } from '@dsh-claude-style/contracts/services'
+import { MODEL_OPTIONS_SLOT_KEY, MODEL_PANE_SLOT_KEY } from '@dsh-claude-style/contracts/services'
+import type { HostModelMenuControls, HostModelMenuOptionProps, HostModelPaneRef, HostSlotRegistration, HostSlotsService } from '@dsh-claude-style/contracts/services'
 import { activeLocale } from '../../core/i18n'
 import { acquireSlotBridge } from './slot-bridge'
 import type { BridgeCell } from './slot-bridge'
 import { copy } from './copy'
-
-/** The host's list slot under the model and effort rows of its own model menu. */
-export const MODEL_OPTIONS_SLOT_KEY = 'conversation.input.model.options'
-const MODEL_PANE_SLOT_KEY = 'conversation.input.model.pane'
 
 /** Entries of that slot the picker draws itself: the host's Agent Teams row is team-mode.ts. */
 const DRAWN_BY_PICKER = new Set(['agent-team'])
@@ -21,12 +18,6 @@ type OptionEntry = HostSlotRegistration & { options: { id: string } }
 interface WrittenRow {
   node: HTMLElement
   serial: number
-}
-
-/** The keyed slot and accessible name supplied by the option's openPane call (D43). */
-interface ModelPaneRef {
-  key: string
-  title: string
 }
 
 /**
@@ -52,7 +43,7 @@ export function createPluginOptions(options: {
   notice(text: string): void
   /** Swap the card between the option list and a connected detail pane. */
   displayPane(pane: HTMLElement | null): boolean
-  /** Focus the model trigger when the invoking row is gone or disabled. */
+  /** Focus the model trigger after dismissal or when the invoking row is gone or disabled. */
   restoreFocus(): void
   /** The scheduler wake-up asked for when registrations change. */
   schedule?: () => void
@@ -67,16 +58,19 @@ export function createPluginOptions(options: {
 
   /** Both slots share stable callbacks and the current interaction lock. */
   const controls = {
-    dismiss: options.dismiss,
+    dismiss() {
+      options.dismiss()
+      options.restoreFocus()
+    },
     reportFailure(message: string) { options.notice(message) },
   }
 
   function menuProps() {
-    return { ...controls, locked: options.locked() }
+    return { ...controls, locked: options.locked() } satisfies HostModelMenuControls
   }
 
   function optionProps() {
-    return { ...menuProps(), openPane }
+    return { ...menuProps(), openPane } satisfies HostModelMenuOptionProps
   }
 
   const sinkId = bridge.attach({
@@ -119,7 +113,7 @@ export function createPluginOptions(options: {
     return true
   }
 
-  function openPane({ key, title }: ModelPaneRef): void {
+  function openPane({ key, title }: HostModelPaneRef): void {
     const sessionId = currentSessionId(ctx)
     if (sessionId === null || options.locked()) return
     const entry = paneEntry(key)
