@@ -17,6 +17,8 @@ import { createModelSubMenu } from './sub-menu'
 export function createModelCards(options: {
   /** Load the catalog and repaint level 1's rows: a card opening repaints from scratch. */
   onOpen(): void
+  /** Release a contributed detail pane when its containing card goes away. */
+  onClose(): void
   /** Build level 2's content module when its card is first built (sub-menu.ts). */
   createSub(): ReturnType<typeof createModelSubMenu>
   /** The box both cards hang from: the seat box, with the trigger as its stand-in. */
@@ -34,6 +36,7 @@ export function createModelCards(options: {
   let modelSubPop: HTMLElement | null = null
   let modelBody: HTMLElement | null = null
   let modelFooter: HTMLElement | null = null
+  let modelDetail: HTMLElement | null = null
   /** Level 2's content: the search field and the list it filters (features/model/sub-menu.ts). */
   let modelSub: ReturnType<typeof createModelSubMenu> | null = null
   /**
@@ -97,8 +100,8 @@ export function createModelCards(options: {
   function closeModelIfAway() {
     // A reader typing in the level-2 field is still using the card: the pointer
     // leaving the box it sits in does not fold it out from under their hands.
-    // A press elsewhere and the Escape key are what close it then.
-    if (modelSub !== null && modelSub.focused()) return
+    // A contributed pane likewise stays while the reader uses its controls.
+    if (modelDetail !== null || modelSub?.focused() === true) return
     closeModelPopovers()
   }
 
@@ -110,6 +113,8 @@ export function createModelCards(options: {
 
   function closeModelPopovers() {
     cancelCloseModel()
+    subIntent.cancel()
+    options.onClose()
     if (modelSub !== null) modelSub.forget()
     if (modelPop) setMenuPopoverOpen(modelPop, false, options.trigger())
     if (modelSubPop) setMenuPopoverOpen(modelSubPop, false)
@@ -137,7 +142,7 @@ export function createModelCards(options: {
   }
 
   function openModelSub(focusField?: boolean) {
-    if (!canOpenPopover(options.trigger())) return
+    if (modelDetail !== null || !canOpenPopover(options.trigger())) return
     cancelCloseModel()
     // Open BEFORE placing: the placement pass reads the sub card only while
     // it is marked open, so positioning first would skip it and leave the
@@ -152,6 +157,45 @@ export function createModelCards(options: {
       if (focusField === true) modelSub.focus()
     }
     positionModelPopovers()
+  }
+
+  /** Keep detail content in the same anchored card as its invoking option. */
+  function displayPane(pane: HTMLElement | null): boolean {
+    if (modelPop === null || modelBody === null || modelFooter === null) return false
+    if (pane !== null && modelPop.getAttribute('data-open') !== 'true') return false
+    if (modelDetail === pane) return true
+    modelDetail?.remove()
+    modelDetail = pane
+    modelBody.hidden = pane !== null
+    modelFooter.hidden = pane !== null
+    if (pane !== null) {
+      cancelCloseModel()
+      subIntent.cancel()
+      if (modelSubPop !== null) setMenuPopoverOpen(modelSubPop, false)
+      modelPop.removeAttribute('role')
+      modelPop.appendChild(pane)
+    } else if (modelPop.getAttribute('data-open') === 'true') {
+      modelPop.setAttribute('role', 'menu')
+    }
+    positionModelPopovers()
+    return true
+  }
+
+  /** Move between visible root rows from the trigger or another menu row. */
+  function moveRootFocus(event: KeyboardEvent): boolean {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return false
+    const target = event.target
+    if (modelPop === null || !(target instanceof Node)
+      || (target !== options.trigger() && !modelPop.contains(target))) return false
+    const selector = 'button:is([role="menuitem"], [role="menuitemradio"], [role="switch"]):not(:disabled)'
+    const rows = Array.from(modelPop.querySelectorAll<HTMLButtonElement>(selector)).filter(row => row.getClientRects().length > 0)
+    if (rows.length === 0) return false
+    const active = rows.findIndex(row => row === target)
+    const next = active < 0 ? (event.key === 'ArrowDown' ? 0 : rows.length - 1)
+      : (active + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length
+    event.preventDefault()
+    rows[next].focus()
+    return true
   }
 
   function positionModelPopovers() {
@@ -274,6 +318,9 @@ export function createModelCards(options: {
     sub: () => modelSub,
     mainOpen() { return modelPop !== null && modelPop.getAttribute('data-open') === 'true' },
     subOpen() { return modelSubPop !== null && modelSubPop.getAttribute('data-open') === 'true' },
+    detailOpen() { return modelDetail !== null },
+    displayPane,
+    moveRootFocus,
     hoverOn,
     scheduleOpenMain: () => modelHoverIntent.scheduleOpen(),
     scheduleClose: scheduleCloseModel,
@@ -286,11 +333,13 @@ export function createModelCards(options: {
     sweep() { removeStrayNodes(document, popoverSelector, [modelPop, modelSubPop]) },
     /** Take both cards out of the document and forget their nodes; the seat is the pass's to sweep. */
     dropNodes() {
+      options.onClose()
       removeStrayNodes(document, popoverSelector, [])
       modelPop = null
       modelSubPop = null
       modelBody = null
       modelFooter = null
+      modelDetail = null
       modelSub = null
       pointerWatch.unbind()
       cancelCloseModel()

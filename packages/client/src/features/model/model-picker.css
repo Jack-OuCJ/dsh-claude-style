@@ -6,7 +6,7 @@
    below. */
 body[data-dsh-claude-style] .dsh-claude-model-popover {
   position: fixed;
-  min-width: 248px;
+  min-width: min(248px, calc(var(--dsh-claude-page-width, 100vw) - 16px));
   max-width: min(360px, calc(var(--dsh-claude-page-width, 100vw) - 16px));
   /* The first level is sized by its content like the second: the cap is only
      the viewport, so a short list does not leave a tall empty card. The level-1
@@ -37,6 +37,9 @@ body[data-dsh-claude-style] .dsh-claude-model-footer {
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+}
+body[data-dsh-claude-style] .dsh-claude-model-popover > :is(.dsh-claude-popover-body, .dsh-claude-model-footer)[hidden] {
+  display: none;
 }
 /* The footer holds only the divider and the More-models row, so an emptied one
    is the card's flex gap and nothing else: a catalog whose every provider is
@@ -585,7 +588,7 @@ body[data-dsh-claude-style] .dsh-claude-model-plugin-option {
 /* They are drawn with the host's tokens, so under the Claude palette the
    container points those tokens at the picker's own: the hover plate, the row
    corner and a switch's on colour read as the Agent Teams row beside them. */
-body[data-dsh-claude-style][data-dsh-claude-palette="claude"] .dsh-claude-model-plugin-option {
+body[data-dsh-claude-style][data-dsh-claude-palette="claude"] :is(.dsh-claude-model-plugin-option, .dsh-claude-model-plugin-pane-content) {
   --dsw-alias-interactive-bg-hover: var(--dsh-claude-hover-bg, rgba(0, 0, 0, 0.08));
   --dsw-radius-md: 6px;
   --dsw-alias-button-info-fill: var(--dsw-alias-brand-primary, #d97757);
@@ -593,6 +596,16 @@ body[data-dsh-claude-style][data-dsh-claude-palette="claude"] .dsh-claude-model-
 /* A row whose component draws nothing (its data is still loading) takes no room. */
 body[data-dsh-claude-style] .dsh-claude-model-plugin-option:empty {
   display: none;
+}
+body[data-dsh-claude-style] .dsh-claude-model-plugin-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+}
+body[data-dsh-claude-style] .dsh-claude-model-plugin-pane-content {
+  overflow-y: auto;
+  min-height: 0;
 }
 
 /* External seats use the same two-part control outside the composer's trailing region. */

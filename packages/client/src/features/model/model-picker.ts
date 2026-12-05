@@ -142,6 +142,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
   const cards = createModelCards({
     popoverKey: mount.popoverKey,
     owner: mount.owner,
+    onClose() { modelFooter.closePane() },
     onOpen() {
       const dir = modelCatalog.directory()
       if (dir && typeof dir.load === 'function') dropHostRejection(dir.load())
@@ -203,6 +204,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
     slots: () => slots,
     schedule() { if (ui.schedule) ui.schedule() },
     dismiss() { cards.closeAll() },
+    displayPane: cards.displayPane,
     restoreFocus() { labels.trigger()?.focus() },
     locked() { return modelCatalog.inFlight() },
   })
@@ -420,6 +422,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
      * composer fold both levels.
      */
     close(reason) {
+      if (reason === 'escape' && modelFooter.closePane(true)) return
       const modelSub = cards.sub()
       if (reason === 'escape' && modelSub !== null && modelSub.hasQuery()) {
         modelSub.clearQuery()
@@ -433,8 +436,20 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
      * field needs no detour through the More-models row to be reached.
      */
     onKey(event: KeyboardEvent) {
-      if (!cards.mainOpen()) return
-      if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return
+      if (!cards.mainOpen() || event.isComposing) return
+      if (cards.detailOpen()) {
+        if (event.key === 'Tab') {
+          event.preventDefault()
+          cards.closeAll()
+          labels.trigger()?.focus()
+        }
+        return
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) return
+      if (!cards.subOpen() && cards.moveRootFocus(event)) return
+      if (event.key.length !== 1) return
+      // A focused menu button uses Space for activation, including a contributed pane opener.
+      if (event.key === ' ' && closestFrom(event.target, 'button') !== null) return
       // The field the reader is typing in keeps every key: the composer's own
       // field holds the message under the picker, and the search field holds
       // the query the reader is typing.
