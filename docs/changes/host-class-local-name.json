@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-05",
+  "group": "fixes",
+  "order": 0,
+  "external": true,
+  "zh": "修复部分宿主构建中侧栏“新会话”按钮与布局样式未生效的问题。",
+  "en": "Fix sidebar New session button and layout styles not applying in some host builds."
+}
