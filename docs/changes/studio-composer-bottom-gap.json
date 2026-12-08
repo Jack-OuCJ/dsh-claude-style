@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-08",
+  "group": "fixes",
+  "order": 0,
+  "external": false,
+  "zh": "工作台的新会话输入框沿用聊天页的底部间距，发出首条消息时不再因额外留白下跳。",
+  "en": "Use the chat page’s bottom spacing on the Studio home so extra padding no longer shifts the composer after the first message."
+}

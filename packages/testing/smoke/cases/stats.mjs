@@ -222,6 +222,10 @@ export default {
     check('the studio hero mark is on the document on the hero page and off it elsewhere, and the studio rules reach the stack',
       r.homeHero !== undefined && r.homeHero.onHero === true && r.homeHero.offHero === false && r.homeHero.stackMaxWidth === '720px',
       JSON.stringify(r.homeHero))
+    check('Studio adds no extra inset to either explicit bottom gap and keeps its own inset without the composer restyle',
+      r.homeHero !== undefined && r.homeHero.compactInset === 0 && r.homeHero.roomyInset === 0 &&
+        r.homeHero.defaultInset > 0 && r.homeHero.unstyledInset > r.homeHero.defaultInset,
+      JSON.stringify(r.homeHero))
     check('the panel reads the roll-up again rather than standing on the figures it opened with: a reader coming back to the window past the floor, and a panel standing on the hero past the period',
       r.homeRefresh !== undefined && r.homeRefresh.afterWake > r.homeRefresh.atStart &&
         r.homeRefresh.afterTick > r.homeRefresh.afterWake,
