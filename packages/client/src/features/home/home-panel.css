@@ -35,7 +35,7 @@ body[data-dsh-claude-style] [data-dsh-claude-home-hero] [data-dsh-claude-part~="
   min-height: 0;
   margin-inline: auto;
   gap: 10px;
-  padding-bottom: 16px;
+  padding-bottom: var(--dsh-claude-studio-composer-inset, 16px);
 }
 
 /* Order is written on the boxes the host's `display: contents` slot anchors
@@ -325,4 +325,3 @@ body[data-dsh-claude-style] .dsh-claude-home-panel[data-dsh-claude-revealing] .d
 /* The skeleton pulse stands down with the rest of the skin's motion when the
    animation choice resolves to "reduced" (theme/chrome.css): the shared rule
    holds it on its first frame, and it covers "Always" as well. */
-

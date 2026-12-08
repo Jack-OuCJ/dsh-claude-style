@@ -212,6 +212,17 @@
       // The stack's parts land on the pass after it arrives (D3).
       for (var studioWait = 0; studioWait < 40 && !studioStack.hasAttribute('data-dsh-claude-part'); studioWait++) await sleep(50)
       r.homeHero.stackMaxWidth = getComputedStyle(studioStack).maxWidth
+      r.homeHero.defaultInset = parseFloat(getComputedStyle(studioStack).paddingBottom)
+      for (var stop of ['compact', 'roomy']) {
+        window.__pushForm({ composerBottomGap: stop })
+        await probe.settle()
+        r.homeHero[stop + 'Inset'] = parseFloat(getComputedStyle(studioStack).paddingBottom)
+      }
+      window.__pushForm({ composerBottomGap: 'theme', composerScope: 'off' })
+      await probe.settle()
+      r.homeHero.unstyledInset = parseFloat(getComputedStyle(studioStack).paddingBottom)
+      window.__pushForm({ composerScope: 'all' })
+      await probe.settle()
       studioStack.remove()
       heroRoot.remove()
       await sleep(200)
@@ -392,5 +403,4 @@
     })
   })
 })()
-
 
