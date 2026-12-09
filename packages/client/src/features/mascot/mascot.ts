@@ -1,5 +1,6 @@
-import { MASCOT_CRAB, MASCOT_DEEPY, MASCOT_SCOPE_ALL, MASCOT_WHALEGIRL } from '../../constants'
+import { MASCOT_CLAUDEGIRL, MASCOT_CRAB, MASCOT_DEEPY, MASCOT_SCOPE_ALL, MASCOT_WHALEGIRL } from '../../constants'
 import { readPrefs, resolveMascot } from '../../core/prefs'
+import { createMascotClaudeGirl } from './claude-girl'
 import { createMascotCrab } from './crab'
 import { createMascotWhaleGirl } from './whale-girl'
 import { createMascotWhale } from './whale'
@@ -25,6 +26,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   const crab = createMascotCrab(ctx, ui)
   const whale = createMascotWhale(ctx, ui)
   const whaleGirl = createMascotWhaleGirl(ctx, ui)
+  const claudeGirl = createMascotClaudeGirl(ctx, ui)
 
   function sync() {
     const prefs = readPrefs()
@@ -36,12 +38,15 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     else whale.release()
     if (mascot === MASCOT_WHALEGIRL) whaleGirl.sync(conversation)
     else whaleGirl.release()
+    if (mascot === MASCOT_CLAUDEGIRL) claudeGirl.sync(conversation)
+    else claudeGirl.release()
   }
 
   function onActivity() {
     crab.onActivity()
     whale.onActivity()
     whaleGirl.onActivity()
+    claudeGirl.onActivity()
   }
 
   ui.mascot = { sync, onActivity, skipOnContentOnly: true }
@@ -50,6 +55,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     crab.dispose()
     whale.dispose()
     whaleGirl.dispose()
+    claudeGirl.dispose()
     delete ui.mascot
   }
 }

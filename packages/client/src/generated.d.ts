@@ -18,6 +18,8 @@ declare module 'virtual:dsh-claude-style/generated' {
   export const DEEPY_SHEET_URLS: Record<string, string>
   /** Whalegirl's sheets' addresses by animation name, served from the assets route. */
   export const WHALE_GIRL_SHEET_URLS: Record<string, string>
+  /** The Claude girl's sheets' addresses by animation name, served from the assets route. */
+  export const CLAUDE_GIRL_SHEET_URLS: Record<string, string>
   /** The crab's sheets as data URIs by animation name: its body and its ink mask. */
   export const CRAB_SHEET_URLS: Record<string, { body: string, ink: string }>
   /** The crab's idle sheet alone, for the settings preview card. */

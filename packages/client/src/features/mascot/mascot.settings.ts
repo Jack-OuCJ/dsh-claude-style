@@ -1,14 +1,14 @@
 import * as React from 'react'
 import { DEPLOY_ROOT, assetUrlUnder } from '@dsh-claude-style/contracts/routes'
-import { CRAB_IDLE_SHEET_URL, DEEPY_SHEET_URLS, WHALE_GIRL_SHEET_URLS } from 'virtual:dsh-claude-style/generated'
-import { MASCOT_BRAND, MASCOT_CRAB, MASCOT_DEEPY, MASCOT_OFF, MASCOT_WHALEGIRL } from '../../constants'
+import { CLAUDE_GIRL_SHEET_URLS, CRAB_IDLE_SHEET_URL, DEEPY_SHEET_URLS, WHALE_GIRL_SHEET_URLS } from 'virtual:dsh-claude-style/generated'
+import { MASCOT_BRAND, MASCOT_CLAUDEGIRL, MASCOT_CRAB, MASCOT_DEEPY, MASCOT_OFF, MASCOT_WHALEGIRL } from '../../constants'
 import { pageHidden, subscribePageHidden } from '../../core/page-visibility'
 import { resolveMascot } from '../../core/prefs'
 import { useMotionReduced } from '../../shared/page-state'
 import { PREVIEW_CARD_CLASS, PREVIEW_PICKER_CLASS, activateOnCardKey } from '../../shared/preview-cards'
 import { ClaudeStyleSwitch } from '../../shared/settings-switch'
 import { copy } from './copy'
-import { CRAB_FRAME_MS, CRAB_GUTTER, CRAB_SHEETS, DEEPY_FRAME_MS, DEEPY_GUTTER, DEEPY_SHEETS, WHALE_GIRL_FRAME_MS, WHALE_GIRL_SHEETS } from './sheets'
+import { CLAUDE_GIRL_FRAME_MS, CLAUDE_GIRL_SHEETS, CRAB_FRAME_MS, CRAB_GUTTER, CRAB_SHEETS, DEEPY_FRAME_MS, DEEPY_GUTTER, DEEPY_SHEETS, WHALE_GIRL_FRAME_MS, WHALE_GIRL_SHEETS } from './sheets'
 import type { CopyKey } from './copy'
 import type { SettingsControlsOf, SettingsRowView } from '../../core/feature'
 import type manifest from './mascot.manifest'
@@ -26,7 +26,7 @@ export const controls: SettingsControlsOf<typeof manifest> = {
   'mascot-picker': MascotPicker,
 }
 
-type CharacterId = typeof MASCOT_CRAB | typeof MASCOT_DEEPY | typeof MASCOT_WHALEGIRL
+type CharacterId = typeof MASCOT_CRAB | typeof MASCOT_DEEPY | typeof MASCOT_WHALEGIRL | typeof MASCOT_CLAUDEGIRL
 
 interface CharacterSpec {
   readonly id: CharacterId
@@ -42,6 +42,7 @@ const CHARACTERS: readonly CharacterSpec[] = [
   { id: MASCOT_CRAB, labelKey: 'mascotCrab', sheet: CRAB_SHEETS.idle, frameMs: CRAB_FRAME_MS, gutter: CRAB_GUTTER, cellPx: 2 },
   { id: MASCOT_DEEPY, labelKey: 'mascotDeepy', sheet: DEEPY_SHEETS.idle, frameMs: DEEPY_FRAME_MS, gutter: DEEPY_GUTTER, cellPx: 2 },
   { id: MASCOT_WHALEGIRL, labelKey: 'mascotWhaleGirl', sheet: WHALE_GIRL_SHEETS.idle, frameMs: WHALE_GIRL_FRAME_MS, gutter: 0, cellPx: 1 },
+  { id: MASCOT_CLAUDEGIRL, labelKey: 'mascotClaudeGirl', sheet: CLAUDE_GIRL_SHEETS.idle, frameMs: CLAUDE_GIRL_FRAME_MS, gutter: 0, cellPx: 1 },
 ]
 
 function sheetBackground(id: CharacterId): Record<string, string> {
@@ -51,7 +52,7 @@ function sheetBackground(id: CharacterId): Record<string, string> {
       '--dsh-claude-mascot-preview-ink': `url("${CRAB_IDLE_SHEET_URL.ink}")`,
     }
   }
-  const address = id === MASCOT_DEEPY ? DEEPY_SHEET_URLS.idle : WHALE_GIRL_SHEET_URLS.idle
+  const address = id === MASCOT_DEEPY ? DEEPY_SHEET_URLS.idle : id === MASCOT_CLAUDEGIRL ? CLAUDE_GIRL_SHEET_URLS.idle : WHALE_GIRL_SHEET_URLS.idle
   return { '--dsh-claude-mascot-preview-sheet': `url("${assetUrlUnder(address, DEPLOY_ROOT)}")` }
 }
 
