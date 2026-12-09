@@ -35,7 +35,7 @@ export interface MascotSheets {
  * built from the name, and the build reads the marks the stylesheets key on
  * off this type (scripts/build/source-tree.mjs).
  */
-export type MascotName = 'crab' | 'deepy' | 'whalegirl'
+export type MascotName = 'crab' | 'deepy' | 'whalegirl' | 'claudegirl'
 
 /** What one character hands the player (see createMascotPlayer). */
 export interface MascotCharacter {

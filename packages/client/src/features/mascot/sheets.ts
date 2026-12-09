@@ -139,3 +139,41 @@ export const WHALE_GIRL_SHEETS: Record<string, { frames: number, box: number[], 
   'smile-hearts': { frames: 16, box: [0, 0, 69, 66], still: 0, columns: 16, durs: [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100] },
   'thumbs-up': { frames: 14, box: [0, 0, 69, 66], still: 0, columns: 14, durs: [160, 120, 90, 80, 80, 100, 110, 110, 90, 110, 320, 100, 100, 400] },
 }
+
+/**
+ * The Claude girl's animations (features/mascot/claude-girl.ts): pixel-art
+ * strips drawn on Whalegirl's 69×66 grid, one row of frames each, under
+ * packages/assets/src/mascot/claudegirl/. She paces each frame like Whalegirl
+ * does (`durs`). Only five strips are drawn so far — idle, thinking, happy,
+ * sleeping, error — so CLAUDE_GIRL_SOURCES names the strip every other key the
+ * state machine asks for plays from; the build routes each key to its source.
+ */
+export const CLAUDE_GIRL_FRAME_MS = 100
+const CLAUDE_GIRL_DRAWN: Record<string, { frames: number, box: number[], still: number, columns: number, durs: number[] }> = {
+  'idle': { frames: 11, box: [0, 0, 69, 66], still: 0, columns: 11, durs: [700, 420, 380, 90, 650, 420, 380, 80, 70, 80, 800] },
+  'thinking': { frames: 8, box: [0, 0, 69, 66], still: 0, columns: 8, durs: [320, 320, 320, 320, 320, 110, 320, 320] },
+  'happy': { frames: 10, box: [0, 0, 69, 66], still: 9, columns: 10, durs: [110, 110, 110, 110, 110, 110, 110, 110, 110, 400] },
+  'sleeping': { frames: 6, box: [0, 0, 69, 66], still: 0, columns: 6, durs: [380, 380, 380, 380, 380, 380] },
+  'error': { frames: 10, box: [0, 0, 69, 66], still: 9, columns: 10, durs: [80, 70, 70, 70, 70, 160, 200, 200, 220, 400] },
+}
+/** Animation key → the drawn strip it plays from. */
+export const CLAUDE_GIRL_SOURCES: Record<string, string> = {
+  'idle': 'idle',
+  'thinking': 'thinking',
+  'typing': 'thinking',
+  'music': 'thinking',
+  'conducting': 'thinking',
+  'building': 'thinking',
+  'compacting': 'thinking',
+  'error': 'error',
+  'drag': 'error',
+  'happy': 'happy',
+  'notification': 'happy',
+  'waking': 'happy',
+  'poke-left': 'happy',
+  'poke-right': 'happy',
+  'tickle': 'happy',
+  'sleeping': 'sleeping',
+}
+export const CLAUDE_GIRL_SHEETS: Record<string, { frames: number, box: number[], still: number, columns: number, durs: number[] }> =
+  Object.fromEntries(Object.entries(CLAUDE_GIRL_SOURCES).map(([key, source]) => [key, CLAUDE_GIRL_DRAWN[source]]))

@@ -33,7 +33,7 @@ body[data-dsh-claude-style] .dsh-claude-mascot-card-stage[data-mascot="deepy"] >
   margin-bottom: -3px;
 }
 
-body[data-dsh-claude-style] .dsh-claude-mascot-card-stage[data-mascot="whalegirl"] > .dsh-claude-mascot-card-window {
+body[data-dsh-claude-style] :is(.dsh-claude-mascot-card-stage[data-mascot="whalegirl"], .dsh-claude-mascot-card-stage[data-mascot="claudegirl"]) > .dsh-claude-mascot-card-window {
   margin-bottom: -6px;
 }
 
@@ -44,7 +44,8 @@ body[data-dsh-claude-style] .dsh-claude-mascot-card-strip {
 }
 
 body[data-dsh-claude-style] .dsh-claude-mascot-card-strip[data-mascot="crab"],
-body[data-dsh-claude-style] .dsh-claude-mascot-card-strip[data-mascot="whalegirl"] {
+body[data-dsh-claude-style] .dsh-claude-mascot-card-strip[data-mascot="whalegirl"],
+body[data-dsh-claude-style] .dsh-claude-mascot-card-strip[data-mascot="claudegirl"] {
   image-rendering: pixelated;
 }
 
