@@ -3,6 +3,8 @@ body[data-dsh-claude-style] [data-dsh-view-tabs] {
   --dsh-view-tab-inline-padding: 6px;
   display: flex;
   justify-content: flex-end;
+  justify-self: end;
+  min-inline-size: var(--dsh-view-tabs-two-view-budget);
   align-items: center;
   flex-wrap: nowrap;
   gap: 8px;
@@ -59,7 +61,6 @@ html[data-platform="darwin"] body[data-dsh-claude-style] [data-dsh-view-tabs-tak
   body[data-dsh-claude-style] [data-dsh-view-tabs] {
     grid-area: 1 / 3;
     align-self: center;
-    justify-self: end;
     box-sizing: border-box;
     inline-size: var(--dsh-view-tabs-two-view-budget);
     padding-inline-start: max(0px, calc(var(--dsh-view-tabs-two-view-budget) - var(--dsh-view-tabs-track-share) * 1cqi));
@@ -95,7 +96,7 @@ body[data-dsh-claude-style] :is([data-dsh-view-tabs-taken="inline"]:not([data-ds
   /* Keep the painted controls next to the tools. Any extra measurement
      width extends towards the title without taking clicks. */
   right: var(--dsh-view-tabs-right);
-  width: max(var(--dsh-view-tabs-two-view-budget), calc(100% - var(--dsh-view-tabs-right)));
+  width: calc(100% - var(--dsh-view-tabs-right));
   margin: 0;
   transform: translateY(-50%);
 }
