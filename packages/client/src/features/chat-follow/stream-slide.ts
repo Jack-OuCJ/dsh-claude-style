@@ -1,7 +1,8 @@
 import { CHAT_RUNNING_SELECTOR, CONVERSATION_SCROLL_SELECTOR, DISCLOSURE_HEADER_SELECTOR, DISCLOSURE_ROW_SELECTOR, EXPANDED_ATTRIBUTE, FOLLOWING_TAIL_SELECTOR, PROCESS_BODY_SELECTOR, PROCESS_EXPANDED_MODE_ATTRIBUTE, SHIMMER_SELECTOR, STREAMING_SELECTOR, THINK_ROW_SELECTOR } from '@dsh-claude-style/contracts/dom'
 import { observeMarker, observeMatches, observeSize } from '@dsh-claude-style/engine/bus'
+import { requestFrame } from '@dsh-claude-style/engine/frame'
 import { conversationColumn } from '@dsh-claude-style/engine/chat-dom'
-import { readerScrollPosition, readerScrollRevision, SCROLL_EASE_LEAD_PX, writeScroll } from '@dsh-claude-style/engine/scroll-owner'
+import { readerScrollPosition, readerScrollRevision, SCROLL_EASE_LEAD_PX, submissionArrivedWithin, writeScroll } from '@dsh-claude-style/engine/scroll-owner'
 import { FOLLOW_HOLD_ATTR } from '../../constants'
 import { motionReduced } from '../../core/prefs'
 import { motionEase, motionEaseAt, motionMs } from '../../shared/motion'
@@ -11,6 +12,21 @@ const FOLLOW_RUNNING_SELECTOR = STREAMING_SELECTOR + ', ' + SHIMMER_SELECTOR
 
 /** The curve the stream's slide travels on; its own reading of it has to match (shared/motion.ts). */
 const GLIDE_TOKEN = '--dsh-claude-ease-glide'
+
+/**
+ * How long the column stands where it was after the composer shrank under a
+ * press that sends, waiting for the echo (holdForEcho). The echo answers the
+ * press within a round trip to the host; a shrink with no echo by then was the
+ * reader editing the draft, and the column comes down to the end.
+ */
+const PRESS_HOLD_MS = 1000
+
+/**
+ * How long after a submission row mounts a growth is that row's own commit: the
+ * size report follows the commit in the next frame, and a busy page can stretch
+ * that frame well past its usual length.
+ */
+const ARRIVAL_COMMIT_MS = 100
 
 // ---------- the stream slide (D95) ----------
 //
@@ -29,6 +45,8 @@ export interface StreamSlide {
   stop(): void
   /** Keep or drop the door's hold mark for the height change now in flight. */
   holdCheck(): void
+  /** After a page change while the reader's message is on its way, look for the position dropping before the next frame paints. */
+  watchDrop(): void
   release(): void
 }
 
@@ -44,21 +62,28 @@ function blockSize(entry: ResizeObserverEntry) {
  * while it rolls.
  *
  * @param options.foldBusy - whether a fold glide is animating a height right now.
- * @param options.submissionHeld - whether the reader's own message is still
- *     taking its place (see the composer's slide stand-down).
+ * @param options.submissionEntering - whether the reader's own message is still
+ *     taking its place: the tail growth its arrival brings is slid like a
+ *     streamed piece.
  * @param options.readerAway - whether the reader is holding the conversation
  *     right now; the guard asks the same question, so the answer is handed in.
+ * @param options.slideStarted - told when a slide has just moved the column,
+ *     before the frame paints, for what is placed on the column's rows.
  */
-export function createStreamSlide(options: { foldBusy: () => boolean, submissionHeld: () => boolean, readerAway: () => boolean }): StreamSlide {
-  const { foldBusy, submissionHeld, readerAway } = options
+export function createStreamSlide(options: { foldBusy: () => boolean, submissionEntering: () => boolean, readerAway: () => boolean, slideStarted: () => void }): StreamSlide {
+  const { foldBusy, submissionEntering, readerAway, slideStarted } = options
   /** The flow column the slide reads growth from. */
   let column: HTMLElement | null = null
   /** Stops the size subscription on `column`. */
   let stopSize: (() => void) | null = null
+  /** Stops the scroll listener on `column`'s scroller. */
+  let stopScroll: (() => void) | null = null
   /** Whether the size subscription's first report for the current column has been taken as its baseline. */
   let armed = false
   /** The column's height as the slide last saw it; the growth a frame is measured against. */
   let height = 0
+  /** The same height as a measured box reads it (viewport pixels, page zoom included), for the scroll and drop watches. */
+  let boxHeight = 0
   /** The scroller position after the previous resize batch; null until the first report. */
   let lastScrollTop: number | null = null
   /** The held position's revision at that batch: new travel alone may use the owner's absolute position. */
@@ -66,8 +91,14 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
   /** When the last growth arrived, and the smoothed gap before it: the pace a slide is timed to (D95). */
   let grewAt = 0
   let grewEvery = 0
-  /** The slide running now: the column's, the counter-slides on stuck chrome, the distance they started from, and their duration. */
-  let glide: { column: Animation, counters: Animation[], from: number, duration: number } | null = null
+  /**
+   * The slide running now: the column's, the counter-slides on stuck chrome,
+   * the distance they started from, their duration, whether it carries the
+   * arrival of the reader's own message, and for a streamed piece the timeline
+   * time the arrival before it glides until (startDuration). A slide that holds
+   * its distance first (holdForEcho) spends `holdMs` of its duration standing.
+   */
+  let glide: { column: Animation, counters: Animation[], from: number, duration: number, holdMs: number, arrival: boolean, arrivalEnds: number } | null = null
   /** The column the hold mark (FOLLOW_HOLD_ATTR) is on, or null while no door holds it. */
   let heldColumn: HTMLElement | null = null
 
@@ -89,28 +120,33 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
    * streams. It rides the newest block — the answer the flow is writing — so
    * the query starts from the end of the column; a mark standing anywhere else
    * is read off the bus's registry, which hears the attribute arrive, so the
-   * transcript is never walked for it.
+   * transcript is never walked for it. The shimmer on the turn's status line
+   * stands from the moment a message is sent; `selector` narrows the question
+   * to text actually streaming (STREAMING_SELECTOR).
    */
   const runningMarks = observeMarker<HTMLElement>(FOLLOW_RUNNING_SELECTOR)
-  const streaming = () => {
+  const streaming = (selector = FOLLOW_RUNNING_SELECTOR) => {
     const flow = conversationColumn()
     if (flow === null) return false
     let block = flow.lastElementChild
     for (let at = 0; at < 3 && block !== null; at += 1, block = block.previousElementSibling) {
-      if (block.querySelector(FOLLOW_RUNNING_SELECTOR) !== null) return true
+      if (block.querySelector(selector) !== null) return true
     }
-    return runningMarks.all().some((mark) => flow.contains(mark))
+    return runningMarks.all().some((mark) => flow.contains(mark) && mark.matches(selector))
   }
 
-  /** Whether this growth is slid: the streaming mark is the gate. */
+  /** Whether this growth is slid: a stream, or the reader's own message arriving, is the gate. */
   const slideWanted = (flow: HTMLElement) => {
     // The reader's animation choice means "no animation": nothing to slide.
     if (motionReduced()) return false
-    // The reader's own message is taking its place: the host's jump to it
-    // stands, and an entrance measured against the row's own box — the flight's
-    // landing — would be moved by a slide's offset.
-    if (submissionHeld()) return false
-    if (!streaming()) return false
+    // The reader's own message arriving grows the tail in several commits
+    // before any piece streams: its echo, the row that replaces it with the
+    // turn's first rows, then the answer's first block. The host pins each one
+    // outright, so the transcript above would jump once per commit; each is slid
+    // like a streamed piece and the transcript glides up in one direction. The
+    // entrance reads the row's box with the offset included (send-flight.ts's
+    // measureFlight), so a flight keeps landing on the row.
+    if (!submissionEntering() && !streaming()) return false
     if (readerAway()) return false
     if (foldBusy()) return false
     // The host's own mark that it follows the end, an attribute read: without
@@ -135,7 +171,7 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     // painted — still carries the whole distance; reading it as nothing would
     // drop that distance on the next restart.
     if (startedAt === null) return glide.from
-    const linear = (Number(document.timeline.currentTime) - Number(startedAt)) / glide.duration
+    const linear = (Number(document.timeline.currentTime) - Number(startedAt) - glide.holdMs) / (glide.duration - glide.holdMs)
     if (!(linear > 0)) return glide.from
     if (linear >= 1) return 0
     // The curve the animation paints with, not the linear share of its
@@ -158,6 +194,29 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     const longest = motionMs('--dsh-claude-duration-slide')
     if (grewEvery === 0) return longest
     return Math.min(longest, Math.max(grewEvery, 1))
+  }
+
+  /**
+   * How long a slide starting now runs, and until when an arrival glides. The
+   * reader's own message arrives in a few commits tens of milliseconds apart,
+   * each a whole row tall (its echo, the row replacing it with the turn's first
+   * rows): timed to that gap, a commit would cross its height in two or three
+   * frames, so an arrival takes the whole token. A streamed piece keeps the pace
+   * (slideDuration), but not shorter than the latest arrival's glide still has:
+   * the pace taking over would otherwise cross the distance the arrival carries
+   * in a frame or two. An arrival's glide ends its duration after it actually
+   * started, which on a busy page is a frame or more after it was made; one not
+   * started yet still has all of it. The timeline's time is read, never a style.
+   */
+  const startDuration = (arrival: boolean) => {
+    if (arrival) return { duration: motionMs('--dsh-claude-duration-slide'), arrivalEnds: 0 }
+    const now = Number(document.timeline.currentTime)
+    let arrivalEnds = 0
+    if (glide !== null) {
+      const startedAt = glide.column.startTime
+      arrivalEnds = !glide.arrival ? glide.arrivalEnds : (startedAt === null ? now : Number(startedAt)) + glide.duration
+    }
+    return { duration: Math.max(slideDuration(), arrivalEnds - now), arrivalEnds }
   }
 
   /** Expanded thinking headers currently stuck against the outer scroller's top edge (D95). */
@@ -199,23 +258,56 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
    * so it gets the same slide reversed, started in the same frame: the two
    * cancel and it stands.
    */
-  const startSlide = (flow: HTMLElement, scroller: Element | null, grew: number) => {
+  const startSlide = (flow: HTMLElement, scroller: Element | null, grew: number, arrival: boolean) => {
     const from = Math.min(SCROLL_EASE_LEAD_PX, slideCarried() + grew)
+    const { duration, arrivalEnds } = startDuration(arrival)
+    animateSlide(flow, scroller, { from, duration, holdMs: 0, arrival, arrivalEnds })
+  }
+
+  /**
+   * Run one slide on the column and its counter-slides, replacing the one
+   * running: it stands at `from` for `holdMs`, then glides to rest on the glide
+   * curve for the rest of `duration`.
+   */
+  const animateSlide = (flow: HTMLElement, scroller: Element | null, slide: { from: number, duration: number, holdMs: number, arrival: boolean, arrivalEnds: number }) => {
     stopSlide()
+    const { from, duration, holdMs } = slide
     const countersToAnimate: HTMLElement[] = []
     const pinned = runningRows.all().find((row) => flow.contains(row)) ?? null
     if (pinned !== null) countersToAnimate.push(pinned)
     for (const header of stuckThinkHeaders(flow, scroller)) countersToAnimate.push(header)
-    const duration = slideDuration()
-    const timing = { duration, easing: motionEase(GLIDE_TOKEN) }
-    const columnSlide = flow.animate([{ transform: `translateY(${from}px)` }, { transform: 'translateY(0px)' }], timing)
-    const counterFrames = [{ transform: `translateY(${-from}px)` }, { transform: 'translateY(0px)' }]
-    const counters = countersToAnimate.map((element) => element.animate(counterFrames, timing))
-    const running = { column: columnSlide, counters, from, duration }
+    // A held slide stands on a linear clock, and its glide keeps the curve as
+    // the easing of its last stretch.
+    const frames = (offset: number): Keyframe[] => holdMs === 0
+      ? [{ transform: `translateY(${offset}px)` }, { transform: 'translateY(0px)' }]
+      : [
+          { transform: `translateY(${offset}px)` },
+          { transform: `translateY(${offset}px)`, offset: holdMs / duration, easing: motionEase(GLIDE_TOKEN) },
+          { transform: 'translateY(0px)' },
+        ]
+    const timing = holdMs === 0 ? { duration, easing: motionEase(GLIDE_TOKEN) } : { duration, easing: 'linear' }
+    const columnSlide = flow.animate(frames(from), timing)
+    const counters = countersToAnimate.map((element) => element.animate(frames(-from), timing))
+    const running = { column: columnSlide, counters, ...slide }
     columnSlide.onfinish = () => {
       if (glide === running) glide = null
     }
     glide = running
+    slideStarted()
+  }
+
+  /**
+   * Hold the column where the reader saw it when the position drops under a
+   * press that sends, before the host commits the echo: a host that clears the
+   * draft at the press lowers the position as the composer shrinks, which would
+   * move the transcript down only for the echo to push it back up a few frames
+   * later. Held up by that drop, the column stands until the echo's growth
+   * carries it (onResize); without an echo it comes down after PRESS_HOLD_MS.
+   */
+  const holdForEcho = (flow: HTMLElement, scroller: Element, dropped: number) => {
+    const from = Math.max(-SCROLL_EASE_LEAD_PX, slideCarried() - dropped)
+    const glideMs = motionMs('--dsh-claude-duration-slide')
+    animateSlide(flow, scroller, { from, duration: PRESS_HOLD_MS + glideMs, holdMs: PRESS_HOLD_MS, arrival: false, arrivalEnds: 0 })
   }
 
   /** Take the hold mark off the column carrying it. */
@@ -255,6 +347,11 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
    * callback, when the host has just mounted the whole tree, and an
    * `offsetHeight` read forces that dirty tree to lay out again. The
    * subscription's first report is the baseline instead.
+   *
+   * The scroller's own scrolls keep the position a later growth is measured
+   * from (onScroll): the reader's travel and the host's pins for a draft
+   * growing a line or the window changing height move it without the column
+   * changing size.
    */
   const sync = () => {
     // The column is kept by packages/engine/src/chat-dom.ts: asking the document
@@ -264,6 +361,8 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     if (flow === column) return
     if (stopSize !== null) stopSize()
     stopSize = null
+    if (stopScroll !== null) stopScroll()
+    stopScroll = null
     stopSlide()
     column = flow
     armed = false
@@ -276,6 +375,10 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     grewEvery = 0
     if (flow === null) return
     stopSize = observeSize(flow, onResize, { afterHost: true })
+    const scroller = flow.closest(CONVERSATION_SCROLL_SELECTOR)
+    if (scroller === null) return
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    stopScroll = () => scroller.removeEventListener('scroll', onScroll)
   }
 
   /**
@@ -316,6 +419,56 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
   }
 
   /**
+   * Keep the position a later growth is measured from when the scroller moves
+   * with the column's height unchanged: the reader scrolling, or the host
+   * pinning the end for a resized composer or window. A scroll that comes with
+   * the column's growth is the host's pin for it, which the size subscription
+   * measures in the same frame (onResize); recorded here, it would cancel the
+   * growth it belongs to. The scroll steps run after the frame's commit wrote
+   * the position, so the column's box is read from a laid-out page.
+   */
+  const onScroll = () => {
+    const flow = column
+    if (flow === null || !armed) return
+    if (Math.abs(flow.getBoundingClientRect().height - boxHeight) > 0.5) return
+    notePosition(flow)
+  }
+
+  /**
+   * The frame task that reads the position after a page change while the
+   * reader's message is on its way: the commit that clears a sent draft drops
+   * the position in the layout of the frame after it, and no size this slide
+   * watches changes there. Read in the frame's read phase, where the layout is
+   * taken once for every reader, and held in its write phase, before paint.
+   */
+  let stopDropWatch: (() => void) | null = null
+  const watchDrop = () => {
+    if (stopDropWatch !== null || column === null || !submissionEntering()) return
+    let watched: HTMLElement | null = null
+    stopDropWatch = requestFrame({
+      read() {
+        const flow = column
+        watched = flow !== null && armed && Math.abs(flow.getBoundingClientRect().height - boxHeight) <= 0.5 ? flow : null
+      },
+      write() {
+        stopDropWatch = null
+        if (watched !== null && watched === column) notePosition(watched)
+      },
+    })
+  }
+
+  /** Take the position the column's height left unchanged, and hold the column over a drop under a press (holdForEcho). */
+  const notePosition = (flow: HTMLElement) => {
+    const scroller = flow.closest(CONVERSATION_SCROLL_SELECTOR)
+    if (scroller === null) return
+    const dropped = lastScrollTop === null ? 0 : lastScrollTop - scroller.scrollTop
+    lastScrollTop = scroller.scrollTop
+    // A move of the reader's own comes with his intent, which readerAway reports.
+    if (dropped > 0.5 && submissionEntering() && !motionReduced() && !readerAway() && !foldBusy()
+      && flow.closest(FOLLOWING_TAIL_SELECTOR) !== null) holdForEcho(flow, scroller, dropped)
+  }
+
+  /**
    * The column's own box is what grows while text streams, and a resize is the
    * moment the host has just pinned the end: read the growth this frame
    * brought and slide it, or give it back to a reader holding it.
@@ -328,6 +481,8 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
       const box = blockSize(entry)
       // The subscription's first report for a column is its height as mounted:
       // the baseline a later growth is measured against, never a growth itself.
+      // The size report comes after layout, so the box is read without forcing one.
+      boxHeight = flow.getBoundingClientRect().height
       if (!armed) {
         armed = true
         height = box
@@ -378,19 +533,32 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
       return
     }
     if (!slideWanted(flow)) return
-    if (moved < 0) stopSlide()
-    if (moved > 0) startSlide(flow, scroller, moved)
+    // A sent draft can shrink the composer by more than its echo adds in the
+    // same commit (a long message the transcript folds): the position drops,
+    // and the column is held over it for the rows that follow to carry.
+    if (moved < 0 && scroller !== null && submissionEntering()) holdForEcho(flow, scroller, -moved)
+    else if (moved < 0) stopSlide()
+    // The reader's own message arriving, before any text of the answer streams,
+    // is an arrival (startDuration); so is the commit that mounts its row while
+    // an earlier turn still streams, as a steering message lands.
+    const arrival = submissionEntering() && (!streaming(STREAMING_SELECTOR) || submissionArrivedWithin(ARRIVAL_COMMIT_MS))
+    if (moved > 0) startSlide(flow, scroller, moved, arrival)
   }
 
   return {
     sync,
     stop: stopSlide,
     holdCheck,
+    watchDrop,
     release() {
       // The subscription and the hold mark go; a slide still running is
       // cancelled in this same pass, so no frame writes after the feature is off.
       if (stopSize !== null) stopSize()
       stopSize = null
+      if (stopScroll !== null) stopScroll()
+      stopScroll = null
+      if (stopDropWatch !== null) stopDropWatch()
+      stopDropWatch = null
       releaseHold()
       stopSlide()
       runningRows.release()

@@ -1,8 +1,8 @@
 import { subscribeMutations } from './bus'
 import { conversationSession, observeSession } from './host'
 import { skin } from './skin'
-import { CHAT_RUNNING_SELECTOR, COMPOSER_SELECTOR, CONVERSATION_SCROLL_SELECTOR, FOLLOW_THRESHOLD_PX, PROCESS_BODY_SELECTOR, SIDEBAR_SLOT_SELECTOR, STREAMING_SELECTOR } from '@dsh-claude-style/contracts/dom'
-import { SCROLL_KEYS, SUBMISSION_ROW_SELECTOR, conversationScroller, findFollowTailButton, isScrollbarStrip } from './chat-dom'
+import { CHAT_RUNNING_SELECTOR, COMPOSER_SELECTOR, CONVERSATION_SCROLL_SELECTOR, FOLLOW_THRESHOLD_PX, PROCESS_BODY_SELECTOR, SIDEBAR_SLOT_SELECTOR, STREAMING_SELECTOR, SUBMISSION_ECHO_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { SCROLL_KEYS, SUBMISSION_ROW_SELECTOR, conversationColumn, conversationScroller, findFollowTailButton, isScrollbarStrip } from './chat-dom'
 import { SCROLL_EASE_LEAD_PX, easeScroll, isScrollEasing, scrollEasePosition, scrollEnd, stopAllScrollEases, stopScrollEase } from './scroll-ease'
 
 /**
@@ -29,7 +29,7 @@ const FOLLOWING_SOURCES = new Set<ScrollSource>(['composer', 'follow', 'process'
 /** How close to a process body's end the reader has to come for his hold on it to end. */
 const PROCESS_RELEASE_THRESHOLD_PX = 4
 /**
- * How long the stream slide stands down after a submission arrives: the host's jump to a message just sent is deliberate, and its echo row (SUBMISSION_ROW_SELECTOR, chat-dom.ts) is swapped for the real one about a second later, which moves the position again.
+ * How long a submission's arrival counts as the reader's own message taking its place, the stretch whose tail growth the stream slide carries before any piece streams: its echo row (SUBMISSION_ROW_SELECTOR, chat-dom.ts) is swapped for the real one with the turn's first rows about a second later, and each of those commits moves the host's pin again.
  */
 const SUBMISSION_HOLD_MS = 1200
 /** How many times a hand-back looks again; the host may turn its follow off a beat later. */
@@ -89,8 +89,10 @@ function contactY(event: TouchEvent): number | null {
   const contact = event.changedTouches[0]
   return contact === undefined ? null : contact.clientY
 }
-/** Until this moment the stream slide stands down: the reader's own message just arrived. */
+/** Until this moment the reader's own message counts as arriving (SUBMISSION_HOLD_MS). */
 let submissionHoldUntil = 0
+/** When a submission row last mounted or left. */
+let submissionArrivedAt = Number.NEGATIVE_INFINITY
 /** The conversation the owner last worked in, for the hold above; null before the first is claimed. */
 /** How many features use the owner; its listeners live while one does. */
 let members = 0
@@ -261,9 +263,18 @@ export function readerMovedSince(since: number) {
   return lastMovingIntentAt > since
 }
 
-/** Whether the stream slide (features/chat-follow/chat-follow.ts) stands down for the reader's own message right now. */
+/** Whether the reader's own message is arriving right now, whose tail growth the stream slide (features/chat-follow/chat-follow.ts) carries. */
 export function submissionHolds() {
   return performance.now() < submissionHoldUntil
+}
+
+/**
+ * Whether a submission row mounted or left within the last `ms` milliseconds: a growth reported that soon
+ * after is that row's own commit.
+ * @param ms - how far back the mount may lie.
+ */
+export function submissionArrivedWithin(ms: number) {
+  return performance.now() - submissionArrivedAt < ms
 }
 
 /** Per session: the id last claimed; observeSession releases its holds on a switch (D91). */
@@ -273,6 +284,7 @@ let sessionId: string | null = null
 function releaseSession() {
   ownerGeneration += 1
   submissionHoldUntil = 0
+  submissionArrivedAt = Number.NEGATIVE_INFINITY
   touchContactY = null
   stopAllScrollEases()
   for (const container of held) {
@@ -451,26 +463,39 @@ function noteScroll(event: Event) {
   if (!hostGrowthPin) releaseAtTail(target)
 }
 
-function hasSubmissionNode(nodes: NodeList) {
+function hasSubmissionNode(nodes: NodeList, selector = SUBMISSION_ROW_SELECTOR) {
   for (let i = 0; i < nodes.length; i += 1) {
     const node = nodes[i]
-    if (node instanceof Element && (node.matches(SUBMISSION_ROW_SELECTOR) || node.querySelector(SUBMISSION_ROW_SELECTOR) !== null)) {
+    if (node instanceof Element && (node.matches(selector) || node.querySelector(selector) !== null)) {
       return true
     }
   }
   return false
 }
 
+/**
+ * A submission's arrival opens the window its tail growth is slid in. The echo of a message the reader
+ * sent, mounted in the conversation's column, ends his hold on the conversation as well: the host takes
+ * him to that message at the end, and a hold kept through it would refuse the slide and put his old
+ * position back over the host's landing. An echo in the queue dock lands nowhere yet and leaves it.
+ */
 function noteSubmission(records: MutationRecord[]) {
+  let arrived = false
+  let echoed = false
   for (let i = 0; i < records.length; i += 1) {
     const record = records[i]
     if (record.addedNodes.length === 0 && record.removedNodes.length === 0) continue
     if (record.target instanceof Element && record.target.closest(NON_SUBMISSION_SUBTREE) !== null) continue
-    if (hasSubmissionNode(record.addedNodes) || hasSubmissionNode(record.removedNodes)) {
-      submissionHoldUntil = performance.now() + SUBMISSION_HOLD_MS
-      return
-    }
+    if (!arrived && (hasSubmissionNode(record.addedNodes) || hasSubmissionNode(record.removedNodes))) arrived = true
+    if (!echoed && hasSubmissionNode(record.addedNodes, SUBMISSION_ECHO_SELECTOR) && conversationColumn()?.contains(record.target) === true) echoed = true
   }
+  if (arrived) {
+    submissionArrivedAt = performance.now()
+    submissionHoldUntil = submissionArrivedAt + SUBMISSION_HOLD_MS
+  }
+  if (!echoed) return
+  const scroller = conversationScroller()
+  if (scroller !== null && held.has(scroller)) setHeld(scroller, false)
 }
 
 /** Every observed change of the body: a submission's arrival. */
