@@ -6,13 +6,14 @@
    new-conversation page — so the classic layout is untouched.
    The two tab bodies live in home-overview.css and home-models.css. */
 
-/* The scroll body centres the hero stack; the studio form starts at the top and
-   lets the seat take the rest of the column, so the card lands on the bottom edge. */
-body[data-dsh-claude-style] [data-dsh-claude-home-hero] [data-dsh-claude-part~="scroll-body"] {
+/* The studio form starts at the top and lets the seat fill the column. Match
+   the host phase directly so the first transcript frame gets its own layout
+   even while the studio marker is still present (D3). */
+body[data-dsh-claude-style] [data-dsh-claude-home-hero]:where([data-phase="hero"]) [data-dsh-claude-part~="scroll-body"] {
   justify-content: flex-start;
 }
 
-body[data-dsh-claude-style] [data-dsh-claude-home-hero] [data-dsh-claude-part~="composer-seat"] {
+body[data-dsh-claude-style] [data-dsh-claude-home-hero]:where([data-phase="hero"]) [data-dsh-claude-part~="composer-seat"] {
   flex: 1 1 auto;
   min-height: 0;
 }
@@ -22,7 +23,7 @@ body[data-dsh-claude-style] [data-dsh-claude-home-hero] [data-dsh-claude-part~="
    and fills the seat, so the context row and the card rest on the bottom edge.
    The composer keeps the 720px column, while the greeting and the dashboard
    card read as a 480px block against its left edge. */
-body[data-dsh-claude-style] [data-dsh-claude-home-hero] [data-dsh-claude-part~="composer-stack"][data-dsh-claude-part~="composer-hero"] {
+body[data-dsh-claude-style] [data-dsh-claude-home-hero]:where([data-phase="hero"]) [data-dsh-claude-part~="composer-stack"][data-dsh-claude-part~="composer-hero"] {
   /* The conversation form's own rule pins this stack to its content height; the
      studio column has to fill the seat for the card to reach the bottom edge.
      Naming the stack by both its classes matches that gated rule's weight, and

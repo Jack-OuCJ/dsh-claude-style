@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-08",
+  "group": "fixes",
+  "order": 0,
+  "external": false,
+  "zh": "发送工作台的首条消息时，输入框保持在底部；飞入的消息气泡向上减速，在落点停住，不再回弹。",
+  "en": "Keep the composer docked on the first send from Studio, and let flying message bubbles slow to a stop without bouncing."
+}

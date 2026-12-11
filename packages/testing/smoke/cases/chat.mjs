@@ -391,6 +391,11 @@ export default {
     check('the real row is hidden while the stand-in flies',
       flying.hidden === true && flying.visibility === 'hidden', JSON.stringify(flying))
     check('the flight plays an animation', flying.animations > 0, JSON.stringify(flying.animations))
+    const correction = send.correction || {}
+    check('a moving destination retargets the flight from its painted offset',
+      correction.delta < 0 && correction.reading?.offset === correction.delta &&
+        correction.reading.frames?.[0] === 0 && correction.reading.frames[1] === correction.delta,
+      JSON.stringify(correction))
     check('when the flight lands the stand-in is gone', landed.ghost === false, JSON.stringify(landed))
     check('the row is visible again when the flight lands',
       landed.hidden === false && landed.visibility === 'visible', JSON.stringify(landed))

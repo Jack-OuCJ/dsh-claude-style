@@ -226,6 +226,12 @@ export default {
       r.homeHero !== undefined && r.homeHero.compactInset === 0 && r.homeHero.roomyInset === 0 &&
         r.homeHero.defaultInset > 0 && r.homeHero.unstyledInset > r.homeHero.defaultInset,
       JSON.stringify(r.homeHero))
+    const beforeSend = r.homeHero?.beforeSend
+    const firstChatLayout = r.homeHero?.firstChatLayout
+    check('the first chat layout releases Studio geometry before the home marker is removed',
+      beforeSend?.marked === true && beforeSend.grow === '1' && beforeSend.cap === '720px' &&
+        firstChatLayout?.marked === true && firstChatLayout.justify !== beforeSend.justify && firstChatLayout.grow === '0' && firstChatLayout.cap !== beforeSend.cap,
+      JSON.stringify({ beforeSend, firstChatLayout }))
     check('the panel reads the roll-up again rather than standing on the figures it opened with: a reader coming back to the window past the floor, and a panel standing on the hero past the period',
       r.homeRefresh !== undefined && r.homeRefresh.afterWake > r.homeRefresh.atStart &&
         r.homeRefresh.afterTick > r.homeRefresh.afterWake,

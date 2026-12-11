@@ -206,9 +206,13 @@
       r.homeRefresh = { atStart: readsAtStart, afterWake: readsAtWake, afterTick: readsAfterTick }
       // The studio rules reach the hero stack through that mark: the stack
       // takes the studio column's 720px cap.
+      heroScroll.className = '_scrollBody_x_1'
+      var studioSeat = document.createElement('div')
+      studioSeat.className = '_composerSeat_x_1'
       var studioStack = document.createElement('div')
       studioStack.className = '_composerStack_x_1 _composerHero_x_1'
-      heroScroll.appendChild(studioStack)
+      studioSeat.appendChild(studioStack)
+      heroScroll.appendChild(studioSeat)
       // The stack's parts land on the pass after it arrives (D3).
       for (var studioWait = 0; studioWait < 40 && !studioStack.hasAttribute('data-dsh-claude-part'); studioWait++) await sleep(50)
       r.homeHero.stackMaxWidth = getComputedStyle(studioStack).maxWidth
@@ -223,7 +227,18 @@
       r.homeHero.unstyledInset = parseFloat(getComputedStyle(studioStack).paddingBottom)
       window.__pushForm({ composerScope: 'all' })
       await probe.settle()
-      studioStack.remove()
+      var studioLayout = function () {
+        return {
+          marked: heroRoot.hasAttribute('data-dsh-claude-home-hero'),
+          justify: getComputedStyle(heroScroll).justifyContent,
+          grow: getComputedStyle(studioSeat).flexGrow,
+          cap: getComputedStyle(studioStack).maxWidth,
+        }
+      }
+      r.homeHero.beforeSend = studioLayout()
+      heroRoot.setAttribute('data-phase', 'active')
+      r.homeHero.firstChatLayout = studioLayout()
+      studioSeat.remove()
       heroRoot.remove()
       await sleep(200)
       r.homeHero.offHero = document.querySelector('[data-dsh-claude-home-hero]') !== null
@@ -403,4 +418,3 @@
     })
   })
 })()
-

@@ -5,13 +5,13 @@
  *
  * @capability send-flight
  * @features chat-send
- * @risk A sent message visibly bounces twice, overshoots and is still off its row when the real row appears (two copies of one message), or its shell jumps where the morph ends.
+ * @risk A sent message overshoots its row, reverses, or comes to a sudden stop, or its shell jumps where the morph ends.
  */
 import { expect, test } from 'vitest'
 import fc from 'fast-check'
 import {
-  CHAT_MORPH_END, CHAT_RISE_DAMPING, CHAT_RISE_OMEGA, chatSendCornerRadius, chatSendMorphProgress, chatSendRiseProgress,
-  chatSendShadowSpread, chatSendSpringProgress, chatSendStepOpacity, CHAT_FLIGHT_MS, CHAT_LANDING_MS,
+  CHAT_FLIGHT_MS, CHAT_LANDING_MS, CHAT_MORPH_END, CHAT_SHAPE_SAMPLES, chatSendCornerRadius, chatSendMorphProgress,
+  chatSendRiseProgress, chatSendShadowSpread, chatSendSpringProgress, chatSendStepOpacity,
 } from '@dsh-claude-style/client/pure'
 
 /** The curve at `count` evenly spaced shares of the flight. */
@@ -30,30 +30,23 @@ test('an overdamped or critical spring never overshoots, whatever its stiffness'
   }))
 })
 
-test('the rise overshoots by the damping ratio\'s amount, and is back on the row before the fade', () => {
-  const peak = Math.max(...sampled(u => chatSendSpringProgress(u, CHAT_RISE_DAMPING, CHAT_RISE_OMEGA), 2000))
-  const ratio = CHAT_RISE_DAMPING / Math.sqrt(1 - CHAT_RISE_DAMPING * CHAT_RISE_DAMPING)
-  expect(peak - 1).toBeCloseTo(Math.exp(-Math.PI * ratio), 3)
-  // The give is the landing, so it has to be a distance a reader can see: what
-  // is written here is a share of the rise, so the flight reads the same on any
-  // screen and a ratio near critical fails rather than passing quietly.
-  expect(peak - 1).toBeGreaterThan(0.02)
-  expect(peak - 1).toBeLessThan(0.04)
-  expect(chatSendRiseProgress(0)).toBe(0)
-  expect(chatSendRiseProgress(1)).toBe(1)
-  // One peak, on the way up: nothing the reader sees is a second bounce.
-  const values = sampled(chatSendRiseProgress, 2000)
-  const peakAt = values.indexOf(Math.max(...values))
-  expect(peakAt).toBeGreaterThan(0)
-  expect(peakAt).toBeLessThan(values.length - 1)
-  for (let index = 1; index <= peakAt; index += 1) expect(values[index]).toBeGreaterThanOrEqual(values[index - 1]!)
-  for (let index = peakAt + 1; index < values.length; index += 1) expect(values[index]).toBeLessThanOrEqual(values[index - 1]!)
-  // The landing fade starts one surface duration past the flight's own end, and
-  // the real row waits behind half a pixel (send-flight.ts's arrived()): what is
-  // left of the give there has to be under that over any rise a reader sees.
-  const fadeAt = (CHAT_FLIGHT_MS + CHAT_LANDING_MS) / CHAT_FLIGHT_MS
-  expect(fadeAt).toBeGreaterThan(1)
-  expect(Math.abs(chatSendRiseProgress(fadeAt) - 1)).toBeLessThan(0.01)
+test('the rise travels once from the composer to the row in 400ms and holds there', () => {
+  expect(CHAT_FLIGHT_MS).toBe(400)
+  const values = sampled(chatSendRiseProgress, 3 * CHAT_SHAPE_SAMPLES)
+  expect(values[0]).toBe(0)
+  expect(values.at(-1)).toBe(1)
+  for (let index = 1; index < values.length - 1; index += 1) {
+    expect(values[index]).toBeGreaterThan(values[index - 1]!)
+    expect(values[index]).toBeLessThan(1)
+  }
+  expect(chatSendRiseProgress(1 + CHAT_LANDING_MS / CHAT_FLIGHT_MS)).toBe(1)
+})
+
+test('the rise covers less distance in each successive compositor step', () => {
+  const values = sampled(chatSendRiseProgress, CHAT_SHAPE_SAMPLES)
+  for (let index = 2; index < values.length; index += 1) {
+    expect(values[index]! - values[index - 1]!).toBeLessThan(values[index - 1]! - values[index - 2]!)
+  }
 })
 
 test('the shape runs its whole course within its share of the flight', () => {
