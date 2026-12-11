@@ -1,7 +1,7 @@
-import { findChatTarget, hostSessionStatus, hostSessions, hostSnapshot, readTurnActivity } from '@dsh-claude-style/engine/host'
+import { findChatTarget, hostSessionStatus, hostSessions, hostSnapshot, hostSubagentsOf, readTurnActivity } from '@dsh-claude-style/engine/host'
 import type { HostContext } from '@dsh-claude-style/engine/host'
 import { isNonPrimarySessionOrigin } from '@dsh-claude-style/contracts/services'
-import type { HostChatSnapshot, HostChatTarget, HostFeedEntry, HostSessionEvent, HostSessionListSnapshot, HostSessionStatusSnapshot, HostSnapshotSource, HostSubagentEntry } from '@dsh-claude-style/contracts/services'
+import type { HostChatSnapshot, HostChatTarget, HostFeedEntry, HostSessionEvent, HostSessionListSnapshot, HostSessionStatusSnapshot, HostSnapshotSource } from '@dsh-claude-style/contracts/services'
 
 /** A state the mascot shows: its name, the animation that plays it, and how much it outranks. */
 export interface MascotLevel {
@@ -50,12 +50,6 @@ function busySessions(status: HostSessionStatusSnapshot | null, list: HostSessio
   return busy
 }
 
-/** The subagents a session started, as the host's session list catalogues them. */
-function subagentsOf(id: string, list: HostSessionListSnapshot | null): HostSubagentEntry[] {
-  const catalog = list?.projectionsBySession[id]?.values?.subagentCatalog
-  return Array.isArray(catalog) ? catalog as HostSubagentEntry[] : []
-}
-
 /** One working animation per crowd size, as Clawd's working tiers pick them. */
 function working(busy: number): MascotLevel {
   return { state: 'working', animation: busy >= 3 ? 'building' : busy === 2 ? 'music' : 'typing', priority: 3 }
@@ -78,7 +72,7 @@ export function mascotLevel(reading: MascotReading): MascotLevel {
     }
     return busy > 0 ? working(busy) : IDLE
   }
-  const subagents = subagentsOf(sessionId, list)
+  const subagents = hostSubagentsOf(sessionId, list)
   if (status !== null) {
     if (status.get(sessionId)?.pendingInteraction !== undefined) return NOTIFICATION
     // A subagent waiting on the reader holds its parent's work up too.

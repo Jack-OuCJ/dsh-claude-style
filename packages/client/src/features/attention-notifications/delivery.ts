@@ -1,4 +1,4 @@
-import { hostSessions, hostSnapshot } from '@dsh-claude-style/engine/host'
+import { hostSessionName } from '@dsh-claude-style/engine/host'
 import type { HostContext } from '@dsh-claude-style/engine/host'
 import type { AttentionChange } from '../../shared/attention'
 import { createNotificationDisplay, notificationPermission } from './display'
@@ -14,10 +14,7 @@ export function createNotificationDelivery(ctx: HostContext, background: () => b
       const { sessionId } = change
       pending.get(sessionId)?.abort()
       pending.delete(sessionId)
-      const show = (reply?: string) => {
-        const title = hostSnapshot(hostSessions(ctx)?.list)?.byId[sessionId]?.title
-        return display.show(change, title, reply)
-      }
+      const show = (reply?: string) => display.show(change, hostSessionName(ctx, sessionId), reply)
       if (change.event === 'permission' || notificationPermission() !== 'granted') return show()
 
       const controller = new AbortController()

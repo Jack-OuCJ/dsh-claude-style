@@ -41,6 +41,7 @@ export interface HostSessionSummary {
   running?: boolean
   /** `subagent` or `side` for child/side conversations hidden from the main sidebar and search lists. */
   origin?: string
+  parentId?: string
   /** A placeholder the host never prompted. */
   blank?: boolean
   /** The actual title; `displayTitle` may instead contain the workspace name or id. */
@@ -381,6 +382,7 @@ interface HostSessionStatus {
 /** A subagent as the session list catalogues it: its id, and the ones it started. */
 export interface HostSubagentEntry {
   id: string
+  label?: string
 }
 
 /** One row of the remote session list (`remote.session.list`): its projections, and when it moved. */
@@ -414,7 +416,7 @@ export interface HostSessionRenameAnswer {
   error?: { message?: string }
 }
 
-/** A backwards page of committed events from `session.page` (DSH 0.2.3-alpha.3, D3). */
+/** A backwards page of committed events from `session.events` (DSH 0.2.3-alpha.3, D3). */
 export interface HostSessionHistoryPage {
   hasMore: boolean
   records: readonly { type: string, event: { seq: number, type: string, data: unknown } }[]

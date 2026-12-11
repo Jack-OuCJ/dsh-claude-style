@@ -5,7 +5,7 @@
  */
 
 import type { HostAccountService } from '@dsh-claude-style/contracts/account'
-import type { HostAgentTeamsRemote, HostBundleListAnswer, HostChatTarget, HostConfigFormsService, HostConversationService, HostInventoryAnswer, HostLocaleService, HostModelDirectoriesService, HostPluginBundle, HostServiceLookup, HostSession, HostSessionHistoryPage, HostSessionRenameAnswer, HostSessionsService, HostSessionStatusService, HostShortcutsService, HostSidebarPins, HostSlotOptions, HostSlotsService, HostSnapshotSource, HostUiConversationService, HostUiSessionService, HostUiWorkspaceService, HostWorkspacesService, HostWorkspaceViewStore } from '@dsh-claude-style/contracts/services'
+import type { HostAgentTeamsRemote, HostBundleListAnswer, HostChatTarget, HostConfigFormsService, HostConversationService, HostInventoryAnswer, HostLocaleService, HostModelDirectoriesService, HostPluginBundle, HostServiceLookup, HostSession, HostSessionHistoryPage, HostSessionListSnapshot, HostSessionRenameAnswer, HostSessionsService, HostSessionStatusService, HostShortcutsService, HostSidebarPins, HostSlotOptions, HostSlotsService, HostSnapshotSource, HostSubagentEntry, HostUiConversationService, HostUiSessionService, HostUiWorkspaceService, HostWorkspacesService, HostWorkspaceViewStore } from '@dsh-claude-style/contracts/services'
 // The engine's only runtime import from a host npm package: the host process
 // provides it at runtime and the plugin ships no copy (D36).
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
@@ -51,6 +51,23 @@ export function hostSnapshot<Snapshot>(source: HostSnapshotSource<Snapshot> | un
 export function hostSessions(lookup: HostServiceLookup | null | undefined): HostSessionsService | null {
   const sessions = lookup?.get('sessions') as HostSessionsService | undefined
   return sessions ?? null
+}
+
+/** The subagents a session started, as the host's session list catalogues them. */
+export function hostSubagentsOf(id: string, list: HostSessionListSnapshot | null): HostSubagentEntry[] {
+  const catalog = list?.projectionsBySession?.[id]?.values?.subagentCatalog
+  return Array.isArray(catalog) ? catalog as HostSubagentEntry[] : []
+}
+
+/** A name assigned to the session, excluding the workspace and ID fallbacks in `displayTitle` (D3). */
+export function hostSessionName(ctx: HostContext, sessionId: string): string | undefined {
+  const list = hostSnapshot(hostSessions(ctx)?.list)
+  const row = list?.byId[sessionId]
+  const title = row?.title?.trim()
+  if (title) return title
+  if (row?.origin === 'subagent' && row.parentId !== undefined) {
+    return hostSubagentsOf(row.parentId, list).find(child => child.id === sessionId)?.label
+  }
 }
 
 /** The shown session's own state: which session it is, and how its turn is going. */
@@ -177,8 +194,9 @@ export function hostRenameSession(lookup: HostServiceLookup | null | undefined, 
 /** Read the start of the current turn or a page leading back to it without opening the chat (D3). */
 export async function readSessionHistoryPage(ctx: HostContext, sessionId: string, signal: AbortSignal, beforeSeq?: number): Promise<HostSessionHistoryPage | null> {
   const session = hostRemoteSession(ctx)
-  if (typeof session?.page !== 'function') return null
-  const result = await session.page({
+  const read = typeof session?.events === 'function' ? session.events : session?.page
+  if (typeof read !== 'function') return null
+  const result = await read.call(session, {
     address: { kind: 'session', sessionId }, maxMessages: 16,
     turnWindow: { minMessages: 1, minTurns: 1 },
     ...(beforeSeq === undefined ? {} : { beforeSeq }),
