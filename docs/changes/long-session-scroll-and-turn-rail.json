@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-06",
+  "group": "fixes",
+  "order": 0,
+  "external": false,
+  "zh": "修复切换长会话时聊天正文和回合刻度的跳动。",
+  "en": "Keep messages and the turn rail steady when switching between long conversations."
+}

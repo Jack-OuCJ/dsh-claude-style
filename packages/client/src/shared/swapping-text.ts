@@ -234,18 +234,19 @@ function halt(element: HTMLElement, state: SwapState) {
  * @param text - the words to stand.
  * @param withShimmer - carry the masked highlight the recipe pairs with a
  *     state line.
+ * @param instant - replace the text without a transition when the label changes owner.
  */
-export function setSwappingText(element: HTMLElement, text: string, withShimmer = false) {
+export function setSwappingText(element: HTMLElement, text: string, withShimmer = false, instant = false) {
   const state = stateOf(element)
   const was = element.dataset.text
-  if (state.written && was === text) return
+  if (state.written && was === text && !(instant && state.swap !== null)) return
   const first = !state.written
   // The copies read their geometry off the box they sit in: the class that
   // carries it belongs to the label (shared/swapping-text.css).
   if (!element.classList.contains('dsh-claude-swap-label')) element.classList.add('dsh-claude-swap-label')
   state.written = true
 
-  if (first || motionReduced()) {
+  if (first || instant || motionReduced()) {
     halt(element, state)
     // The sizer comes first, so the copy written below stands after it: it is
     // the box's only child in the flow, and everything past it is a copy.

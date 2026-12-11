@@ -1,15 +1,13 @@
 import { buildElement } from '@dsh-claude-style/engine/dom'
-import { MODEL_PLUGIN_OPTION_ID_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
+import { MODEL_MENU_PANE_ATTRIBUTE, MODEL_PLUGIN_OPTION_ID_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
 import { currentSessionId } from '@dsh-claude-style/engine/host'
 import type { HostContext } from '@dsh-claude-style/engine/host'
-import type { HostSlotRegistration, HostSlotsService } from '@dsh-claude-style/contracts/services'
+import { MODEL_OPTIONS_SLOT_KEY, MODEL_PANE_SLOT_KEY } from '@dsh-claude-style/contracts/services'
+import type { HostModelMenuControls, HostModelMenuOptionProps, HostModelPaneRef, HostSlotRegistration, HostSlotsService } from '@dsh-claude-style/contracts/services'
 import { activeLocale } from '../../core/i18n'
 import { acquireSlotBridge } from './slot-bridge'
 import type { BridgeCell } from './slot-bridge'
 import { copy } from './copy'
-
-/** The host's list slot under the model and effort rows of its own model menu. */
-export const MODEL_OPTIONS_SLOT_KEY = 'conversation.input.model.options'
 
 /** Entries of that slot the picker draws itself: the host's Agent Teams row is team-mode.ts. */
 const DRAWN_BY_PICKER = new Set(['agent-team'])
@@ -31,8 +29,7 @@ interface WrittenRow {
  * alongside the menu's own controls (`locked`, `dismiss`, `reportFailure`,
  * `openPane`), `entry.inject(sessionId)` and `t`.
  *
- * The picker has no detail pane, so an entry that asks for one gets a notice
- * saying so.
+ * A keyed detail pane rides the same bridge with the shared menu controls.
  */
 export function createPluginOptions(options: {
   ctx: HostContext
@@ -42,8 +39,12 @@ export function createPluginOptions(options: {
   locked(): boolean
   /** Close the picker's cards. */
   dismiss(): void
-  /** Show a notice: an entry's reported failure, or the picker having no detail pane. */
+  /** Show a notice from the menu owner. */
   notice(text: string): void
+  /** Swap the card between the option list and a connected detail pane. */
+  displayPane(pane: HTMLElement | null): boolean
+  /** Focus the model trigger after dismissal or when the invoking row is gone or disabled. */
+  restoreFocus(): void
   /** The scheduler wake-up asked for when registrations change. */
   schedule?: () => void
 }) {
@@ -52,26 +53,92 @@ export function createPluginOptions(options: {
   const bridge = acquireSlotBridge(ctx, schedule)
   const written = new Map<string, WrittenRow>()
   let serial = 0
+  // Open pane state lasts only as long as the card and its session.
+  let activePane: { cell: BridgeCell, sessionId: string, locale: string } | null = null
 
-  /** The menu controls every row of this footer shares; one identity each, so no row re-renders for them. */
+  /** Both slots share stable callbacks and the current interaction lock. */
   const controls = {
-    dismiss: options.dismiss,
+    dismiss() {
+      options.dismiss()
+      options.restoreFocus()
+    },
     reportFailure(message: string) { options.notice(message) },
-    openPane() { options.notice(copy('pluginPaneUnsupported')) },
   }
 
-  /** What the footer's entries receive besides the standard kit, `locked` read fresh. */
-  function menuProps(): Record<string, unknown> {
-    return { ...controls, locked: options.locked() }
+  function menuProps() {
+    return { ...controls, locked: options.locked() } satisfies HostModelMenuControls
+  }
+
+  function optionProps() {
+    return { ...menuProps(), openPane } satisfies HostModelMenuOptionProps
   }
 
   const sinkId = bridge.attach({
     key: MODEL_OPTIONS_SLOT_KEY,
     sessionId: currentSessionId(ctx),
     locale: activeLocale(),
+    props: optionProps(),
+    cells: [],
+  })
+  const paneSinkId = bridge.attach({
+    key: MODEL_PANE_SLOT_KEY,
+    sessionId: null,
+    locale: activeLocale(),
     props: menuProps(),
     cells: [],
   })
+
+  function paneEntry(key: string) {
+    return options.slots()?.entriesOfSlot(MODEL_PANE_SLOT_KEY)
+      .find(entry => entry.options.key === key && entry.component !== undefined)
+  }
+
+  function closePane(restoreFocus = false): boolean {
+    if (activePane === null) return false
+    const { key } = activePane.cell
+    activePane = null
+    bridge.publish(paneSinkId, { cells: [], sessionId: null })
+    options.displayPane(null)
+    if (restoreFocus) {
+      for (const { node } of written.values()) {
+        const rows = node.querySelectorAll<HTMLButtonElement>(`button[${MODEL_MENU_PANE_ATTRIBUTE}]:not(:disabled)`)
+        const row = Array.from(rows).find(button => button.getAttribute(MODEL_MENU_PANE_ATTRIBUTE) === key)
+        if (row?.isConnected === true) {
+          row.focus()
+          return true
+        }
+      }
+      options.restoreFocus()
+    }
+    return true
+  }
+
+  function openPane({ key, title }: HostModelPaneRef): void {
+    const sessionId = currentSessionId(ctx)
+    if (sessionId === null || options.locked()) return
+    const entry = paneEntry(key)
+    if (entry === undefined) {
+      options.notice(copy('pluginPaneUnavailable'))
+      return
+    }
+    const pane = buildElement('div', 'dsh-claude-model-plugin-pane')
+    pane.setAttribute('role', 'group')
+    pane.setAttribute('aria-label', title)
+    pane.tabIndex = -1
+    const back = buildElement('button', 'dsh-claude-model-cell')
+    back.type = 'button'
+    back.textContent = copy('pluginPaneBack')
+    back.addEventListener('click', () => closePane(true))
+    const node = buildElement('div', 'dsh-claude-model-plugin-pane-content')
+    pane.append(back, node)
+    if (!options.displayPane(pane)) return
+    // Once connected, a contribution can move initial focus in its React commit.
+    pane.focus()
+    const locale = activeLocale()
+    const cell = { key, serial: ++serial, entry, node, props: {} }
+    activePane = { cell, sessionId, locale }
+    bridge.publish(paneSinkId, { sessionId, locale, cells: [cell], props: menuProps() })
+  }
 
   /** The entries to draw, in the order the host's menu draws them. */
   function entries(): OptionEntry[] {
@@ -118,15 +185,25 @@ export function createPluginOptions(options: {
         row.node.remove()
         written.delete(id)
       }
-      bridge.publish(sinkId, { sessionId: currentSessionId(ctx), locale: activeLocale(), props: menuProps(), cells })
+      bridge.publish(sinkId, { sessionId: currentSessionId(ctx), locale: activeLocale(), props: optionProps(), cells })
       return elements
     },
-    /** Refresh the mounted rows with the current menu state (a selection in flight locks them). */
+    /** Refresh the shared lock, and remove a detail pane when its session or registration leaves. */
     refresh() {
-      bridge.publish(sinkId, { sessionId: currentSessionId(ctx), locale: activeLocale(), props: menuProps() })
+      const sessionId = currentSessionId(ctx)
+      const locale = activeLocale()
+      bridge.publish(sinkId, { sessionId, locale, props: optionProps() })
+      if (activePane === null) return
+      if (sessionId !== activePane.sessionId || locale !== activePane.locale || paneEntry(activePane.cell.key) !== activePane.cell.entry) {
+        closePane()
+        return
+      }
+      bridge.publish(paneSinkId, { props: menuProps() })
     },
+    closePane,
     dispose() {
-      bridge.detach(sinkId)
+      closePane()
+      bridge.dispose()
       for (const row of written.values()) row.node.remove()
       written.clear()
     },

@@ -46,16 +46,17 @@ const LOCAL_NAME = /^[a-z][A-Za-z0-9]*$/
 
 /**
  * Extract the stable local segment from `<hash>_<local>` or `_<local>_<hash>_<n>` (D3).
- * camelCase distinguishes overlapping shapes from hash segments; compare names whole, never as substrings.
+ * A host hash can start with an underscore and itself look like a local name;
+ * only the four-segment shape with a numeric suffix puts the local name first.
  */
 export function localClassName(token: string): string | null {
   const parts = token.split('_')
   if (parts.length < 2) return null
   const last = parts[parts.length - 1]
-  if (parts[0] !== '') return LOCAL_NAME.test(last) ? last : null
   // `_<local>_<hash>_<n>`: the local name is the second segment; `_<hash>_<local>`:
   // the hash holds the underscore, so the local name is the last segment.
-  return LOCAL_NAME.test(parts[1]) ? parts[1] : LOCAL_NAME.test(last) ? last : null
+  const local = parts[0] === '' && parts.length === 4 && /^\d+$/.test(last) ? parts[1] : last
+  return LOCAL_NAME.test(local) ? local : null
 }
 
 /** Whole-token skin prefix distinguishes skin nodes from host and other plugins (D3, D73). */

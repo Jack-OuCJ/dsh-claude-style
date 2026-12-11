@@ -1,6 +1,16 @@
 /* @composer-gate */
 /* The host's bar root pads 4px under the conversation's card; the default stop
    writes nothing and leaves that padding standing, the other two replace it. */
+body[data-dsh-claude-style] {
+  /* Studio's host bar has no default padding. Match the conversation's 4px
+     under the bar; the explicit stops below already pad both inline bars. */
+  --dsh-claude-studio-composer-inset: 4px;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-composer-gap] {
+  --dsh-claude-studio-composer-inset: 0px;
+}
+
 body[data-dsh-claude-style][data-dsh-claude-composer-gap="compact"] [data-dsh-claude-part~="composer-stack"][data-composer-variant="inline"] [data-dsh-claude-holds~="composer-card"] {
   padding-bottom: 0;
 }

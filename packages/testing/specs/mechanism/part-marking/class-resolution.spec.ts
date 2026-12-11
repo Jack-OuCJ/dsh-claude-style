@@ -13,13 +13,14 @@
  */
 import { expect, test } from 'vitest'
 import { installParts } from '@dsh-claude-style/engine/parts'
+import { localClassName } from '@dsh-claude-style/engine/dom'
 import { adoptPartClasses, finishSheet, onPartClasses, partSelector } from '@dsh-claude-style/engine/part-classes'
 import type { PartClassVocabulary } from '@dsh-claude-style/engine/part-classes'
 import { partNames, partRegions } from '@dsh-claude-style/engine/parts-table'
 import { SIDEBAR_SLOT_SELECTOR } from '@dsh-claude-style/contracts/dom'
 import { hostElement } from '../../fixtures/host-markup'
 import { pageCleanups } from '../../fixtures/page'
-import { partRegion } from '../../fixtures/part-region'
+import { localClassCases, partRegion } from '../../fixtures/part-region'
 import { PART_ATTR, TEST_PARTS } from '../../fixtures/vocabulary'
 
 const cleanups = pageCleanups()
@@ -38,7 +39,7 @@ const selected = (part: string) => [...document.querySelectorAll(partSelector(wr
 /** One element carrying a local name under a hash, the way one host module names it. */
 function box(local: string, hash: string, ...children: Node[]) {
   const element = document.createElement('div')
-  element.className = `_${local}_${hash}`
+  element.className = `_${hash}_${local}`
   element.append(...children)
   return element
 }
@@ -72,7 +73,7 @@ function mountEveryRegion() {
       anchor.append(deeper)
       if (region.skip !== undefined) {
         const skipped = hostElement(region.skip)
-        skipped.className = `_${locals[0]}_ab`
+        skipped.className = `_ab_${locals[0]}`
         for (const local of locals) skipped.append(box(local, 'cd', box(local, 'ab')))
         anchor.append(skipped)
       }
@@ -82,6 +83,10 @@ function mountEveryRegion() {
   document.body.append(page)
   return page
 }
+
+test.each(localClassCases)('class %s resolves its whole local segment to %s', (token, local) => {
+  expect(localClassName(token)).toBe(local)
+})
 
 test('every part selects on one tree the elements the marking pass names', () => {
   mountEveryRegion()

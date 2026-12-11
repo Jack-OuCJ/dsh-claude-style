@@ -473,9 +473,8 @@ const SCENARIOS = {
       // The stand-in lands on the row it replaces, and it has to be at least as
       // tall as that row: a row taller than the stand-in keeps the page's paint
       // below it while the covered part carries the stand-in's faded paint, and
-      // the seam reads as a stripe across the bubble. Height only: the stand-in
-      // is above the row while it travels, and its own landing give is a
-      // fraction of a pixel.
+       // the seam reads as a stripe across the bubble. Compare height through
+       // the morph and use onRowCheck for position during the landing fade.
       const covered = flightBoxes(flight)
       const short = covered.filter((frame) => frame.shell[3] - frame.shell[1] < frame.bubble[3] - frame.bubble[1] - 1)
       // The stand-in's plate is the row's colour as the screen paints it: a

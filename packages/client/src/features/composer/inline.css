@@ -1,8 +1,8 @@
 /* @composer-gate */
 /* ---------- In-conversation single-line composer ---------- */
 /* In an active conversation, compress composer to a single-line input card,
-   render send button as an enter symbol ↵ inside the card on the right,
-   and display toolbar controls directly underneath on the canvas. */
+   place the native + and the send button inside the card on either side of
+   the editor, and display the remaining controls underneath on the canvas. */
 
 /* Every rule in this file lists its selector twice. The first form reads
    data-composer-variant, which the composer feature's pass writes
@@ -15,6 +15,9 @@ body[data-dsh-claude-style] [data-composer-card][data-composer-variant="inline"]
 body[data-dsh-claude-style] [data-composer-card][data-composer-variant="inline"]:focus-within,
 body[data-dsh-claude-style] [data-dsh-claude-part~="composer-stack"]:not([data-composer-variant="hero"]) [data-composer-card],
 body[data-dsh-claude-style] [data-dsh-claude-part~="composer-stack"]:not([data-composer-variant="hero"]) [data-composer-card]:focus-within {
+  --dsh-claude-inline-editor-start: 44px;
+  --dsh-claude-inline-editor-line-inset: 7px;
+  --dsh-claude-inline-toolbar-gap: 6px;
   background: transparent;
   border: none;
   /* No canvas wash here: the seat behind the composer paints the opaque bar and
@@ -111,7 +114,7 @@ body[data-dsh-claude-style] [data-dsh-claude-part~="composer-stack"]:not([data-c
   border: 1px solid var(--dsw-alias-border-l1);
   border-bottom: none;
   border-radius: 14px 14px 0 0;
-  padding: 12px 14px 10px 14px;
+  padding: 12px 14px 10px var(--dsh-claude-inline-editor-start);
   margin: 0;
   width: 100%;
   max-width: 100%;
@@ -211,7 +214,7 @@ body[data-dsh-claude-style] [data-dsh-claude-part~="composer-stack"]:not([data-c
   max-width: 100%;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 7px 36px 7px 14px;
+  padding: 7px 36px 7px var(--dsh-claude-inline-editor-start);
   margin: 0;
   position: relative;
   z-index: 2;
@@ -226,7 +229,7 @@ body[data-dsh-claude-style] [data-dsh-claude-part~="composer-stack"]:not([data-c
   /* Seamless join with attachment rail above: 1px negative margin prevents subpixel seam without clipping thumbnails */
   margin-top: -1px;
   min-height: 32px;
-  padding: 8px 36px 6px 14px;
+  padding-block: 8px 6px;
 }
 body[data-dsh-claude-style]:not([data-ds-dark-theme]) [data-composer-card][data-composer-variant="inline"] [data-input-scroll],
 body[data-dsh-claude-style]:not([data-ds-dark-theme]) [data-dsh-claude-part~="composer-stack"]:not([data-composer-variant="hero"]) [data-composer-card] [data-input-scroll] {
@@ -366,6 +369,12 @@ body[data-dsh-claude-style] [data-dsh-claude-part~="composer-stack"]:not([data-c
   cursor: pointer;
   transition: color var(--dsh-claude-timing-feedback), background-color var(--dsh-claude-timing-feedback);
 }
+/* The host can resolve the primary fill before the mounting batch marks the
+   send button. The disabled ghost must take its final paint immediately (D40). */
+body[data-dsh-claude-style] [data-composer-card][data-composer-variant="inline"] button[data-dsh-claude-control="send"]:disabled,
+body[data-dsh-claude-style] [data-dsh-claude-part~="composer-stack"]:not([data-composer-variant="hero"]) [data-composer-card] button[data-dsh-claude-control="send"]:disabled {
+  transition: none;
+}
 body[data-dsh-claude-style] [data-composer-card][data-composer-variant="inline"] button[data-dsh-claude-control="send"] :is(svg, [data-dsh-claude-part~="row-chevron"], span) {
   display: none;
 }
@@ -456,7 +465,7 @@ body[data-dsh-claude-style] [data-dsh-claude-part~="composer-stack"]:not([data-c
   justify-content: space-between;
   align-items: center;
   padding: 0 4px;
-  margin: 6px 0 0 0;
+  margin: var(--dsh-claude-inline-toolbar-gap) 0 0;
   background: transparent;
   border: none;
   box-shadow: none;
@@ -511,9 +520,14 @@ body[data-dsh-claude-style] [data-dsh-claude-part~="composer-stack"]:not([data-c
   align-items: center;
   overflow: visible;
 }
+/* Keep the native trigger in its toolbar DOM. Its containing block is the
+   positioned row, so 100% clears the row even when the toolbar wraps. The
+   remaining inset pins it to the editor's last line, below any attachments. */
 body[data-dsh-claude-style] [data-composer-card][data-composer-variant="inline"] button[data-dsh-claude-control="commands"],
 body[data-dsh-claude-style] [data-dsh-claude-part~="composer-stack"]:not([data-composer-variant="hero"]) [data-composer-card] button[data-dsh-claude-control="commands"] {
-  order: 3;
+  position: absolute;
+  bottom: calc(100% + var(--dsh-claude-inline-toolbar-gap) + var(--dsh-claude-inline-editor-line-inset));
+  left: 10px;
   width: 24px;
   height: 24px;
   border-radius: 6px;

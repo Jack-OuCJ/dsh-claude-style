@@ -1,7 +1,7 @@
 /**
- * The model directory the model pages read. The model-meter page's groups put
- * the model in force in the group level 1 does not list — the case that makes
- * the picker append the seat's own row at the bottom of that level.
+ * The model directory the model pages read. The model-meter page puts the
+ * model in force in a provider no one chose and stores two official models as
+ * used before it, so level 1 lists three recent rows with the seat's own first.
  *
  * The ids are the ones the rate catalog's alias table knows, so one row of each
  * kind is on the page: a model a profile claims, a model no profile claims, and
@@ -16,7 +16,7 @@
  * carries a ladder of its own, so a model pick changes the level with it.
  *
  * The model-account page reads the other state: no API-key route at all, the
- * signed-in account route, and one quick provider chosen.
+ * signed-in account route in force, and one quick provider chosen.
  *
  * The directory answers a selection the way the host's own store does: `select`
  * holds the snapshot in `selecting`, empty of groups and seat, for the whole
@@ -71,6 +71,12 @@
   ]
   if (host.CASE === 'model-meter') {
     groups.push({ id: 'ocg', name: 'Gateway', models: [{ id: 'deepseek-flash', name: 'Gateway Flash' }] })
+    // The reader's earlier use of the official models, in the store the picker
+    // keeps them in (features/model/recent-models.ts), most recent first.
+    localStorage.setItem('dsh-claude-style:recent-models', JSON.stringify([
+      { provider: 'deepseek-official', model: 'deepseek-flash' },
+      { provider: 'deepseek-official', model: 'kimi-k3' },
+    ]))
   }
   // The statistics page prices one model through either the platform or a gateway.
   if (host.CASE === 'stats-inline') {
@@ -160,6 +166,28 @@
   }
   host.modelDirectories = {
     directoryFor: function (id) { return id === (host.CASE === 'stats-inline' ? 'smoke-stats' : 'smoke-session') ? directory : undefined },
+  }
+  // The effort page's session list lists nothing until a spec asks for the shown
+  // session's summary through `window.__sessionSummary.list(blank)`: a blank one
+  // is a session the host never prompted, which starts on the reader's default
+  // level (features/model/default-effort.ts).
+  if (host.CASE === 'effort' && host.agentTeam !== undefined) {
+    var sessionList = { phase: 'ready', ids: [], byId: {}, projectionsBySession: {} }
+    var sessionListeners = []
+    host.agentTeam.sessions.list = {
+      getSnapshot: function () { return sessionList },
+      subscribe: function (listener) {
+        sessionListeners.push(listener)
+        return function () { sessionListeners = sessionListeners.filter(function (entry) { return entry !== listener }) }
+      },
+    }
+    window.__sessionSummary = {
+      list: function (blank) {
+        var summary = { id: 'smoke-session', displayTitle: 'smoke session', updatedAt: 0, blank: blank }
+        sessionList = { phase: 'ready', ids: ['smoke-session'], byId: { 'smoke-session': summary }, projectionsBySession: {} }
+        for (var i = 0; i < sessionListeners.length; i++) sessionListeners[i]()
+      },
+    }
   }
   // The effort page's Agent Teams fixture (agent-team.js) serves its own session binding.
   if (host.CASE === 'stats-inline' || host.agentTeam !== undefined) return

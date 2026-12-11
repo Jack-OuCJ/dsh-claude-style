@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-05",
+  "group": "improvements",
+  "order": 0,
+  "external": false,
+  "zh": "重绘后的模型菜单支持 DSH 注册的详情面板和返回导航，包括会话速度设置。",
+  "en": "The restyled model menu opens DSH detail panes such as conversation speed settings and supports returning to the menu."
+}

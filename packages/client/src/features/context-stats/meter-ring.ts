@@ -1,6 +1,6 @@
 import { COMPOSER_ATTR, CONTEXT_DISPLAY_PIE, SLOT_NODE_ATTR } from '../../constants'
-import { COMPOSER_VARIANT_ATTRIBUTE, DIALOG_TRIGGER_SELECTOR } from '@dsh-claude-style/contracts/dom'
-import { observeMatches, subscribeMutations } from '@dsh-claude-style/engine/bus'
+import { COMPOSER_CARD_SELECTOR, COMPOSER_DOCK_SELECTOR, COMPOSER_VARIANT_ATTRIBUTE, DIALOG_TRIGGER_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { batchAdditions, observeMatches, subscribeMutations } from '@dsh-claude-style/engine/bus'
 import { closestComposerCard, findModelSlotIn, findPrimaryModelSlot, observeComposerCards } from '@dsh-claude-style/engine/host'
 import { readPrefs, subscribePrefs } from '../../core/prefs'
 import { removeStrayNodes } from '../../shared/popover'
@@ -304,6 +304,15 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     for (const face of Array.from(faces.values())) dropFace(face)
   }
 
+  function seatRing(card: HTMLElement) {
+    const place = placeOf(card)
+    if (place === null) return null
+    const face = ensureFace(card)
+    placeRing(face, place.slot, place.seat)
+    hideHostMeter(face)
+    return face
+  }
+
   function syncRing() {
     if (!document.body.hasAttribute(COMPOSER_ATTR)) {
       dropAll()
@@ -312,18 +321,18 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     const drawn = new Set<HTMLElement>()
     const all = cards.all()
     for (let i = 0; i < all.length; i += 1) {
-      const place = placeOf(all[i])
-      if (place === null) continue
-      const face = ensureFace(all[i])
+      const face = seatRing(all[i])
+      if (face === null) continue
       drawn.add(all[i])
-      placeRing(face, place.slot, place.seat)
-      hideHostMeter(face)
       paintRing(face)
     }
-    // A card the sidebar closed takes its ring with it; the ring cannot outlive
-    // the card it answers.
+    // The before-paint mount can seat a live card while the match registry
+    // still owes its large batch. The card's connection and variant decide
+    // whether its ring can stay (D40).
     for (const face of Array.from(faces.values())) {
-      if (!drawn.has(face.card)) dropFace(face)
+      const card = face.card
+      if (drawn.has(card)) continue
+      if (!card.isConnected || !card.matches(COMPOSER_CARD_SELECTOR) || placeOf(card) === null) dropFace(face)
     }
   }
 
@@ -344,6 +353,26 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     setAttributeIfChanged(meter, METER_HIDDEN_ATTR, '')
   }
 
+  // The old dock's meter would reserve a statistics line until the next
+  // scheduler pass. Seat the replacement on the mounting batch so the
+  // transcript and rail both start with the composer at its toolbar height (D40).
+  const offArrivals = subscribeMutations(document.body, { childList: true, subtree: true, beforePaint: true }, records => {
+    if (!document.body.hasAttribute(COMPOSER_ATTR)) return
+    const arrived: HTMLElement[] = []
+    const add = (card: Element | null | undefined) => {
+      if (card instanceof HTMLElement && card.isConnected && card.matches(COMPOSER_CARD_SELECTOR) && !arrived.includes(card)) arrived.push(card)
+    }
+    for (const node of batchAdditions(records).added) {
+      add(node)
+      for (const card of node.querySelectorAll(COMPOSER_CARD_SELECTOR)) add(card)
+      add(node.closest(COMPOSER_DOCK_SELECTOR)?.previousElementSibling)
+    }
+    for (const card of arrived) {
+      const face = seatRing(card)
+      if (face !== null && face.shown === null) paintRing(face)
+    }
+  })
+
   // The host renders its meter anew at moments of its own (a turn ending), and
   // the new node would paint in the dock for the frame before the next pass,
   // pushing the card up by its height: it is hidden in the batch that brought it.
@@ -354,6 +383,7 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
 
   function teardown() {
     offPrefs()
+    offArrivals()
     triggers.release()
     cards.release()
     dropAll()

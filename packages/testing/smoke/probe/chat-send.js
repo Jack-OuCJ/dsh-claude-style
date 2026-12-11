@@ -40,6 +40,24 @@
         visibility: getComputedStyle(sendEcho).visibility,
         animations: sendGhost === null ? 0 : sendGhost.getAnimations({ subtree: true }).length,
       }
+      if (sendGhost !== null) {
+        // Move the destination without replacing the row. The correction is a
+        // separate compositor animation; it starts at the last painted offset.
+        var oldTop = sendEcho.getBoundingClientRect().top
+        sendEcho.style.position = 'relative'
+        sendEcho.style.top = '-48px'
+        var delta = sendEcho.getBoundingClientRect().top - oldTop
+        var seenCorrection = await probe.until(function () {
+          return {
+            offset: new DOMMatrixReadOnly(sendGhost.style.transform || undefined).m42,
+            frames: sendGhost.getAnimations().map(function (animation) {
+              return animation.effect.getKeyframes().filter(function (frame) { return frame.transform !== undefined })
+                .map(function (frame) { return new DOMMatrixReadOnly(frame.transform).m42 })
+            }).find(function (frames) { return frames.length === 2 }) ?? null,
+          }
+        }, function (reads) { return reads[reads.length - 1].offset === delta || !sendGhost.isConnected }, 'the flight to follow the moved row')
+        r.send.correction = { delta: delta, reading: seenCorrection[seenCorrection.length - 1] }
+      }
       // The landing is read the moment it is due, and read again into the report
       // as it stands there: every step below starts a flight of its own, and a
       // later reading would report one of those stand-ins instead of this one.

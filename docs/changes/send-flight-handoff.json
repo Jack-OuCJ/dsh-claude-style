@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-08",
+  "group": "fixes",
+  "order": 0,
+  "external": false,
+  "zh": "发送时聊天记录移动会平滑调整气泡的飞行落点；批量更新聊天记录也不会让正式气泡提前闪现。",
+  "en": "Retarget a flying bubble smoothly when the transcript moves and keep the final bubble from flashing during batched transcript updates."
+}

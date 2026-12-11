@@ -78,6 +78,8 @@ dsh plugin --profile web add Nwflower/dsh-claude-style#dist      # GitHub releas
 
 Also available from the [plugin market](https://github.com/dsh-market/dsh-market) or the Skin Center of dsh-web-all. Enable one theme at a time; dsh ≥ 0.2.2-rc.3 is required, and restart DeepSeek Harness after installing.
 
+On DSH builds that provide conversation speed settings, open the restyled model menu and choose **Speed**. Use **Back to model menu** or press Esc to return. DSH shows the selected speed in the composer footer.
+
 ## Fonts
 
 > Anthropic Sans, Anthropic Serif and Anthropic Mono have no public release; this repository only offers personal-study [copies](https://github.com/Nwflower/dsh-claude-style/tree/master/packages/assets/src/fonts/anthropic).

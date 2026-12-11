@@ -78,6 +78,8 @@ dsh plugin --profile web add Nwflower/dsh-claude-style#dist      # GitHub 发布
 
 也可从[插件市场](https://github.com/dsh-market/dsh-market)或 dsh-web-all 皮肤中心安装。同一时刻只启用一个主题；需要 dsh ≥ 0.2.2-rc.3，安装后重启 DeepSeek Harness。
 
+支持会话速度设置的 DSH 版本，可以在重绘后的模型菜单中选择 **速度**。点击 **返回模型菜单** 或按 Esc 返回。DSH 在输入框底部显示当前速度。
+
 ## 字体
 
 > Anthropic Sans、Anthropic Serif 与 Anthropic Mono 未公开发行；本仓库仅提供仅供个人研究使用的[副本](https://github.com/Nwflower/dsh-claude-style/tree/master/packages/assets/src/fonts/anthropic)。

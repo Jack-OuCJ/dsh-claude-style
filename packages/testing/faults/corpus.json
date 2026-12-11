@@ -16,13 +16,6 @@
       "defect": "undoes: 修复 Firefox 悬停统计弹层反复闪烁"
     },
     {
-      "id": "chat-send-14ddf739",
-      "from": "history 14ddf739",
-      "apply": "reverse",
-      "patch": "patches/chat-send-14ddf739.patch",
-      "defect": "undoes: 上升弹簧末端的残差修正，stand-in 与气泡在落点不再精确相接"
-    },
-    {
       "id": "client-1b58ef75",
       "from": "history 1b58ef75",
       "apply": "reverse",

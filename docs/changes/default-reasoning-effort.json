@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-09",
+  "group": "new",
+  "order": 0,
+  "external": false,
+  "zh": "设置页“输入区”新增“默认推理等级”，新会话和切换模型时按此设置选择推理等级，切换模型时不再丢失当前推理等级。",
+  "en": "The Composer settings add a default reasoning effort that new sessions and model switches start from, and a model switch no longer drops the current effort."
+}

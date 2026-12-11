@@ -21,9 +21,10 @@ import {
   settle,
 } from '../../fixtures/slot-host'
 import { afterEach, expect, test, vi } from 'vitest'
-import { createPluginOptions, MODEL_OPTIONS_SLOT_KEY } from '@dsh-claude-style/client/mechanisms'
-import type { HostSlotRegistration } from '@dsh-claude-style/contracts/services'
-import { MODEL_PLUGIN_OPTION_ID_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
+import { createPluginOptions, modelPickerCopy } from '@dsh-claude-style/client/mechanisms'
+import { MODEL_OPTIONS_SLOT_KEY, MODEL_PANE_SLOT_KEY } from '@dsh-claude-style/contracts/services'
+import type { HostModelMenuControls, HostModelMenuOptionProps, HostSlotRegistration } from '@dsh-claude-style/contracts/services'
+import { MODEL_MENU_PANE_ATTRIBUTE, MODEL_PLUGIN_OPTION_ID_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
 
 afterEach(() => {
   runCleanups()
@@ -31,13 +32,21 @@ afterEach(() => {
 })
 
 /** A picker's option rows on the harness; the menu's own controls stay idle unless a test hands in its own. */
-function createPicker(host: ReturnType<typeof createSlotHost>, controls: { locked?: () => boolean, schedule?: () => void } = {}) {
+function createPicker(host: ReturnType<typeof createSlotHost>, controls: {
+  locked?: () => boolean
+  schedule?: () => void
+  displayPane?: (pane: HTMLElement | null) => boolean
+  dismiss?: () => void
+  restoreFocus?: () => void
+} = {}) {
   return createPluginOptions({
     ctx: host.ctx,
     slots: () => host.slots,
     locked: controls.locked ?? (() => false),
-    dismiss: () => {},
+    dismiss: controls.dismiss ?? (() => {}),
     notice: () => {},
+    displayPane: controls.displayPane ?? (() => false),
+    restoreFocus: controls.restoreFocus ?? (() => {}),
     schedule: controls.schedule,
   })
 }
@@ -110,6 +119,75 @@ test('forwards host SessionStandardProps (useProjection), host context, inject h
   expect(footer.textContent).toBe('pstack.poteto:label|off|workspace-main|99|host-theme|locked')
   expect(injectCalls).toHaveBeenCalledTimes(1)
   expect(new Set(receivedReadModes).size).toBe(1)
+})
+
+test('opens the requested keyed pane in the host session and returns focus to its option', async () => {
+  const host = createSlotHost('sess-pane')
+  const footer = document.body.appendChild(document.createElement('div'))
+  const display = document.body.appendChild(document.createElement('div'))
+  const trigger = document.body.appendChild(document.createElement('button'))
+
+  host.addEntry(MODEL_OPTIONS_SLOT_KEY, {
+    options: { id: 'details' },
+    component({ openPane }: Pick<HostModelMenuOptionProps, 'openPane'>) {
+      return React.createElement('button', {
+        [MODEL_MENU_PANE_ATTRIBUTE]: 'fixture-pane',
+        onClick: () => openPane({ key: 'fixture-pane', title: 'Session details' }),
+      }, 'Details')
+    },
+  })
+  host.addEntry(MODEL_PANE_SLOT_KEY, {
+    options: { key: 'different-pane' },
+    component() { return React.createElement('div', null, 'Unrelated pane') },
+  })
+  host.addEntry(MODEL_PANE_SLOT_KEY, {
+    options: { key: 'fixture-pane' },
+    locale: 'test.pane',
+    component({ sessionId, t, dismiss }: Pick<HostModelMenuControls, 'dismiss'> & { sessionId: string, t: (key: string) => string }) {
+      return React.createElement('button', { autoFocus: true, onClick: dismiss }, `${t('label')} ${sessionId}`)
+    },
+  })
+
+  const pluginOptions = createPicker(host, {
+    displayPane(pane) {
+      footer.hidden = pane !== null
+      display.replaceChildren(...(pane === null ? [] : [pane]))
+      return true
+    },
+    dismiss() {
+      pluginOptions.closePane()
+      footer.hidden = true
+    },
+    restoreFocus() { trigger.focus() },
+  })
+  cleanups.push(() => pluginOptions.dispose())
+  for (const row of pluginOptions.rows()) footer.appendChild(row)
+  host.mountBridge('sess-pane')
+  await settle()
+
+  const option = footer.querySelector('button')!
+  option.focus()
+  option.click()
+  await settle()
+  const pane = display.querySelector('[role="group"][aria-label="Session details"]')
+  expect(pane).not.toBeNull()
+  expect(display.textContent).toContain('test.pane:label sess-pane')
+  expect(display.textContent).not.toContain('Unrelated pane')
+  expect(footer.hidden).toBe(true)
+  const [back, initialFocus] = pane?.querySelectorAll<HTMLButtonElement>('button') ?? []
+  expect(document.activeElement).toBe(initialFocus)
+  expect(back?.textContent).toBe(modelPickerCopy('pluginPaneBack'))
+  back?.click()
+  await settle()
+  expect(display.childNodes.length).toBe(0)
+  expect(footer.hidden).toBe(false)
+  expect(document.activeElement).toBe(option)
+  option.click()
+  await settle()
+  display.querySelectorAll<HTMLButtonElement>('button')[1]?.click()
+  expect(display.childNodes.length).toBe(0)
+  expect(footer.hidden).toBe(true)
+  expect(document.activeElement).toBe(trigger)
 })
 
 test('deduplicates multiple bridge mounts for the same session and hands over on unmount', async () => {

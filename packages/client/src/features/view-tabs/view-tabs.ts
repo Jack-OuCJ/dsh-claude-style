@@ -1,4 +1,4 @@
-import { CONVERSATION_ACTIVE_TAB_SELECTOR, CONVERSATION_HEADER_SLOT_SELECTOR, CONVERSATION_TAB_SELECTOR, CONVERSATION_TABS_SELECTOR, HEADER_TITLE_ROW_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { CONVERSATION_ACTIVE_TAB_SELECTOR, CONVERSATION_HEADER_SLOT_SELECTOR, CONVERSATION_TAB_SELECTOR, CONVERSATION_TABS_SELECTOR, HEADER_TITLE_ROW_SELECTOR, PLATFORM_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
 import { observeSize, subscribeMutations } from '@dsh-claude-style/engine/bus'
 import { createStamp } from '@dsh-claude-style/engine/dom'
 import { cacheFirstMatch, closestConversationHeader, conversationHeaderTools } from '@dsh-claude-style/engine/host'
@@ -132,6 +132,11 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
 
   function measureStrip(found: NonNullable<ReturnType<typeof find>>) {
     const { strip, header, list } = found
+    // On Mac the header grid places the strip during layout. The frame pass
+    // only needs the underline; the caption width is used on Windows (D40).
+    if (document.documentElement.getAttribute(PLATFORM_ATTRIBUTE) === 'darwin') {
+      return { header, width: 0, inline: null, underline: measureUnderline(list, list.getBoundingClientRect()) }
+    }
     let left = Infinity
     let right = -Infinity
     let underline: UnderlineReading | null = null

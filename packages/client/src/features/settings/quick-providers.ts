@@ -1,4 +1,4 @@
-import { MODEL_ACCOUNT_GROUP, MODEL_OFFICIAL_GROUP } from '../../shared/model-labels'
+import { MODEL_OFFICIAL_GROUP } from '../../shared/model-labels'
 import { modelGroupName } from '../../shared/provider-name'
 import { readPrefs } from '../../core/prefs'
 import { buildElement } from '@dsh-claude-style/engine/dom'
@@ -99,21 +99,18 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
       return
     }
     const chosen = readPrefs().quickProviders
-    // The provider that leads the first level is not a choice here: the
-    // official route while it advertises models, and the account route when it
-    // takes that place. A stored id for either is left out; a provider that
-    // vanished from the catalog still appears, marked removed, so it can be
-    // unchecked out of the stored list instead of lingering invisibly.
-    const accountLeads = !providers.some(provider => provider.id === MODEL_OFFICIAL_GROUP)
+    // The official route is not a choice here: the preferences drop a stored
+    // id for it, and its models reach the first level as recently used rows.
+    // A provider that vanished from the catalog still appears, marked removed,
+    // so it can be unchecked out of the stored list instead of lingering invisibly.
     const known: Record<string, boolean> = {}
     for (let i = 0; i < providers.length; i++) {
       if (providers[i].id === MODEL_OFFICIAL_GROUP) continue
-      if (accountLeads && providers[i].id === MODEL_ACCOUNT_GROUP) continue
       known[providers[i].id] = true
       cardBody.appendChild(buildRow(providers[i], chosen.includes(providers[i].id), false))
     }
     for (let s = 0; s < chosen.length; s++) {
-      if (chosen[s] === MODEL_OFFICIAL_GROUP || (accountLeads && chosen[s] === MODEL_ACCOUNT_GROUP) || known[chosen[s]]) continue
+      if (chosen[s] === MODEL_OFFICIAL_GROUP || known[chosen[s]]) continue
       cardBody.appendChild(buildRow({ id: chosen[s], name: chosen[s], count: 0 }, true, true))
     }
   }

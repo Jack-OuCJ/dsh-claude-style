@@ -139,3 +139,57 @@ export const WHALE_GIRL_SHEETS: Record<string, { frames: number, box: number[], 
   'smile-hearts': { frames: 16, box: [0, 0, 69, 66], still: 0, columns: 16, durs: [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100] },
   'thumbs-up': { frames: 14, box: [0, 0, 69, 66], still: 0, columns: 14, durs: [160, 120, 90, 80, 80, 100, 110, 110, 90, 110, 320, 100, 100, 400] },
 }
+
+/**
+ * The Claude girl's animations (features/mascot/claude-girl.ts): pixel-art
+ * strips drawn on Whalegirl's 69×66 grid, one row of frames each, under
+ * packages/assets/src/mascot/claudegirl/. She paces each frame like Whalegirl
+ * does (`durs`). Every key the state machine asks for has its own strip, so
+ * CLAUDE_GIRL_SOURCES maps each key to itself; the build still routes through
+ * it, so a key can borrow another's strip again without touching the build.
+ * Idle extras play now and then while she waits: a sip of tea, an "ohoho"
+ * behind her folding fan, a lock of hair tucked back with a wink, a butterfly
+ * on her hair flower, a macaron snuck and hidden, a curtsy, a monocle that
+ * slips while she reads, and Claude's star spun like a pinwheel until she is
+ * dizzy; `idle-yawn` is her doze, a yawn behind the fan on the way to sleep.
+ *
+ * Her action strips pace their frames at 60–120ms (a held pose repeats or
+ * lasts at most 400ms), and idle opens and closes on the same resting frame,
+ * which is where an extra may start (mascot-stage.ts restWait).
+ */
+export const CLAUDE_GIRL_FRAME_MS = 100
+const CLAUDE_GIRL_DRAWN: Record<string, { frames: number, box: number[], still: number, columns: number, durs: number[] }> = {
+  'idle': { frames: 13, box: [0, 0, 69, 66], still: 0, columns: 13, durs: [400, 80, 320, 80, 380, 80, 160, 60, 70, 60, 160, 80, 400] },
+  'thinking': { frames: 8, box: [0, 0, 69, 66], still: 0, columns: 8, durs: [320, 320, 320, 320, 320, 110, 320, 320] },
+  'happy': { frames: 10, box: [0, 0, 69, 66], still: 9, columns: 10, durs: [110, 110, 110, 110, 110, 110, 110, 110, 110, 400] },
+  'sleeping': { frames: 12, box: [0, 0, 69, 66], still: 0, columns: 12, durs: [150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150] },
+  'error': { frames: 10, box: [0, 0, 69, 66], still: 9, columns: 10, durs: [80, 70, 70, 70, 70, 160, 200, 200, 220, 400] },
+  'typing': { frames: 10, box: [0, 0, 69, 66], still: 0, columns: 10, durs: [170, 170, 170, 170, 170, 170, 170, 260, 560, 200] },
+  'music': { frames: 8, box: [0, 0, 69, 66], still: 0, columns: 8, durs: [190, 190, 190, 190, 190, 190, 190, 190] },
+  'conducting': { frames: 6, box: [0, 0, 69, 66], still: 0, columns: 6, durs: [210, 150, 170, 210, 150, 170] },
+  'building': { frames: 9, box: [0, 0, 69, 66], still: 0, columns: 9, durs: [520, 160, 420, 160, 110, 140, 140, 120, 420] },
+  'compacting': { frames: 11, box: [0, 0, 69, 66], still: 0, columns: 11, durs: [240, 120, 120, 160, 260, 160, 110, 140, 140, 140, 520] },
+  'notification': { frames: 7, box: [0, 0, 69, 66], still: 0, columns: 7, durs: [120, 120, 120, 120, 120, 120, 520] },
+  'waking': { frames: 11, box: [0, 0, 69, 66], still: 10, columns: 11, durs: [420, 110, 120, 520, 160, 420, 300, 90, 240, 80, 500] },
+  'poke-left': { frames: 11, box: [0, 0, 69, 66], still: 4, columns: 11, durs: [110, 110, 90, 90, 220, 140, 160, 260, 220, 90, 400] },
+  'poke-right': { frames: 11, box: [0, 0, 69, 66], still: 4, columns: 11, durs: [110, 110, 90, 90, 220, 140, 160, 260, 220, 90, 400] },
+  'tickle': { frames: 14, box: [0, 0, 69, 66], still: 12, columns: 14, durs: [90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 200, 400] },
+  'drag': { frames: 8, box: [0, 0, 69, 66], still: 0, columns: 8, durs: [110, 110, 110, 110, 110, 110, 110, 110] },
+  'idle-tea': { frames: 29, box: [0, 0, 69, 66], still: 0, columns: 29, durs: [240, 80, 200, 80, 80, 80, 120, 110, 110, 110, 110, 110, 110, 80, 80, 140, 100, 110, 110, 110, 200, 80, 160, 80, 160, 60, 70, 60, 300] },
+  'idle-fan': { frames: 32, box: [0, 0, 69, 66], still: 0, columns: 32, durs: [240, 80, 200, 70, 70, 120, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 160, 200, 70, 260, 70, 70, 90, 220, 80, 200, 60, 70, 60, 300] },
+  'idle-hair': { frames: 22, box: [0, 0, 69, 66], still: 0, columns: 22, durs: [240, 80, 80, 80, 80, 160, 90, 100, 100, 100, 200, 80, 80, 80, 200, 60, 120, 120, 120, 200, 60, 300] },
+  'idle-yawn': { frames: 17, box: [0, 0, 69, 66], still: 0, columns: 17, durs: [240, 90, 80, 120, 140, 360, 200, 80, 160, 300, 200, 200, 160, 160, 300, 160, 300] },
+  'idle-pinwheel': { frames: 31, box: [0, 0, 69, 66], still: 0, columns: 31, durs: [240, 80, 240, 200, 160, 130, 110, 90, 80, 70, 70, 70, 70, 70, 70, 70, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 200, 60, 70, 60, 300] },
+  'idle-monocle': { frames: 24, box: [0, 0, 69, 66], still: 0, columns: 24, durs: [240, 80, 300, 200, 200, 200, 300, 90, 90, 200, 200, 120, 90, 110, 110, 260, 300, 80, 80, 200, 60, 70, 60, 300] },
+  'idle-curtsy': { frames: 20, box: [0, 0, 69, 66], still: 0, columns: 20, durs: [240, 80, 120, 80, 80, 360, 80, 80, 120, 100, 110, 110, 110, 200, 80, 200, 60, 70, 60, 300] },
+  'idle-macaron': { frames: 28, box: [0, 0, 69, 66], still: 0, columns: 28, durs: [240, 80, 160, 100, 100, 100, 100, 100, 100, 90, 120, 120, 200, 200, 160, 80, 160, 100, 110, 110, 110, 300, 80, 200, 60, 70, 60, 300] },
+  'idle-butterfly': { frames: 23, box: [0, 0, 69, 66], still: 0, columns: 23, durs: [80, 80, 80, 80, 80, 80, 160, 60, 260, 160, 260, 120, 90, 90, 90, 110, 110, 110, 300, 80, 70, 60, 300] },
+}
+/** Animation key → the drawn strip it plays from. */
+export const CLAUDE_GIRL_SOURCES: Record<string, string> = Object.fromEntries(
+  ['idle', 'idle-tea', 'idle-fan', 'idle-hair', 'idle-butterfly', 'idle-macaron', 'idle-curtsy', 'idle-monocle',
+    'idle-pinwheel', 'idle-yawn', 'thinking', 'typing', 'music', 'conducting', 'building', 'compacting',
+    'error', 'happy', 'notification', 'sleeping', 'waking', 'poke-left', 'poke-right', 'tickle', 'drag'].map((key) => [key, key]),
+)
+export const CLAUDE_GIRL_SHEETS: Record<string, { frames: number, box: number[], still: number, columns: number, durs: number[] }> =
+  Object.fromEntries(Object.entries(CLAUDE_GIRL_SOURCES).map(([key, source]) => [key, CLAUDE_GIRL_DRAWN[source]]))

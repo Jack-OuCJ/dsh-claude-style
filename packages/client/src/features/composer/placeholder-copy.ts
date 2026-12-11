@@ -1,4 +1,5 @@
 import type { MatchList } from '@dsh-claude-style/engine/bus'
+import { COMPOSER_INPUT_SELECTOR, COMPOSER_PLACEHOLDER_SELECTOR } from '@dsh-claude-style/contracts/dom'
 import { activeLocale, copyIn, COPY_FALLBACK_LOCALE } from '../../core/i18n'
 import type { CopyEntries } from '../../core/i18n'
 import COPY from './composer.copy.json'
@@ -9,7 +10,7 @@ const ENTRIES: CopyEntries = COPY
 /** The mark that tells the skin's own placeholder from the host's (its teardown swears by it). */
 const SYNTHETIC_ATTR = 'data-dsh-synthetic-placeholder'
 /** The host's hint as the composer card carries it, the skin's stand-in among them. */
-const HINT_ATTRIBUTE = '[data-composer-placeholder]'
+const HINT_ATTRIBUTE = COMPOSER_PLACEHOLDER_SELECTOR
 /** The composer pass's mark on a card holding attachments, which is when the host draws no hint. */
 const ATTACHED_ATTR = 'data-has-attachments'
 /** The pass that drew a stand-in, so the pass right after it leaves the stand-in standing. */
@@ -79,16 +80,20 @@ function hintTextNodes(node: Node, out: Text[] = []): Text[] {
  * Shipped idle composer hints (zh / en, hero / default) this skin replaces:
  * the host's own two sentences, and the skin's two in each language.
  */
-const HINT_SOURCES = [
+const HINT_SOURCES = new Set([
   '描述你想要构建的内容',
+  '描述你想要构建的内容, / 调用指令, @ 文件或对话',
   '发消息或创建任务',
+  '发消息或创建任务, / 调用指令, @ 文件或对话',
   'Describe what you want to build',
+  'Describe what you want to build, / commands, @ files or sessions',
   'Message or run a task',
+  'Message or run a task, / commands, @ files or sessions',
   ENTRIES.heroHint.zh,
   ENTRIES.defaultHint.zh,
   ENTRIES.heroHint[COPY_FALLBACK_LOCALE],
   ENTRIES.defaultHint[COPY_FALLBACK_LOCALE],
-]
+])
 
 /**
  * The composer's idle hint, in the skin's own words and the shell's language.
@@ -134,14 +139,6 @@ export function createPlaceholderCopy(cards: MatchList<HTMLElement>, placeholder
    * alone, because the host has re-rendered it since.
    */
   const replaced = new Map<HTMLElement, { original: string, written: string }>()
-
-  /** Whether a placeholder's text is one of the hints this skin replaces. */
-  function isShippedHint(text: string) {
-    for (let j = 0; j < HINT_SOURCES.length; j++) {
-      if (text.indexOf(HINT_SOURCES[j]) === 0) return true
-    }
-    return false
-  }
 
   /** The words the skin's hint shows, in the shell's language. */
   function targetHint(hero: boolean) {
@@ -192,6 +189,20 @@ export function createPlaceholderCopy(cards: MatchList<HTMLElement>, placeholder
     }
   }
 
+  /** Leave custom slot content alone and keep React's anchor in place (D43). */
+  function rewriteNode(node: HTMLElement, target: string) {
+    if (node.hasAttribute(SYNTHETIC_ATTR)) return
+    const text = node.textContent || ''
+    if (text === target) return
+    if (!HINT_SOURCES.has(text.trim())) {
+      const leaves = hintTextNodes(node).map(child => child.data.trim()).filter(Boolean)
+      if (leaves.length === 0 || !leaves.every(copy => HINT_SOURCES.has(copy))) return
+    }
+    const entry = replaced.get(node)
+    if (!writeHintText(node, target)) return
+    replaced.set(node, { original: entry?.written === text ? entry.original : text, written: target })
+  }
+
   /** Write the skin's words into every shipped hint the page shows. */
   function rewriteHint(target: string, active: boolean) {
     if (!active) {
@@ -200,18 +211,7 @@ export function createPlaceholderCopy(cards: MatchList<HTMLElement>, placeholder
     }
     for (const node of replaced.keys()) if (!node.isConnected) replaced.delete(node)
     const hints = placeholders.all()
-    for (let i = 0; i < hints.length; i++) {
-      const node = hints[i]
-      if (node.hasAttribute(SYNTHETIC_ATTR)) continue
-      const text = node.textContent || ''
-      if (!isShippedHint(text) || text === target) continue
-      // The host's own words are kept per node, so turning the restyle off (or
-      // reloading the plugin) leaves the host's hint rather than the skin's.
-      const entry = replaced.get(node)
-      // The words go into the hint's own text, never over React's anchor (writeHintText).
-      if (!writeHintText(node, target)) continue
-      replaced.set(node, { original: entry?.original ?? text, written: target })
-    }
+    for (const hint of hints) rewriteNode(hint, target)
   }
 
   /**
@@ -220,8 +220,9 @@ export function createPlaceholderCopy(cards: MatchList<HTMLElement>, placeholder
    * hint. A card that holds a shipped hint of the host's keeps that hint.
    */
   function wantsStandIn(card: HTMLElement) {
-    if (card.querySelector(`${HINT_ATTRIBUTE}:not([${SYNTHETIC_ATTR}])`) !== null) return false
-    return card.hasAttribute(ATTACHED_ATTR)
+    if (!card.hasAttribute(ATTACHED_ATTR) || card.querySelector(`${HINT_ATTRIBUTE}:not([${SYNTHETIC_ATTR}])`) !== null) return false
+    const editor = card.querySelector(COMPOSER_INPUT_SELECTOR)
+    return editor !== null && (editor.textContent ?? '').trim() === ''
   }
 
   /**
@@ -284,6 +285,14 @@ export function createPlaceholderCopy(cards: MatchList<HTMLElement>, placeholder
     }
   }
   return {
+    /** The shared registry can lag behind a mount or a slot's text commit (D40). */
+    beforePaint(affected: readonly HTMLElement[], hero: boolean) {
+      if (affected.length === 0 || heldByComposition()) return
+      const target = targetHint(hero)
+      for (const card of affected) {
+        for (const hint of card.querySelectorAll<HTMLElement>(HINT_ATTRIBUTE)) rewriteNode(hint, target)
+      }
+    },
     /**
      * One pass: the visible hint follows the page (hero or conversation).
      * The restyle's off branch is what takes the skin's placeholders away

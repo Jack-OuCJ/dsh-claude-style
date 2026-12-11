@@ -1,6 +1,6 @@
 import { QUIET_ATTR } from '../../constants'
 import { chatSendScrub } from './send-snapshot'
-import { motionMs } from '../../shared/motion'
+import { motionEaseAt, motionMs } from '../../shared/motion'
 
 /** The shape at one moment of the flight (chatSendSamples in send-morph.ts). */
 export interface ShapeSample {
@@ -36,15 +36,8 @@ export const CHAT_FLIGHT_MS = motionMs('--dsh-claude-duration-flight')
 /** Crossfade the stand-in into the real bubble without leaving two visible copies. */
 export const CHAT_LANDING_MS = motionMs('--dsh-claude-duration-surface')
 
-/* Displacement and shape must share one compositor curve and timeline so a stall cannot move the
-   right edge outside the column. Shape is critically damped; the under-damped rise supplies landing give. */
+/* Horizontal displacement and shape share one curve so the right edge stays inside the column. */
 export const CHAT_ACROSS_OMEGA = 16
-
-/** The vertical spring's damping ratio, 1 being critical. How much it gives on landing is this one number; a ratio near critical leaves a give too small to read as a landing. */
-export const CHAT_RISE_DAMPING = 0.75
-
-/** The vertical spring's angular frequency, on the same clock as the whole flight: larger settles earlier and bounces earlier. */
-export const CHAT_RISE_OMEGA = 7.5
 
 /** Finish shape early so the right edge returns inside the column before the rise lands. */
 export const CHAT_MORPH_END = 0.45
@@ -55,7 +48,7 @@ export const CHAT_MIN_REVERSE_DIVISOR = 0.5
 /** Only prevent division by zero; a larger floor under-compensates corner radii. */
 export const CHAT_MIN_CORNER_SCALE = 0.02
 
-/** Sample count: the spring and the shape are continuous curves approached with a polyline, and five milliseconds a step shows no corners. */
+/** Sample travel and shape at shared offsets for linear interpolation on the compositor. */
 export const CHAT_SHAPE_SAMPLES = 60
 
 /** The toolbar is gone by this share of the shape (about fifty-five milliseconds): what is extra leaves first, and what is left is the bubble. */
@@ -92,10 +85,9 @@ export function chatSendSpringProgress(u: number, damping: number, omega: number
     * (Math.cos(damped * u) + (damping * omega / damped) * Math.sin(damped * u))
 }
 
-/** Subtract the spring's residual with a late cubic so stand-in and bubble meet exactly at landing. */
+/** Vertical travel eases toward the row without reversing and holds at the exact destination (D9). */
 export function chatSendRiseProgress(u: number) {
-  const residual = chatSendSpringProgress(1, CHAT_RISE_DAMPING, CHAT_RISE_OMEGA) - 1
-  return chatSendSpringProgress(u, CHAT_RISE_DAMPING, CHAT_RISE_OMEGA) - residual * u * u * u
+  return motionEaseAt('--dsh-claude-ease-out', u)
 }
 
 /** Normalize the compressed spring by its endpoint so shape reaches the target without a jump. */

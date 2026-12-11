@@ -1,6 +1,7 @@
 import { COMPOSER_ATTR, QUIET_ATTR, STATS_POSITION_FOOTER, STATS_POSITION_OFF } from '../../constants'
 import { readPrefs } from '../../core/prefs'
 import { findComposerCard, findComposerStats } from '@dsh-claude-style/engine/host'
+import { COMPOSER_DOCK_SELECTOR } from '@dsh-claude-style/contracts/dom'
 import { requestFrame } from '@dsh-claude-style/engine/frame'
 import { inPagePixels } from '../../shared/page-zoom'
 import { createStatsCount } from './stats-count'
@@ -41,9 +42,8 @@ export function createInlineStats(read: () => StatsReading, chatText: () => Host
   })
 
   function place(root: HTMLElement, toolbar: boolean) {
-    const row = findComposerStats()
-    if (row === null || row.parentElement === null) return false
-    return footer.place(root, row, toolbar)
+    const dock = findComposerStats()?.closest<HTMLElement>(COMPOSER_DOCK_SELECTOR)
+    return dock === null || dock === undefined ? false : footer.place(root, dock, toolbar)
   }
 
   function refit() {
@@ -202,6 +202,7 @@ export function createInlineStats(read: () => StatsReading, chatText: () => Host
   return {
     render,
     refit,
+    reseat: footer.reseat,
     hold(ms: number) {
       holdUntil = Date.now() + ms
       count.reset()
