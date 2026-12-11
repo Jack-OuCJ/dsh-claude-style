@@ -5,11 +5,14 @@ import type { HostContext } from '@dsh-claude-style/engine/host'
 
 const replyLimit = 160
 const graphemes = new Intl.Segmenter()
+const separators = ['br', 'p', 'div', 'li', 'td', 'th', 'blockquote', 'pre', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']
 
 function replyPreview(markdown: string): string {
   const html = marked.parse(markdown, { async: false })
-  const text = DOMPurify.sanitize(html, { ALLOWED_TAGS: [], RETURN_DOM_FRAGMENT: true }).textContent ?? ''
-  const plain = text.replace(/\s+/g, ' ').trim()
+  // Keep only text boundaries in the detached fragment; flattening a hard break otherwise joins adjacent words.
+  const fragment = DOMPurify.sanitize(html, { ALLOWED_TAGS: separators, ALLOWED_ATTR: [], RETURN_DOM_FRAGMENT: true })
+  for (const boundary of fragment.querySelectorAll('*')) boundary.after(' ')
+  const plain = (fragment.textContent ?? '').replace(/\s+/g, ' ').trim()
   let count = 0
   let end = 0
   for (const { index } of graphemes.segment(plain)) {
@@ -41,8 +44,8 @@ export async function readNotificationReply(ctx: HostContext, sessionId: string,
       const entry = page.records[i]
       if (entry.type !== 'event') continue
       const { type, data } = entry.event
-      // A newer, open turn must not make the previous answer look like its own.
-      if (type === 'turn/start') return
+      // A new run can start during batching. Skip its open tail and stop at the chosen completed turn's start.
+      if (type === 'turn/start' && turn !== undefined) return
       if (typeof data !== 'object' || data === null || !('turn' in data) || typeof data.turn !== 'number') continue
       if (type === 'turn/end') {
         if (turn !== undefined) return

@@ -71,14 +71,17 @@ const assistant = (seq: number, turn: number, content: unknown[]) => record(seq,
 const text = (text: string) => ({ type: 'text', text })
 
 /** The surrounding host supplies the title and backwards history; the browser displays real notifications. */
-function hostWithHistory(page: HistoryRead): HostContext {
+function hostWithHistory(read: HistoryRead, method: 'events' | 'page' = 'events'): HostContext {
   const services: Record<string, unknown> = {
-    sessions: { list: { getSnapshot: () => ({ byId: {
-      finished: { title: '  Background conversation  ' },
-      child: { title: 'Session asking a question' },
-      unnamed: { displayTitle: 'Workspace name' },
-    } }) } },
-    'remote.session': { page },
+    sessions: { list: { getSnapshot: () => ({
+      byId: {
+        finished: { title: '  Background conversation  ' },
+        child: { origin: 'subagent', parentId: 'finished' },
+        unnamed: { displayTitle: 'Workspace name' },
+      },
+      projectionsBySession: { finished: { values: { subagentCatalog: [{ id: 'child', label: 'Session asking a question' }] } } },
+    }) } },
+    'remote.session': { [method]: read },
   }
   return { get: name => services[name], effect: () => {} }
 }
@@ -94,9 +97,10 @@ test('a completed turn supplies its own title and plain reply, while an input re
       record(4, 'turn/start', { turn: 2 }), assistant(5, 2, [{ type: 'reasoning', text: 'Hidden reasoning' }]), record(6, 'turn/end', { turn: 2 }),
     ] : request.beforeSeq === undefined ? [
       assistant(12, 2, [{ type: 'tool-call', name: 'ignored' }]), record(20, 'turn/end', { turn: 2 }),
+      record(21, 'turn/start', { turn: 3 }), assistant(22, 3, [text('Unfinished next reply')]),
     ] : [
       record(10, 'turn/start', { turn: 2 }),
-      assistant(11, 2, [text('## Result\n\n**Hello**, [world](https://example.test).  \n`All done` &amp; safe. <!-- hidden -->')]),
+      assistant(11, 2, [text('## Result\n\n**Hello**, [world](https://example.test).  \n`All done` &amp; safe. <!-- hidden -->\n\n| A | B |\n| --- | --- |\n| C | D |')]),
     ]
     return { ok: true, value: { records, hasMore: session === 'finished' && request.beforeSeq === undefined } }
   }), () => true)
@@ -111,7 +115,7 @@ test('a completed turn supplies its own title and plain reply, while an input re
       [{ kind: 'session', sessionId: 'unnamed' }, undefined],
     ])
     expect(finished?.title).toBe('Background conversation')
-    expect(finished?.body).toBe('Result Hello, world. All done & safe.')
+    expect(finished?.body).toBe('Result Hello, world. All done & safe. A B C D')
     expect(prompt?.title).toBe('Session asking a question')
     expect(prompt?.body).toBe('A session needs your input.')
     expect(prompt?.tag).not.toBe(finished?.tag)
@@ -132,7 +136,7 @@ test('concurrent reads stay with their session and foreground cleanup cancels pe
     reads.set(address.sessionId, { signal, finish: reply => resolve({ ok: true, value: { hasMore: false, records: [
       record(1, 'turn/start', { turn: 1 }), assistant(2, 1, [text(reply)]), record(3, 'turn/end', { turn: 1 }),
     ] } }) })
-  }))
+  }), 'page')
   let background = true
   const delivery = createNotificationDelivery(ctx, () => background)
   try {
