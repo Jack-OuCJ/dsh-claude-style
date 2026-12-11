@@ -1,6 +1,6 @@
 import { PERMISSION_TRIGGER_SELECTOR } from '@dsh-claude-style/contracts/dom'
 import { PERMISSIONS_ATTR } from '../../constants'
-import { closestConversationSession, conversationSessionId, currentPreset, currentSession, sessionById } from '@dsh-claude-style/engine/host'
+import { closestComposerCard, closestConversationSession, conversationSessionId, currentPreset, currentSession, sessionById } from '@dsh-claude-style/engine/host'
 import { buildElement, closestFrom, setAttributeIfChanged } from '@dsh-claude-style/engine/dom'
 import { SEGMENTS_CLASS, SEGMENT_CLASS } from '../../shared/segment-control'
 import { removeStrayNodes } from '../../shared/popover'
@@ -366,7 +366,8 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
       if (host !== null) seenHosts.add(host)
     }
     for (const [host, slot] of [...slots]) {
-      if (seenHosts.has(host) && host.isConnected) continue
+      // The newly dressed card can be live before the batch reaches the card registry (D40).
+      if (host.isConnected && (seenHosts.has(host) || (closestComposerCard(host, 'inline') !== null && accessTriggerIn(host) !== null))) continue
       dropSlot(slot)
       slots.delete(host)
     }
@@ -392,6 +393,10 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
 
   ui.permissions = {
       skipOnContentOnly: true,
+    onComposerMount(card) {
+      const trigger = accessTriggerIn(card)
+      if (trigger !== null) syncCardSlot(card, trigger, strayScan.existing())
+    },
     /**
      * The pass's read phase: the segment control's own box, taken before this
      * frame's writes. A pass that builds the segments measures them in the

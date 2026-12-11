@@ -121,6 +121,12 @@ const dockedOptions = {
 }
 
 export default spec({ page: 'context-stats' }, ({ test }) => {
+  test('the toolbar meter stays seated while a long transcript delays the composer registry', async (t) => {
+    const { first, next } = await mountDockedComposer(t, { ...dockedOptions, sampleMeter: RING })
+    t.expectThat.equal(first, { hostHeight: 0, ring: true }, 'the fresh dock does not reserve a separate row for the replaced meter')
+    t.expectThat.equal(next, first, 'the next pass keeps the ring seated before the composer registry catches up')
+  })
+
   test('a docked conversation\'s meter opens its own panel over itself', async (t) => {
     await seatMainComposer(t)
     t.expectThat.equal(await t.page.locator(RING).count(), 1, 'the main conversation carries the skin\'s ring')

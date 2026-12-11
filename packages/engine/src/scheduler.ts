@@ -48,6 +48,8 @@ export interface FeatureHandle {
   close?(reason?: CloseReason): void
   /** A composer-input event. */
   onInput?(target: EventTarget | null): void
+  /** A freshly mounted inline composer. Re-seat controls without measuring (D40). */
+  onComposerMount?(card: HTMLElement, main: boolean): void
   /** Every focusin, after the composer route. */
   onFocusIn?(target: HTMLElement): void
   /**
@@ -73,10 +75,12 @@ export interface FeatureHandle {
   teardown?(): void
 }
 
-/** The two calls on the registry that are no feature's: the entry and the scheduler put them there. */
+/** The calls the entry and the scheduler put on the shared registry. */
 export interface SchedulerCalls {
   /** Ask for a pass on the next frame (installScheduler). */
   schedule?: () => void
+  /** Dispatch first-paint writes for the replacement composer (D40). */
+  composerMounted?: (card: HTMLElement, main: boolean) => void
   /** Switch one feature off for the rest of this generation. */
   retire: (name: string) => void
 }
@@ -111,7 +115,7 @@ export function reportFeatureFailure(name: string, error: unknown) {
  * The handle's hooks `dispatch` may call. The flag beside them
  * (`skipOnContentOnly`) is read by the pass itself.
  */
-type FeatureHook = 'sync' | 'measure' | 'owns' | 'onPointerDown' | 'close' | 'onInput' | 'onFocusIn' | 'reposition' | 'measureReposition' | 'onCopyChange' | 'onKey' | 'onActivity' | 'teardown'
+type FeatureHook = 'sync' | 'measure' | 'owns' | 'onPointerDown' | 'close' | 'onInput' | 'onComposerMount' | 'onFocusIn' | 'reposition' | 'measureReposition' | 'onCopyChange' | 'onKey' | 'onActivity' | 'teardown'
 
 /**
  * @param features - every feature's `ui` handle name, in install order: a
@@ -412,6 +416,10 @@ export function installScheduler<Name extends string>(ctx: HostContext, ui: Sche
     })
   }
   ui.schedule = schedule
+  ui.composerMounted = (card, main) => {
+    dispatch('onComposerMount', card, main)
+    if (main) schedule()
+  }
 
   // Every change under <body> asks for a pass, the skin's own quiet writes
   // (QUIET_ATTR) aside: the caret motion measures through probes and redraws
@@ -442,6 +450,7 @@ export function installScheduler<Name extends string>(ctx: HostContext, ui: Sche
     // their DOM again, so it is cancelled and every later schedule() refused —
     // a feature's pending promise may still call it.
     stopped = true
+    delete ui.composerMounted
     if (cancelPass !== null) cancelPass()
     cancelPass = null
     if (cancelViewportFrame !== null) cancelViewportFrame()

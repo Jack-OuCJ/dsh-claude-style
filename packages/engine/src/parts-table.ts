@@ -19,7 +19,7 @@ export interface PartsTableVocabulary {
 /**
  * The host class names the skin reads, as data (D3): host CSS-module local name → the skin's own part name. The host hashes its class names, so a stylesheet cannot name one at build time and a substring match takes whatever else holds the fragment. A sheet names the part instead: packages/engine/src/parts.ts walks these tables, reports each hashed name it meets and writes the part names onto the elements for the browser half's queries and the hold relations, and packages/engine/src/part-classes.ts finishes the sheet on the page with the names reported (D101). This file is data only, so the build reads it directly (scripts/build/css.mjs, the part gate); a host rename is one line here.
  */
-import { COMPOSER_CARD_SELECTOR, COMPOSER_OVERLAY_SELECTOR, CONVERSATION_HEADER_SLOT_SELECTOR, CONVERSATION_SCROLL_SELECTOR, RIGHTBAR_COLUMN_SELECTOR, ROOT_SLOT_SELECTOR, SHIMMER_DECORATION_SELECTOR, SIDEBAR_SLOT_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { COMPOSER_CARD_SELECTOR, COMPOSER_COMPOSING_ATTRIBUTE, COMPOSER_INPUT_SELECTOR, COMPOSER_OVERLAY_SELECTOR, CONVERSATION_HEADER_SLOT_SELECTOR, CONVERSATION_SCROLL_SELECTOR, RIGHTBAR_COLUMN_SELECTOR, ROOT_SLOT_SELECTOR, SHIMMER_DECORATION_SELECTOR, SIDEBAR_SLOT_SELECTOR } from '@dsh-claude-style/contracts/dom'
 
 /** Host CSS-module local name → the skin's part name. */
 export type PartTable = Record<string, string>
@@ -335,6 +335,14 @@ export function holdRelations(vocabulary: PartsTableVocabulary): HoldRelation[] 
   { name: 'hero-headline', holder: '*', held: part('hero-headline'), scope: part('composer-hero'), attributes: [] },
   // features/composer/card.css, features/home/home-panel.css: sort the boxes above the card.
   { name: 'composer-card', holder: '*', held: '[data-composer-card]', scope: part('composer-stack'), attributes: ['data-composer-card'] },
+  // features/composer/card.css: mirror the editor's IME flag onto the card
+  // before paint so the stand-in can hide without changing its DOM (D9).
+  {
+    name: 'composer-composing',
+    holder: COMPOSER_CARD_SELECTOR,
+    held: `${COMPOSER_INPUT_SELECTOR}[${COMPOSER_COMPOSING_ATTRIBUTE}]`,
+    attributes: [COMPOSER_COMPOSING_ATTRIBUTE],
+  },
   // features/home/home-panel.css: keep the studio dock, context row and bottom anchor working across wrapper depths.
   { name: 'home-dock', holder: '*', held: `[data-slot="conversation.input.dock"], .${vocabulary.marks.homeSeat}`, scope: part('composer-hero'), attributes: ['data-slot'] },
   { name: 'hero-workspace-row', holder: '*', held: part('hero-workspace-row'), scope: part('composer-hero'), attributes: [] },

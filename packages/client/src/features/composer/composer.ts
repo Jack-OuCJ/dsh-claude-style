@@ -380,21 +380,21 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   }
 
   /**
-   * The cards a batch brought in: the card an added node stands in, and the
-   * cards inside an added node. The batch's own records name them, so the
-   * document is never walked for them (D9).
+   * The cards a batch mounted or changed. Read the records directly so a
+   * delayed registry cannot hide a new card or text node (D40).
    */
-  function addedCards(records: readonly MutationRecord[]) {
+  function affectedCards(records: readonly MutationRecord[]) {
     const cards = new Set<HTMLElement>()
     for (const record of records) {
+      const owner = closestComposerCard(record.target instanceof Element ? record.target : record.target.parentElement)
+      if (owner instanceof HTMLElement) cards.add(owner)
       for (const node of record.addedNodes) {
         if (!(node instanceof Element)) continue
-        const owner = node.closest<HTMLElement>(COMPOSER_CARD_SELECTOR)
-        if (owner !== null) cards.add(owner)
+        if (node instanceof HTMLElement && node.matches(COMPOSER_CARD_SELECTOR)) cards.add(node)
         for (const card of node.querySelectorAll<HTMLElement>(COMPOSER_CARD_SELECTOR)) cards.add(card)
       }
     }
-    return [...cards]
+    return [...cards].filter(card => card.isConnected)
   }
 
   /**
@@ -422,13 +422,24 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
       return element !== null && element.closest(TRAILING_SELECTOR) !== null
     })
     if (controlsChanged) responsive.measure()
-    const pending = addedCards(records).filter(card => !markedForPaint(card))
-    if (pending.length === 0) return
+    const affected = affectedCards(records)
+    const pending = affected.filter(card => !markedForPaint(card))
+    if (pending.length === 0) {
+      if (active) placeholderCopy.beforePaint(affected, hero)
+      return
+    }
     readState()
     document.body.toggleAttribute(COMPOSER_ATTR, active)
     syncVariant(pending)
+    if (active) placeholderCopy.beforePaint(affected, hero)
     syncDraftState(pending)
     syncControls(pending)
+    if (!active || hero) return
+    for (const card of pending) {
+      const main = card.closest(SIDEBAR_CHAT_SELECTOR) === null
+      if (main) responsive.seedMain(card)
+      ui.composerMounted?.(card, main)
+    }
   })
 
   /**

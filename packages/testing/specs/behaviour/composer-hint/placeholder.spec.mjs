@@ -6,7 +6,7 @@
  *
  * @capability composer-hint
  * @features composer
- * @risk A reader on a Chinese interface types into a field hinted in English, or a card the host leaves without a hint stands without one at all.
+ * @risk The hint uses the wrong language, is missing from an empty attachment draft, or covers uncommitted IME text.
  */
 import { spec, host, surface } from '../../fixtures/behaviour.mjs'
 
@@ -29,6 +29,9 @@ function readHint(t) {
       // words and must leave that element standing.
       children: hostHint?.childElementCount ?? 0,
       standIns: [...element.querySelectorAll(`[${standIn}]`)].map((node) => node.textContent),
+      visibleStandIns: [...element.querySelectorAll(`[${standIn}]`)]
+        .filter(node => getComputedStyle(node).visibility === 'visible')
+        .map(node => node.textContent),
     }
   }, [CARD, FIELD, HINT, LABEL, STAND_IN])
 }
@@ -53,6 +56,38 @@ async function openAttachmentForm(t) {
 }
 
 export default spec({ page: 'composer' }, ({ test }) => {
+  test('the default hint is ready in the mounting batch and custom slot content stays intact', async t => {
+    const frame = await t.page.evaluate(async ([card, hint]) => {
+      const composer = document.querySelector(card)
+      const original = composer.querySelector(hint)
+      const replacement = original.cloneNode(false)
+      const anchor = document.createElement('span')
+      const words = document.createTextNode('Message or run a task, / commands, @ files or sessions')
+      anchor.append(words)
+      replacement.append(anchor)
+      const beforePaint = write => new Promise(resolve => requestAnimationFrame(() => {
+        write()
+        queueMicrotask(() => queueMicrotask(() => resolve({
+          copy: replacement.textContent,
+          sameAnchor: replacement.firstChild === anchor,
+          sameText: anchor.firstChild === words,
+        })))
+      }))
+      const first = await beforePaint(() => {
+        const history = document.createElement('div')
+        history.append(...Array.from({ length: 128 }, () => document.createElement('div')))
+        composer.parentElement.prepend(history)
+        original.replaceWith(replacement)
+      })
+      const custom = await beforePaint(() => { words.data = 'Message or run a task about the remaining scenarios.' })
+      const fallback = await beforePaint(() => { words.data = 'Message or run a task, / commands, @ files or sessions' })
+      return { first, custom, fallback }
+    }, [CARD, HINT])
+    t.expectThat.equal(frame.first, { copy: 'Type / for commands', sameAnchor: true, sameText: true }, 'the first frame has the skin hint and preserves the slot’s nodes')
+    t.expectThat.equal(frame.custom, { ...frame.first, copy: 'Message or run a task about the remaining scenarios.' }, 'a custom slot answer stays untouched even with a familiar opening')
+    t.expectThat.equal(frame.fallback, frame.first, 'the default returns in the same batch when the slot clears')
+  })
+
   test('the host\'s own hint carries the skin\'s words in the shell\'s language', async (t) => {
     const english = await readHint(t)
     t.expectThat.equal(english.hint, 'Type / for commands', 'the hint of the empty composer in English')
@@ -74,9 +109,51 @@ export default spec({ page: 'composer' }, ({ test }) => {
     t.expectThat.equal((await readHint(t)).standIns, ['输入 / 以使用命令'], 'the stand-in once the interface is in Chinese')
   })
 
-  test('a composition in flight holds the hint until it lands', async (t) => {
+  test('the inline plus and attachment hint share the editor row', async (t) => {
     await openAttachmentForm(t)
-    t.expectThat.equal((await readHint(t)).standIns, ['Type / for commands'], 'the stand-in of the attachment form')
+    await t.page.evaluate(([card, field]) => {
+      const composer = document.querySelector(card)
+      const grow = composer.querySelector(field).parentElement
+      const scroll = document.createElement('div')
+      scroll.setAttribute('data-input-scroll', '')
+      grow.before(scroll)
+      scroll.append(grow)
+    }, [CARD, FIELD])
+    for (const [width, dark] of [[600, false], [340, true]]) {
+      await t.page.evaluate(([card, width, dark]) => {
+        document.querySelector(card).style.width = `${width}px`
+        document.body.toggleAttribute('data-ds-dark-theme', dark)
+      }, [CARD, width, dark])
+      await t.settle()
+      const state = await t.page.evaluate(([card, field, standIn, control]) => {
+        const composer = document.querySelector(card)
+        const plus = composer.querySelector(`button[${control}="commands"]`)
+        const editor = composer.querySelector(field).getBoundingClientRect()
+        const hint = composer.querySelector(`[${standIn}]`).getBoundingClientRect()
+        const image = composer.querySelector('img').getBoundingClientRect()
+        const box = plus.getBoundingClientRect()
+        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+        return {
+          leftOfEditor: box.right < editor.left,
+          belowImage: image.bottom <= box.top,
+          hintAligned: Math.abs(hint.left - editor.left) <= 1 && Math.abs(hint.top - editor.top) <= 2,
+          clickable: plus.contains(hit),
+        }
+      }, [CARD, FIELD, STAND_IN, surface.attribute('composer.control')])
+      t.expectThat.equal(state, { leftOfEditor: true, belowImage: true, hintAligned: true, clickable: true }, `the editor row at ${width}px`)
+    }
+    await t.page.evaluate((field) => {
+      const editor = document.querySelector(field)
+      editor.textContent = 'An image with a caption'
+      editor.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    }, FIELD)
+    await t.settle()
+    t.expectThat.equal((await readHint(t)).standIns, [], 'the hint leaves when a caption is entered')
+  })
+
+  test('the attachment hint is hidden during composition and returns when the draft stays empty', async (t) => {
+    await openAttachmentForm(t)
+    t.expectThat.equal((await readHint(t)).visibleStandIns, ['Type / for commands'], 'the hint is visible before composition')
     // The host flags the field for the span of a composition and announces each
     // keystroke inside it with an input event; a hint written under that span
     // makes the browser drop the letters typed but not committed.
@@ -87,17 +164,41 @@ export default spec({ page: 'composer' }, ({ test }) => {
     }, [FIELD, COMPOSING])
     await t.page.evaluate(() => window.__dshSmokeHost.setSmokeLocale('zh'))
     await t.settle()
-    t.expectThat.equal((await readHint(t)).standIns, ['Type / for commands'], 'the stand-in while a composition is in flight')
+    const during = await readHint(t)
+    t.expectThat.equal(during.standIns, ['Type / for commands'], 'the hint remains in the DOM without rewriting its text')
+    t.expectThat.equal(during.visibleStandIns, [], 'the hint does not cover the text being composed')
     // compositionend reaches this page before the host's keymap has dropped its
     // flag: the flag goes in the same task, and the frame the settle waits for
     // is the one after it.
     await t.page.evaluate(([field, composing]) => {
       const input = document.querySelector(field)
-      input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '你好' }))
+      input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' }))
       input.removeAttribute(composing)
     }, [FIELD, COMPOSING])
     await t.settle()
-    t.expectThat.equal((await readHint(t)).standIns, ['输入 / 以使用命令'], 'the stand-in once the composition has landed')
+    t.expectThat.equal((await readHint(t)).visibleStandIns, ['输入 / 以使用命令'], 'cancelling composition restores the hint in the current language')
     await t.page.evaluate(() => window.__dshSmokeHost.setSmokeLocale('en'))
+  })
+
+  test('the attachment hint stays gone when composition commits text', async (t) => {
+    await openAttachmentForm(t)
+    await t.page.evaluate(([field, composing]) => {
+      const input = document.querySelector(field)
+      input.setAttribute(composing, '')
+      input.textContent = 'nihao'
+      input.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true, inputType: 'insertCompositionText' }))
+    }, [FIELD, COMPOSING])
+    await t.settle()
+    t.expectThat.equal((await readHint(t)).visibleStandIns, [], 'the hint is hidden over the preedit text')
+    await t.page.evaluate(([field, composing]) => {
+      const input = document.querySelector(field)
+      input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '你好' }))
+      input.textContent = '你好'
+      input.removeAttribute(composing)
+      input.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    }, [FIELD, COMPOSING])
+    await t.settle()
+    t.expectThat.equal(await t.page.locator(FIELD).textContent(), '你好', 'the committed caption remains intact')
+    t.expectThat.equal((await readHint(t)).standIns, [], 'the committed caption no longer needs a hint')
   })
 })
