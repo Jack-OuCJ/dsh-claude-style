@@ -22,15 +22,16 @@ export function createNotificationDisplay() {
     note.close()
   }
   return {
-    show(change: AttentionChange) {
+    show(change: AttentionChange, title?: string, reply?: string) {
       const permission = notificationPermission()
       if (permission !== 'granted') {
         reportFeatureFailure('systemNotifications', new Error(`Notification permission: ${permission}`))
         return null
       }
       try {
-        const note = new Notification(copy('notificationTitle'), {
-          body: copy(change.event), tag: `dsh-claude-style:attention:${change.sessionId}`, silent: true,
+        const note = new Notification(title?.trim() || copy('notificationTitle'), {
+          body: (change.event === 'finished' && reply) || copy(change.event),
+          tag: `dsh-claude-style:attention:${change.sessionId}`, silent: true,
         })
         open.add(note)
         note.onclick = () => { close(note); window.focus() }
