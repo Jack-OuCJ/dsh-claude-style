@@ -3,6 +3,6 @@
   "group": "fixes",
   "order": 0,
   "external": false,
-  "zh": "Mac 上靠右显示的「对话」「轨迹」与会话面板、右侧栏按钮按顺序排在同一行。关闭靠右显示可恢复宿主的「更多会话视图」菜单。",
-  "en": "Keep right-aligned Chat, Trajectory, the session panel, and the right sidebar in that order on one row on Mac. Turn off right alignment to restore the host's More conversation views menu."
+  "zh": "Mac 上靠右显示的「对话」「轨迹」与会话面板、右侧栏按钮按顺序排在同一行，窄网页窗口也保留两项原生标签。关闭靠右显示可恢复宿主的「更多会话视图」菜单。",
+  "en": "Keep right-aligned Chat, Trajectory, the session panel, and the right sidebar in that order on one row on Mac, and keep both native tabs in narrow Web windows. Turn off right alignment to restore the host's More conversation views menu."
 }

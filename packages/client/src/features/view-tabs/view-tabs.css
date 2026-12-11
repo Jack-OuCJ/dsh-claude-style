@@ -12,12 +12,15 @@ body[data-dsh-claude-style] [data-dsh-view-tabs] {
   pointer-events: none;
 }
 
-/* The title yields its width before the tabs and tools (D43). Keep the host's
-   two-view budget separate from the track's visual width: its overflow observer
-   reserves 48px for More and counts one view per 120px. Padding spans the
-   difference on narrow headers, leaving the visible part inside its track. */
-html[data-platform="darwin"] body[data-dsh-claude-style] [data-dsh-view-tabs-taken][data-dsh-claude-holds~="view-tabs"] {
+/* The host's overflow observer reserves 48px for More and counts one view
+   per 120px. Keep its two-view budget separate from painted geometry (D43). */
+body[data-dsh-claude-style] [data-dsh-view-tabs-taken] {
   --dsh-view-tabs-two-view-budget: 288px;
+}
+
+/* The title yields its width before the tabs and tools (D43). On narrow Mac
+   headers padding keeps the visible tabs inside their smaller grid track. */
+html[data-platform="darwin"] body[data-dsh-claude-style] [data-dsh-view-tabs-taken][data-dsh-claude-holds~="view-tabs"] {
   --dsh-view-tabs-track-share: 60;
   container: dsh-view-tabs-header / inline-size;
   grid-template-columns: auto minmax(0, 1fr) min(var(--dsh-view-tabs-two-view-budget), calc(var(--dsh-view-tabs-track-share) * 1%)) auto auto;
@@ -89,22 +92,24 @@ body[data-dsh-claude-style] [data-dsh-view-tabs-taken="inline"]:not([data-dsh-he
 
 body[data-dsh-claude-style] :is([data-dsh-view-tabs-taken="inline"]:not([data-dsh-header-band]), [data-dsh-header-band~="tabs"]) [data-dsh-view-tabs] {
   grid-column: auto;
-  left: 0;
-  width: auto;
+  /* Keep the painted controls next to the tools. Any extra measurement
+     width extends towards the title without taking clicks. */
+  right: var(--dsh-view-tabs-right);
+  width: max(var(--dsh-view-tabs-two-view-budget), calc(100% - var(--dsh-view-tabs-right)));
   margin: 0;
   transform: translateY(-50%);
 }
 
 body[data-dsh-claude-style] [data-dsh-view-tabs-taken="inline"]:not([data-dsh-header-band]) [data-dsh-view-tabs] {
+  --dsh-view-tabs-right: var(--dsh-view-tabs-inline-right);
   position: absolute;
-  right: var(--dsh-view-tabs-inline-right);
   top: var(--dsh-view-tabs-inline-top);
   z-index: 9;
 }
 
 body[data-dsh-claude-style] [data-dsh-header-band~="tabs"] [data-dsh-view-tabs] {
+  --dsh-view-tabs-right: var(--dsh-view-tabs-caption-right);
   position: fixed;
-  right: var(--dsh-view-tabs-caption-right);
   top: calc(var(--dsh-header-band-height) / 2);
   z-index: var(--dsh-claude-layer-chrome);
 }

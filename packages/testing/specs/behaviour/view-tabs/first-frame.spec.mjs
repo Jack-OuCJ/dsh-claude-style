@@ -19,12 +19,13 @@ const PARTS = Object.fromEntries([
   'view-tabs', 'view-tabs-list', 'view-tab', 'view-tabs-more', 'view-tabs-more-anchor',
 ].map((part) => [part, partClass(HEADER_PARTS, part)]))
 
-function switchSession(t, width) {
-  return t.page.evaluate(async ([header, sessionHeader, tabs, content, stripMark, platform, parts, width]) => {
+function switchSession(t, width, platformName = 'darwin') {
+  return t.page.evaluate(async ([header, sessionHeader, tabs, content, stripMark, platform, parts, width, platformName]) => {
     const settle = () => window.__dshSmokeProbe.settle()
     const root = document.documentElement
     const oldPlatform = root.getAttribute(platform)
-    root.setAttribute(platform, 'darwin')
+    if (platformName === null) root.removeAttribute(platform)
+    else root.setAttribute(platform, platformName)
     const element = (tag, part, label) => {
       const node = document.createElement(tag)
       node.className = parts[part]
@@ -168,7 +169,7 @@ function switchSession(t, width) {
       if (oldPlatform === null) root.removeAttribute(platform)
       else root.setAttribute(platform, oldPlatform)
     }
-  }, [HEADER, SESSION_HEADER, TABS, CONTENT, STRIP, PLATFORM, PARTS, width])
+  }, [HEADER, SESSION_HEADER, TABS, CONTENT, STRIP, PLATFORM, PARTS, width, platformName])
 }
 
 export default spec({ page: 'view-tabs', bands: ['wide'] }, ({ test }) => {
@@ -189,5 +190,12 @@ export default spec({ page: 'view-tabs', bands: ['wide'] }, ({ test }) => {
     t.expectThat.equal(settled.nativeViewBudget, 2, 'the host retains enough width for both primary tabs')
     t.expectThat.equal(Math.abs(painted.bodyTop - settled.bodyTop) <= 1, true, 'the conversation body keeps its first-frame top edge')
     t.expectThat.equal(painted.tabsTop, settled.tabsTop, 'the tabs keep their first-frame row')
+  })
+
+  test('a narrow Web header keeps space for both native tabs without covering the tools', async (t) => {
+    const { settled } = await switchSession(t, 350, null)
+    t.expectThat.equal(settled.nativeViewBudget, 2, 'the native observer can still keep Chat and Trajectory')
+    t.expectThat.equal(settled.inline && settled.inOrder, true, 'the tabs, utilities, and corner share the row in order')
+    t.expectThat.equal(settled.moreVisible, false, 'the aligned header hides the native More anchor')
   })
 })
