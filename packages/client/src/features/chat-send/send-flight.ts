@@ -98,6 +98,8 @@ export const CHAT_ARRIVED_FRAMES = 8
 export interface ChatSendHandle extends FeatureHandle {
   /** Whether the reader's message is still taking its place: a flight in the air, or its row growing where it landed. */
   isEntering(): boolean
+  /** Put a stand-in in the air back on its row after the row moved within this frame. */
+  followRow(): void
 }
 
 /* Capture before React clears the draft, observe the echo/real-row swap synchronously, and hide
@@ -110,6 +112,8 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   const handled = new WeakSet<Element>()
   /** The flight in progress. With the reader sending twice, the last one wins. */
   let flight: Flight | null = null
+  /** When the reader last pressed to send a draft with words in it: until its echo is due, the message is on its way. */
+  let pressedAt = Number.NEGATIVE_INFINITY
   /** The backstop timer. */
   let rescue = 0
 
@@ -204,8 +208,8 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     // The host's follow pins the tail on every growth while a turn streams, so
     // the row rides up the screen each frame without moving in the transcript
     // (D95). Judging its stillness by the screen top would reset the stable
-    // count every frame and hold the flight — and the slide it stands down —
-    // open for the whole ceiling. Read the row's own place in layout space
+    // count every frame and hold the flight open for the whole ceiling. Read
+    // the row's own place in layout space
     // instead: the scroll offset is added back, in the page's own pixels, so
     // only a real move or rewrap of the row breaks the stillness.
     const scroller = row.closest(CONVERSATION_SCROLL_SELECTOR)
@@ -410,6 +414,19 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   }
 
   /**
+   * Note a press that sends a draft with words in it: Enter in the editor, or a
+   * button pressed in the composer card. A host may change the composer as the
+   * send starts and commit the echo a few frames later, which moves the
+   * transcript down before the echo pushes it up (isEntering).
+   */
+  function notePress(target: EventTarget | null) {
+    const input = findComposerInput()
+    if (input === null || !(target instanceof Node)) return
+    const pressed = input.contains(target) || (target instanceof Element && target.closest('button')?.closest(COMPOSER_CARD_SELECTOR) != null)
+    if (pressed && (input.textContent ?? '').trim() !== '') pressedAt = performance.now()
+  }
+
+  /**
    * The two manual submission paths: Enter, and pressing a button inside the
    * composer card. Both run before React clears the draft, so the origin can be
    * measured. Pressing without submitting costs nothing — no echo, no flight.
@@ -417,12 +434,14 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return
     if (event.isComposing) return
+    notePress(event.target)
     captureOrigin()
   }
 
   const onClick = (event: MouseEvent) => {
     if (!(event.target instanceof Element)) return
     if (event.target.closest(COMPOSER_CARD_SELECTOR) === null) return
+    notePress(event.target)
     captureOrigin()
   }
 
@@ -434,13 +453,25 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   const grow = watchGrowEnter()
 
   /**
-   * Whether the reader's message is still taking its place: a flight is in the
-   * air (through its landing fade) or the row is growing where it landed. The
-   * follow (features/chat-follow) reads this: the slide stands down exactly
-   * while this entrance reads the row's own box, and not a moment longer.
+   * Whether the reader's message is still taking its place: pressed and its
+   * echo due, a flight in the air (through its landing fade) or the row growing
+   * where it landed. The follow (features/chat-follow) reads this: through it
+   * the slide carries the tail growth the message's arrival brings, and the
+   * stand-in follows the row's box with that offset in it (measureFlight).
    */
   ui.chatSend = {
-    isEntering: () => flight !== null || grow.entering(),
+    isEntering: () => flight !== null || grow.entering() || performance.now() - pressedAt < CHAT_ORIGIN_TTL_MS,
+    /**
+     * The follow's slide moves the row in the frame's size reports, after the
+     * frame's own read placed the stand-in: placed again here, the two paint
+     * together instead of a frame apart.
+     */
+    followRow: () => {
+      const activeFlight = flight
+      if (activeFlight === null) return
+      activeFlight.measure = measureFlight(activeFlight)
+      followTarget(activeFlight, activeFlight.landing)
+    },
   }
 
   return () => {
@@ -451,6 +482,7 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     unwatchEcho()
     unwatchRows()
     origin = null
+    pressedAt = Number.NEGATIVE_INFINITY
     settle()
   }
 }
