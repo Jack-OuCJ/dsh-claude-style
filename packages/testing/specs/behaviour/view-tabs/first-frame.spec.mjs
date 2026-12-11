@@ -86,7 +86,10 @@ function switchSession(t, width, platformName = 'darwin') {
       const list = element('div', 'view-tabs-list')
       applyAttributes(list, tabs)
       list.setAttribute('role', 'tablist')
-      for (const [index, label] of ['Chat', 'Trajectory', 'Context'].entries()) {
+      // On Web read the settled two-view strip. The Mac cases exercise the
+      // extra preferred tab the host can render before its first observation.
+      const labels = platformName === null ? ['Chat', 'Trajectory'] : ['Chat', 'Trajectory', 'Context']
+      for (const [index, label] of labels.entries()) {
         const tab = element('button', 'view-tab', label)
         tab.setAttribute('role', 'tab')
         tab.setAttribute('aria-selected', String(index === 0))
