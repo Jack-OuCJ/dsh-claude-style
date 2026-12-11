@@ -10,8 +10,9 @@
 import { expect, test } from 'vitest'
 import { adoptSkin } from '@dsh-claude-style/engine/skin'
 import { easeScrollFor, easeScrollToEndFor, holdReader, readerHolds, readerMovedSince, readerScrollPosition, readerScrollRevision, releaseReader, submissionHolds, writeScroll } from '@dsh-claude-style/engine/scroll-owner'
-import { CONVERSATION_SCROLL_SELECTOR, CONVERSATION_SESSION_ATTRIBUTE, CONVERSATION_SESSION_SELECTOR, FLOW_KIND_ATTRIBUTE, PHASE_ATTRIBUTE, PROCESS_BODY_SELECTOR, USER_ROW_KIND } from '@dsh-claude-style/contracts/dom'
+import { CHAT_FLOW_SELECTOR, CONVERSATION_SCROLL_SELECTOR, CONVERSATION_SESSION_ATTRIBUTE, CONVERSATION_SESSION_SELECTOR, FLOW_KIND_ATTRIBUTE, PHASE_ATTRIBUTE, PROCESS_BODY_SELECTOR, SUBMISSION_ECHO_SELECTOR, USER_ROW_KIND } from '@dsh-claude-style/contracts/dom'
 import { MOTION_FULL, MOTION_REDUCED, READER_HOLD_ATTR, TEST_SKIN } from '../../fixtures/vocabulary'
+import { hostElement } from '../../fixtures/host-markup'
 import { scrollOwnerSuite, settledScroll } from '../../fixtures/scroll-owner'
 
 adoptSkin(TEST_SKIN)
@@ -200,6 +201,27 @@ test('the reader\'s own message arms the submission hold and leaves the follow a
   await nextFrame()
   expect(submissionHolds()).toBe(true)
   expect(easeScrollToEndFor(scroller, 'follow', wanted)).toBe(true)
+})
+
+test('the echo of a message the reader sends ends the hold he took reading further up', async () => {
+  setMotion(MOTION_FULL)
+  join()
+  const scroller = scrollBox(CONVERSATION_SCROLL_SELECTOR)
+  const column = hostElement(CHAT_FLOW_SELECTOR)
+  scroller.prepend(column)
+  wheelAwayHolds(scroller)
+  // A row the host mounts on its own (a session restored, a durable row) leaves the hold standing.
+  column.append(userRow())
+  await nextFrame()
+  expect(readerHolds(scroller)).toBe(true)
+  // An echo waiting in the queue dock, outside the column, lands nowhere yet.
+  scroller.append(hostElement(SUBMISSION_ECHO_SELECTOR))
+  await nextFrame()
+  expect(readerHolds(scroller)).toBe(true)
+  column.append(hostElement(SUBMISSION_ECHO_SELECTOR))
+  await nextFrame()
+  expect(readerHolds(scroller)).toBe(false)
+  expect(scroller.hasAttribute(READER_HOLD_ATTR)).toBe(false)
 })
 
 test('a hold armed by one conversation does not follow the reader into the next', async () => {

@@ -202,6 +202,11 @@
       "reason": "How far the answer has to grow during the paced stream before its frames count as a reading. The scripted answer is 640 short lines, taller than any viewport the lane uses; a stream that grew less than this never outgrew the scroller, and the column's top then stands still for a reason that has nothing to do with the slide."
     },
     {
+      "name": "sendGlideMovePx",
+      "value": 1,
+      "reason": "How far a row already on screen may move down between two frames while a sent message and its answer arrive. Every pin the host makes for them is put back down in the same frame and slid up, so the rows only stand or rise; the pixel covers the rounding of two transform readings."
+    },
+    {
       "name": "streamJitterMovePx",
       "value": 1,
       "reason": "How far the message column's screen top may move down between two sampled frames while the host follows it. Every growth the host pins is put back down in the same frame, so the recording's own moves are still or upward; the pixel covers the rounding of two transform readings and nothing a reader could see."

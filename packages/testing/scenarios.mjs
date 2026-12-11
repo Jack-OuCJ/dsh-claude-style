@@ -24,6 +24,7 @@ import { turnSpacerScenario } from './scenarios/turn-spacer.mjs'
 import { doorPinScenario } from './scenarios/door-pin.mjs'
 import { streamPaceScenario } from './scenarios/stream-pace.mjs'
 import { streamJitterScenario } from './scenarios/stream-jitter.mjs'
+import { sendGlideScenario } from './scenarios/send-glide.mjs'
 import { motionScenario } from './scenarios/motion.mjs'
 import { processSummaryScenario } from './scenarios/process-summary.mjs'
 import { fileMergeScenario } from './scenarios/file-merge.mjs'
@@ -434,6 +435,9 @@ const SCENARIOS = {
   streamJitter: { ...streamJitterScenario({ check }), frames: true },
   streamJitterFooter: { ...streamJitterScenario({ check }, 'footer'), frames: true },
   streamJitterInline: { ...streamJitterScenario({ check }, 'inline'), frames: true },
+  /** Sending a message: the rows on screen glide up through the echo, the row replacing it and the answer, without moving down (send-glide.mjs, D95). */
+  sendGlide: sendGlideScenario({ check }, 'flight'),
+  sendGlideGrow: sendGlideScenario({ check }, 'grow'),
   /** The transitions.dev surfaces where they move: greeting, panel, switch, tab, badge, menu (motion.mjs, D9). */
   motion: { ...motionScenario({ check }), frames: true },
   /** The send flight: the stand-in takes off, the row lands, the words stay put. */

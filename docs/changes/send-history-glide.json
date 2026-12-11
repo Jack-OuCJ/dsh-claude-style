@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-11",
+  "group": "fixes",
+  "order": 0,
+  "external": true,
+  "zh": "修复发送消息时历史聊天记录跳动和回弹的问题，消息上屏与回答开始输出时上方记录平滑上移，多行草稿发送或从上方阅读位置发送时也不再先向下回弹",
+  "en": "Fix the conversation jumping and kicking back when a message is sent, so the history glides up as the message lands and the answer starts, including multi-line drafts and messages sent while reading further up"
+}

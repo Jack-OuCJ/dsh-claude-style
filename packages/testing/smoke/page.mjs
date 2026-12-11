@@ -435,12 +435,6 @@ function page(name, tier, cases, probe = PROBE) {
       '})();' +
       '</script>'
     : ''
-  // The composer as the host wires it: Enter in the editor submits, which the
-  // skin's send feature watches for its own origin, and the host answers the
-  // submission with its echo. The chat area's own case drives this.
-  var chatSubmit = name === 'chat-follow'
-    ? '<div data-echo-holder id="debugEchoHolder"></div>'
-    : ''
   // The other chat-behaviour plugin, installed: the host's own startup picture
   // names every client entry before any of them runs, which is the signal
   // packages/client/src/shared/peer-plugin.ts reads first (the style element is the other one).
@@ -578,7 +572,6 @@ ${heroLayout}
 ${hostControls}
 ${caretArea}
 ${sessionTitleArea}
-${chatSubmit}
 ${foldArea}
 </div>
 <script>window.SMOKE_CASE = ${JSON.stringify(name)}; window.SMOKE_GROUPS = ${JSON.stringify(cases)}; window.SMOKE_TIER = ${JSON.stringify(tier)}; window.SMOKE_MARKUP = ${JSON.stringify(MARKUP)}; window.SMOKE_SURFACE = ${JSON.stringify(SURFACE)}</script>

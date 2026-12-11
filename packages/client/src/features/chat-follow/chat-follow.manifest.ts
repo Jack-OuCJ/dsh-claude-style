@@ -3,8 +3,8 @@ import type { FeatureManifest } from '../../core/feature'
 export default {
   id: 'chatFollow',
   order: 190,
-  // The send feature's entrance state stands the stream slide down while the
-  // reader's own message takes its place (chat-follow.ts's submissionHeld).
+  // The send feature's entrance state lets the stream slide carry the tail
+  // growth of the reader's own message (chat-follow.ts's submissionEntering).
   reads: ['chatFold', 'chatSend'],
   contracts: ['chat.flow', 'chat.following-tail', 'chat.phase', 'chat.running', 'chat.scroller', 'chat.shimmer', 'chat.streaming', 'chat.think-row', 'chat.think-running', 'fold.disclosure', 'fold.disclosure-header', 'fold.expanded', 'process.body', 'process.content', 'process.expanded-mode'],
   pref: 'chatAnimations',
@@ -19,5 +19,5 @@ export default {
     title: 'chatAnimationsTitle',
   }],
   cases: ['chat-follow'],
-  scenarios: ['readerScroll', 'returnTail', 'scroll', 'doorPin'],
+  scenarios: ['readerScroll', 'returnTail', 'scroll', 'doorPin', 'sendGlide', 'sendGlideGrow'],
 } satisfies FeatureManifest
