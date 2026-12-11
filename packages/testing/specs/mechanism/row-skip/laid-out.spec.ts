@@ -9,7 +9,7 @@
  * @risk A row the reader scrolls toward stands at an estimated height and takes its real one under him, and the conversation jumps by the difference while he scrolls.
  */
 import { expect, test, vi } from 'vitest'
-import { CONVERSATION_SCROLL_SELECTOR, FLOW_KIND_ATTRIBUTE, ASSISTANT_STEP_KIND } from '@dsh-claude-style/contracts/dom'
+import { CHAT_GROUP_PART_ATTRIBUTE, CHAT_NODE_KEY_ATTRIBUTE, CONVERSATION_SCROLL_SELECTOR, CONVERSATION_SESSION_ATTRIBUTE, FLOW_KIND_ATTRIBUTE, ASSISTANT_STEP_KIND } from '@dsh-claude-style/contracts/dom'
 import { installRowSkip, WIDTH_SETTLE_MS } from '@dsh-claude-style/client/mechanisms'
 import { cleanupWith, frames } from '../../fixtures/teardown'
 import { attach } from '../../fixtures/host-markup'
@@ -78,6 +78,35 @@ test('a row arriving later waits for a layout of its own', async () => {
   expect(late.hasAttribute(LAID_OUT)).toBe(false)
   await frames(3)
   expect(late.hasAttribute(LAID_OUT)).toBe(true)
+})
+
+test('switching between sessions with the same assistant key keeps each reply at its own height', async () => {
+  function mountReply(sessionId: string, height: number) {
+    const { scroller, rows: [row] } = conversation(1)
+    scroller.setAttribute(CONVERSATION_SESSION_ATTRIBUTE, sessionId)
+    row.setAttribute(CHAT_NODE_KEY_ATTRIBUTE, '14:assistant-step5:3')
+    row.setAttribute(CHAT_GROUP_PART_ATTRIBUTE, 'response')
+    row.style.height = `${height}px`
+    return { scroller, row }
+  }
+
+  const first = mountReply('first', 132)
+  installed()
+  await frames(3)
+  first.scroller.remove()
+  const second = mountReply('second', 24)
+  await Promise.resolve()
+  expect(second.row.hasAttribute(LAID_OUT)).toBe(false)
+  await frames(3)
+  second.scroller.remove()
+  const returned = mountReply('first', 132)
+  await Promise.resolve()
+  expect(returned.row.hasAttribute(LAID_OUT)).toBe(true)
+  expect(returned.row.style.containIntrinsicSize).toBe('auto 132px')
+  returned.scroller.remove()
+  const shortReply = mountReply('second', 24)
+  await Promise.resolve()
+  expect(shortReply.row.style.containIntrinsicSize).toBe('auto 24px')
 })
 
 test('a change of the column\'s width lays every row out again before it is marked', async () => {

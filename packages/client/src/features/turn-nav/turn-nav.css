@@ -16,7 +16,7 @@ body[data-dsh-claude-style] [data-conversation-scroll] nav[data-dsh-claude-turn-
    the top by default or vertically centred in the band above the composer, at
    most the band less 64px — and at most ten turns. */
 body[data-dsh-claude-style] .dsh-claude-turn-rail {
-  --dsh-claude-turn-rail-band: calc(var(--dsh-conversation-viewport-height, var(--dsh-claude-page-height, 100dvh)) - var(--dsh-composer-height, 152px));
+  --dsh-claude-turn-rail-band: calc(var(--dsh-conversation-viewport-height, var(--dsh-claude-turn-viewport-height)) - var(--dsh-composer-height, var(--dsh-claude-turn-composer-height)));
   position: absolute;
   top: 16px;
   left: 12px;

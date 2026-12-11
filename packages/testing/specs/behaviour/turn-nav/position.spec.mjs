@@ -14,21 +14,23 @@ import { partClass } from '../../fixtures/parts.mjs'
 const PHASE_ATTR = host('shell.phase')
 const SESSION_ATTR = host('conversation.session-attribute')
 const CONVERSATION_SCROLL_ATTR = host.attribute('chat.scroller')
+const COMPOSER_SEAT_ATTR = host.attribute('composer.seat')
 const CHAT_FLOW_ATTR = host.attribute('chat.flow')
 const TURN_ATTR = host('chat.turn-attribute')
 const RAIL_FRAME_CLASS = partClass(CONVERSATION_PARTS, 'rail-frame')
 const RAIL_SCROLLER_CLASS = partClass(CONVERSATION_PARTS, 'rail-scroller')
 
-async function mountConversation(t, { sessionId, count, current }) {
+async function mountConversation(t, { sessionId, count, current, publishGeometry = true }) {
   const railSelector = t.surface('turn-nav.rail')
   await t.page.evaluate(({
     sessionId, count, current, phaseAttr, sessionAttr, scrollAttr, flowAttr, turnAttr, frameClass, scrollerClass,
+    composerSeatAttr, publishGeometry,
   }) => {
     document.querySelector('[data-test-turn-nav]')?.remove()
     const phase = document.createElement('div')
     phase.setAttribute('data-test-turn-nav', '')
     phase.setAttribute(phaseAttr, 'active')
-    phase.style.cssText = '--dsh-conversation-viewport-height: 600px; --dsh-composer-height: 120px;'
+    if (publishGeometry) phase.style.cssText = '--dsh-conversation-viewport-height: 600px; --dsh-composer-height: 120px;'
 
     const session = document.createElement('div')
     session.setAttribute(sessionAttr, sessionId)
@@ -70,7 +72,10 @@ async function mountConversation(t, { sessionId, count, current }) {
       flow.appendChild(row)
     }
 
-    scroller.append(slot, flow)
+    const composer = document.createElement('div')
+    composer.setAttribute(composerSeatAttr, '')
+    composer.style.height = '120px'
+    scroller.append(slot, flow, composer)
     session.appendChild(scroller)
     phase.appendChild(session)
     document.body.appendChild(phase)
@@ -78,9 +83,11 @@ async function mountConversation(t, { sessionId, count, current }) {
     sessionId,
     count,
     current,
+    publishGeometry,
     phaseAttr: PHASE_ATTR,
     sessionAttr: SESSION_ATTR,
     scrollAttr: CONVERSATION_SCROLL_ATTR,
+    composerSeatAttr: COMPOSER_SEAT_ATTR,
     flowAttr: CHAT_FLOW_ATTR,
     turnAttr: TURN_ATTR,
     frameClass: RAIL_FRAME_CLASS,
@@ -145,6 +152,21 @@ async function openCard(t) {
 }
 
 export default spec({ page: 'turn-nav' }, ({ test }) => {
+  test('a switched session centers its rail before the host publishes the composer measurements', async (t) => {
+    await t.prefs({ turnNavPosition: 'left-center' })
+    await mountConversation(t, { sessionId: 'smoke-nav', count: 5, current: 4 })
+    await mountConversation(t, { sessionId: 'smoke-nav-long', count: 20, current: 19, publishGeometry: false })
+    const first = await readGeometry(t)
+    await t.page.evaluate(() => {
+      const phase = document.querySelector('[data-test-turn-nav]')
+      phase.style.setProperty('--dsh-conversation-viewport-height', '600px')
+      phase.style.setProperty('--dsh-composer-height', '120px')
+    })
+    const published = await readGeometry(t)
+    t.expectThat.equal(first.centerOffset, 240, 'the new rail uses the measured scrollport and composer')
+    t.expectThat.equal(first.topOffset, published.topOffset, 'publishing the same measurements leaves the visible rail in place')
+  })
+
   test('all three positions place the rail, align dashes and flip the card cleanly while switching live', async (t) => {
     const positionAttr = t.surface.attribute('turn-nav.position')
     // Band = 600px viewport - 120px composer = 480px; vertical centre = 240px.

@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-06",
+  "group": "fixes",
+  "order": 0,
+  "external": false,
+  "zh": "Mac 会话标题、「对话」和「轨迹」始终同行，额外视图收进「更多」，避免切换会话时聊天区跳动。",
+  "en": "Keep the conversation title, Chat, and Trajectory on one row on Mac, with other views in More, so the chat area stays in place when switching sessions."
+}

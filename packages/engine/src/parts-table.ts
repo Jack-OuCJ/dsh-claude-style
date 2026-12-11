@@ -328,6 +328,8 @@ export function holdRelations(vocabulary: PartsTableVocabulary): HoldRelation[] 
   // theme/chrome.css, theme/wallpaper.css, features/view-tabs/view-tabs.css: the
   // header owns the tab strip, and only that header loses its bottom edge.
   { name: 'view-tabs', holder: part('conversation-header'), held: part('view-tabs'), attributes: [] },
+  // features/view-tabs/view-tabs.css: extra tabs can yield to the native More menu.
+  { name: 'view-tabs-more', holder: part('view-tabs'), held: part('view-tabs-more'), attributes: [] },
   // theme/hero.css: the headline takes the display cut where it carries the mark.
   { name: 'hero-mark', holder: part('hero-headline'), held: part('hero-mark'), attributes: [] },
   // features/home/home-panel.css: the boxes the host's `display: contents` slot

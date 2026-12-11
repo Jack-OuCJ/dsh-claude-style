@@ -1,7 +1,8 @@
 import { requestFrame } from '@dsh-claude-style/engine/frame'
+import { CONVERSATION_SCROLL_SELECTOR } from '@dsh-claude-style/contracts/dom'
 import { conversationScroller } from '@dsh-claude-style/engine/chat-dom'
 import { POINTER_CLAIM_ATTR, QUIET_ATTR, TURN_NAV_POSITION_RIGHT_CENTER } from '../../constants'
-import { conversationSessionId, findConversationSession } from '@dsh-claude-style/engine/host'
+import { conversationSessionId, findComposerSeat, findConversationSession } from '@dsh-claude-style/engine/host'
 import { readPrefs, subscribePrefs } from '../../core/prefs'
 import { createTurnNavHost } from '../../shared/turn-nav-host'
 import type { TurnCurrentReading, TurnItem } from '../../shared/turn-nav-host'
@@ -95,6 +96,10 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   let cancelRefreshFrame: (() => void) | null = null
   /** The rail's height limit as the stylesheet resolves it, read in the pass's read phase; -1 until then. */
   let railMaxHeight = -1
+  interface RailGeometry {
+    viewport: number
+    composer: number
+  }
   interface NavigationReading {
     session: Element
     sessionId: string
@@ -104,6 +109,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     current: TurnCurrentReading
     ownRail: HTMLElement | null
     maxHeight: number
+    geometry: RailGeometry | null
   }
   /** Consumed by the matching write only; it never supplies a later frame's geometry. */
   let passReading: NavigationReading | null = null
@@ -135,12 +141,13 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
    *   is not on the page, so the skin's rail comes down and the next pass
    *   looks again.
    */
-  function mountRail(found: HTMLElement) {
+  function mountRail(found: HTMLElement, geometry: RailGeometry | null) {
     const slot = found.parentElement
     if (slot === null) {
       unmountRail()
       return false
     }
+    if (hostRail !== found && geometry === null) return false
     const built = ensureRail()
     if (hostRail !== found) {
       if (hostRail !== null) hostRail.removeAttribute(TURN_NAV_REPLACED_ATTR)
@@ -149,6 +156,12 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
       currentReading = null
       railMaxHeight = -1
       current = -1
+      // Use the real boxes on the first paint. The host's ResizeObserver
+      // publishes the same lengths in its own CSS properties afterwards (D40).
+      if (geometry !== null) {
+        built.rail.style.setProperty('--dsh-claude-turn-viewport-height', `${geometry.viewport}px`)
+        built.rail.style.setProperty('--dsh-claude-turn-composer-height', `${geometry.composer}px`)
+      }
     }
     if (built.rail.parentElement !== slot) slot.appendChild(built.rail)
     return true
@@ -489,6 +502,11 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     const sessionId = conversationSessionId(session)
     const found = host.findRail()
     if (session === null || sessionId === null || found === null) return null
+    const scroller = hostRail === found ? null : found.closest<HTMLElement>(CONVERSATION_SCROLL_SELECTOR)
+    const geometry = scroller === null ? null : {
+      viewport: scroller.clientHeight,
+      composer: findComposerSeat(scroller)?.offsetHeight ?? 0,
+    }
     const items = host.turnItems(sessionId)
     const current = host.readCurrent(found, items, currentReading)
     const own = mounted === null ? null : mounted.rail
@@ -497,7 +515,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
       const limit = Number.parseFloat(getComputedStyle(own).maxHeight)
       maxHeight = Number.isFinite(limit) ? limit : Infinity
     }
-    return { session, sessionId, found, slot: found.parentElement, items, current, ownRail: own, maxHeight }
+    return { session, sessionId, found, slot: found.parentElement, items, current, ownRail: own, maxHeight, geometry }
   }
 
   function matchesNavigation(reading: NavigationReading) {
@@ -521,9 +539,8 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
       const chat = host.chatText()
       if (found === null || sessionId === null || chat === null) {
         unmountRail()
-      } else if (!mountRail(found)) {
-        // The host rail has no seat this pass, so nothing is drawn on it and
-        // the next pass (scheduled below) looks again.
+      } else if (!mountRail(found, measured?.found === found && measured.sessionId === sessionId ? measured.geometry : null)) {
+        // A replacement found during the write phase needs its own read.
         railMaxHeight = -1
         scheduleRefresh()
       } else {
