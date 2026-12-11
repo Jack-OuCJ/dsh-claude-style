@@ -442,6 +442,8 @@ export const RIGHTBAR_COLLAPSED_ATTRIBUTE = 'data-rightbar-collapsed'
 /** Host drops the right track below the combined 280px sidebar, 400px centre and 300px right minima. */
 export const SIDEBAR_BESIDE_RIGHTBAR_MIN_PX = 980
 
+/** The host's boxless single slot renders the title row and view strip into the header grid (D3). */
+export const SESSION_HEADER_SLOT_SELECTOR = '[data-slot="conversation.session.header"]'
 /** Placement measures this row; similar sidebar rows require matching title or utilities, not first match. */
 export const HEADER_TITLE_ROW_SELECTOR = '[data-dsh-claude-part~="title-row"]'
 /** Breadcrumb text box, not its stretching flex cluster; placement needs the actual title end. */
