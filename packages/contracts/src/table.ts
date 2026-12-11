@@ -164,6 +164,7 @@ export const HOST_DOM: HostDomEntry[] = [
   { id: 'conversation.view-trajectory', value: dom.CONVERSATION_VIEW_TRAJECTORY, probe: { state: 'any', kind: 'none' }, use: 'the trajectory view id, where the composer stands down' },
   { id: 'conversation.view-context', value: dom.CONVERSATION_VIEW_CONTEXT, probe: { state: 'any', kind: 'none' }, use: 'the context view id reported by the supported host, where the composer stands down' },
   { id: 'conversation.view-stats', value: dom.CONVERSATION_VIEW_STATS, probe: { state: 'any', kind: 'none' }, use: 'the host context-statistics view id, where the composer stands down' },
+  { id: 'header.session-slot', value: dom.SESSION_HEADER_SLOT_SELECTOR, probe: { state: 'conversation', kind: 'selector' }, use: 'the boxless single slot through which the title row and view strip participate in the header grid (D3)' },
   { id: 'header.row', value: dom.HEADER_TITLE_ROW_SELECTOR, probe: { state: 'conversation', kind: 'selector' }, use: 'the header\u2019s title row: the line the title, the utilities and the corner seat share, and what the band placement measures against' },
   { id: 'header.title', value: dom.HEADER_TITLE_SELECTOR, probe: { state: 'conversation', kind: 'selector' }, use: 'the session title\u2019s own breadcrumb; the desktop caption row lifts it when it fits' },
   { id: 'header.actions', value: dom.HEADER_ACTIONS_SELECTOR, probe: { state: 'conversation', kind: 'selector' }, use: 'the seat beside the title carrying the preset picker and the session chips, lifted into the caption row after the title' },

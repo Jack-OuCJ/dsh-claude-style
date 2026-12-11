@@ -104,6 +104,7 @@ export const HEADER_PARTS: PartTable = {
   // `viewTabs` and the overflow menu beside it.
   tabs: 'view-tabs',
   viewTabs: 'view-tabs-list',
+  viewsMoreAnchor: 'view-tabs-more-anchor',
   viewsMore: 'view-tabs-more',
   tab: 'view-tab',
   tabActive: 'view-tab-active',

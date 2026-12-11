@@ -198,7 +198,7 @@ export function sessionPanelScenario({ check }) {
           controls: [...selectors.tabs.map(selector => element.querySelector(selector)), ...tools].map(visible),
         }
       }, { title: HEADER_TITLE_SELECTOR, sessionMenu: HEADER_MORE_TRIGGER_SELECTOR, utilities: HEADER_UTILITIES_SELECTOR,
-        tabs: [CONVERSATION_TABS_SELECTOR, moreViewsSelector] })
+        tabs: [CONVERSATION_TABS_SELECTOR] })
       const contentBefore = await content.boundingBox()
       await page.locator(SESSION_PANEL_SELECTOR).first().hover()
       const overPanel = await headerPaint()
@@ -215,12 +215,7 @@ export function sessionPanelScenario({ check }) {
       await composer.waitFor()
       const inChat = await page.locator(MARKS.viewTabsStrip).boundingBox()
       notes.viewSwitch = { inTrajectory, inChat }
-      const moreViews = page.locator(moreViewsSelector)
-      await moreViews.click()
-      await moreViews.and(page.locator('[aria-expanded="true"]')).waitFor()
-      await page.keyboard.press('Escape')
-      await moreViews.and(page.locator('[aria-expanded="false"]')).waitFor()
-      notes.moreViews = await moreViews.evaluate(element => element === document.activeElement)
+      notes.moreViewsVisible = await page.locator(moreViewsSelector).isVisible()
       await showPanel(page)
       // The host's toggle closes the panel: the sections unmount, the preset
       // label returns to the header and nothing asks the host any more.
@@ -397,10 +392,10 @@ export function sessionPanelScenario({ check }) {
             paint?.title === true && paint.menu === true && paint.besideTitle === true && paint.controls.every(value => value === true)) &&
             JSON.stringify(notes.headerVisibility.contentBefore) === JSON.stringify(notes.headerVisibility.contentAfter),
           JSON.stringify(notes.headerVisibility ?? null)),
-        check('the title bar switch stays available in both views and Escape returns focus to More views',
+        check('the aligned title bar switch stays available in both views without the More views button',
           notes.viewSwitch?.inTrajectory != null && notes.viewSwitch.inChat !== null &&
-            notes.viewSwitch.inTrajectory.y === notes.viewSwitch.inChat.y && notes.moreViews === true,
-          JSON.stringify({ views: notes.viewSwitch, focus: notes.moreViews })),
+            notes.viewSwitch.inTrajectory.y === notes.viewSwitch.inChat.y && notes.moreViewsVisible === false,
+          JSON.stringify({ views: notes.viewSwitch, moreViewsVisible: notes.moreViewsVisible })),
         check('the selected tab carries its underline in both themes',
           notes.themes?.every(({ tabs }) => tabs.drawn && tabs.nativeHidden && tabs.activeInk === tabs.ink),
           JSON.stringify(notes.themes?.map(theme => ({ theme: theme.theme, tabs: theme.tabs })))),
