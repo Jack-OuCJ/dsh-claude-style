@@ -96,13 +96,14 @@ test('a completed turn supplies its own title and plain reply, while an input re
       record(1, 'turn/start', { turn: 1 }), assistant(2, 1, [text('Previous reply')]), record(3, 'turn/end', { turn: 1 }),
       record(4, 'turn/start', { turn: 2 }), assistant(5, 2, [{ type: 'reasoning', text: 'Hidden reasoning' }]), record(6, 'turn/end', { turn: 2 }),
     ] : request.beforeSeq === undefined ? [
-      assistant(12, 2, [{ type: 'tool-call', name: 'ignored' }]), record(20, 'turn/end', { turn: 2 }),
       record(21, 'turn/start', { turn: 3 }), assistant(22, 3, [text('Unfinished next reply')]),
+    ] : request.beforeSeq === 21 ? [
+      assistant(12, 2, [{ type: 'tool-call', name: 'ignored' }]), record(20, 'turn/end', { turn: 2 }),
     ] : [
       record(10, 'turn/start', { turn: 2 }),
       assistant(11, 2, [text('## Result\n\n**Hello**, [world](https://example.test).  \n`All done` &amp; safe. <!-- hidden -->\n\n| A | B |\n| --- | --- |\n| C | D |')]),
     ]
-    return { ok: true, value: { records, hasMore: session === 'finished' && request.beforeSeq === undefined } }
+    return { ok: true, value: { records, hasMore: session === 'finished' && request.beforeSeq !== 12 } }
   }), () => true)
   try {
     await permit('granted')
@@ -111,6 +112,7 @@ test('a completed turn supplies its own title and plain reply, while an input re
     const empty = await delivery.deliver({ event: 'finished', sessionId: 'unnamed' })
     expect(reads.map(read => [read.address, read.beforeSeq])).toEqual([
       [{ kind: 'session', sessionId: 'finished' }, undefined],
+      [{ kind: 'session', sessionId: 'finished' }, 21],
       [{ kind: 'session', sessionId: 'finished' }, 12],
       [{ kind: 'session', sessionId: 'unnamed' }, undefined],
     ])

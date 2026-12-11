@@ -4,8 +4,10 @@ import { readSessionHistoryPage } from '@dsh-claude-style/engine/host'
 import type { HostContext } from '@dsh-claude-style/engine/host'
 
 const replyLimit = 160
-const graphemes = new Intl.Segmenter()
-const separators = ['br', 'p', 'div', 'li', 'td', 'th', 'blockquote', 'pre', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']
+const separators = [
+  'br', 'p', 'div', 'li', 'blockquote', 'pre', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+  'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th',
+]
 
 function replyPreview(markdown: string): string {
   const html = marked.parse(markdown, { async: false })
@@ -15,7 +17,7 @@ function replyPreview(markdown: string): string {
   const plain = (fragment.textContent ?? '').replace(/\s+/g, ' ').trim()
   let count = 0
   let end = 0
-  for (const { index } of graphemes.segment(plain)) {
+  for (const { index } of new Intl.Segmenter().segment(plain)) {
     if (count++ === replyLimit) return `${plain.slice(0, end).trimEnd()}…`
     end = index
   }
