@@ -43,6 +43,8 @@ export interface HostSessionSummary {
   origin?: string
   /** A placeholder the host never prompted. */
   blank?: boolean
+  /** The actual title; `displayTitle` may instead contain the workspace name or id. */
+  title?: string
   displayTitle: string
   updatedAt: number
 }
@@ -410,6 +412,12 @@ export interface HostSessionRenameAnswer {
   ok?: boolean
   value?: { title?: string, seq?: number }
   error?: { message?: string }
+}
+
+/** A backwards page of committed events from `session.page` (DSH 0.2.3-alpha.3, D3). */
+export interface HostSessionHistoryPage {
+  hasMore: boolean
+  records: readonly { type: string, event: { seq: number, type: string, data: unknown } }[]
 }
 
 /** Feed events used by the skin; readers must ignore unknown host event types. */

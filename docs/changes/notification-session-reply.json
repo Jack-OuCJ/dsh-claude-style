@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-11",
+  "group": "improvements",
+  "order": 0,
+  "external": false,
+  "zh": "系统通知标题显示对应会话的名称；任务结束时，正文预览最新一轮模型回复。没有会话名称或文字回复时，保留原有提示。",
+  "en": "System notifications show the session name and preview the latest model reply when a task ends. The existing copy remains when a title or text reply is unavailable."
+}

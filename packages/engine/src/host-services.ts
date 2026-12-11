@@ -5,7 +5,7 @@
  */
 
 import type { HostAccountService } from '@dsh-claude-style/contracts/account'
-import type { HostAgentTeamsRemote, HostBundleListAnswer, HostChatTarget, HostConfigFormsService, HostConversationService, HostInventoryAnswer, HostLocaleService, HostModelDirectoriesService, HostPluginBundle, HostServiceLookup, HostSession, HostSessionRenameAnswer, HostSessionsService, HostSessionStatusService, HostShortcutsService, HostSidebarPins, HostSlotOptions, HostSlotsService, HostSnapshotSource, HostUiConversationService, HostUiSessionService, HostUiWorkspaceService, HostWorkspacesService, HostWorkspaceViewStore } from '@dsh-claude-style/contracts/services'
+import type { HostAgentTeamsRemote, HostBundleListAnswer, HostChatTarget, HostConfigFormsService, HostConversationService, HostInventoryAnswer, HostLocaleService, HostModelDirectoriesService, HostPluginBundle, HostServiceLookup, HostSession, HostSessionHistoryPage, HostSessionRenameAnswer, HostSessionsService, HostSessionStatusService, HostShortcutsService, HostSidebarPins, HostSlotOptions, HostSlotsService, HostSnapshotSource, HostUiConversationService, HostUiSessionService, HostUiWorkspaceService, HostWorkspacesService, HostWorkspaceViewStore } from '@dsh-claude-style/contracts/services'
 // The engine's only runtime import from a host npm package: the host process
 // provides it at runtime and the plugin ships no copy (D36).
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
@@ -172,6 +172,19 @@ export function hostRenameSession(lookup: HostServiceLookup | null | undefined, 
   const session = hostRemoteSession(lookup)
   if (session === null || session === undefined || typeof session.rename !== 'function') return null
   return session.rename({ sessionId, title }) as Promise<HostSessionRenameAnswer>
+}
+
+/** Read the start of the current turn or a page leading back to it without opening the chat (D3). */
+export async function readSessionHistoryPage(ctx: HostContext, sessionId: string, signal: AbortSignal, beforeSeq?: number): Promise<HostSessionHistoryPage | null> {
+  const session = hostRemoteSession(ctx)
+  if (typeof session?.page !== 'function') return null
+  const result = await session.page({
+    address: { kind: 'session', sessionId }, maxMessages: 16,
+    turnWindow: { minMessages: 1, minTurns: 1 },
+    ...(beforeSeq === undefined ? {} : { beforeSeq }),
+  }, signal) as { ok: true, value: HostSessionHistoryPage } | { ok: false }
+  if (!result.ok) throw new Error('The host could not read the session history')
+  return result.value
 }
 
 /** The permission presets the host serves, behind the remote. */
