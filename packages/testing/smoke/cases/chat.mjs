@@ -66,15 +66,6 @@ export default {
       slideFrames.length > 0 && slideFrames.every((frame) => frame.gap <= AT_END_PX) &&
         Math.max(...rowTops) - Math.min(...rowTops) <= bound('followSlideRowDriftPx'),
       JSON.stringify(slideFrames))
-    const submitted = r.chatFollowSubmit || {}
-    check('a message the reader just sent does not slide: the host\'s jump to it stands',
-      Array.isArray(submitted.echo) && Array.isArray(submitted.row) &&
-        submitted.echo.concat(submitted.row).filter((count) => count !== 0).length === 0,
-      JSON.stringify({ echo: submitted.echo, row: submitted.row }))
-    check('the same message growing into its row does not slide either: both entrances stand the slide down',
-      Array.isArray(submitted.growWaiting) && Array.isArray(submitted.growPlaying) &&
-        submitted.growWaiting.concat(submitted.growPlaying).filter((count) => count !== 0).length === 0,
-      JSON.stringify({ waiting: submitted.growWaiting, playing: submitted.growPlaying }))
     // A growth wider than a slide carries is a burst, not a replaced column:
     // it is slid from the stretch a slide carries rather than jumped whole
     // (chat-follow.ts's startSlide).

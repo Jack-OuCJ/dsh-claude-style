@@ -1,0 +1,176 @@
+/**
+ * The stream slide carries the tail growth of the reader's own message and measures each slide from the position last painted.
+ * @capability chat-follow
+ * @features chat-follow, engine
+ * @risk The reader's own message jumps the transcript once per commit, or a pin made for the composer or by the reader's scroll is slid a second time and pushes the transcript down before it glides up.
+ */
+import { expect, test } from 'vitest'
+import { createStreamSlide } from '@dsh-claude-style/client/mechanisms'
+import { CHAT_FLOW_SELECTOR, CHAT_RUNNING_SELECTOR, CONVERSATION_SCROLL_SELECTOR, FOLLOWING_TAIL_SELECTOR, SHIMMER_SELECTOR, STREAMING_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { frames } from '../../fixtures/frames'
+import { hostAttribute, hostElement } from '../../fixtures/host-markup'
+import { pageCleanups } from '../../fixtures/page'
+import { motionTokens } from '../../fixtures/theme-tokens'
+
+/** The slide token's duration, which an arrival glides over. */
+const SLIDE_MS = Number.parseFloat(motionTokens().find(entry => entry.token.endsWith('-duration-slide'))!.value)
+
+const cleanups = pageCleanups()
+
+/**
+ * A scroller pinned to its end, a following root, the flow column and a composer seat below it. A
+ * running turn carries the host's status line with its shimmer, which stands from the moment a
+ * message is sent.
+ */
+function conversation(options: { entering: () => boolean, running?: boolean }) {
+  const scroller = hostElement(CONVERSATION_SCROLL_SELECTOR)
+  scroller.style.cssText = 'height:300px;overflow:auto'
+  const root = hostElement(FOLLOWING_TAIL_SELECTOR)
+  const column = hostElement(CHAT_FLOW_SELECTOR)
+  const history = document.createElement('div')
+  history.style.height = '1200px'
+  column.append(history)
+  if (options.running === true) {
+    const status = hostElement(CHAT_RUNNING_SELECTOR)
+    status.append(hostElement(SHIMMER_SELECTOR))
+    history.append(status)
+  }
+  const composer = document.createElement('div')
+  composer.style.height = '60px'
+  root.append(column)
+  scroller.append(root, composer)
+  document.body.append(scroller)
+  const slide = createStreamSlide({ foldBusy: () => false, submissionEntering: options.entering, readerAway: () => false, slideStarted: () => {} })
+  cleanups.push(() => slide.release())
+  slide.sync()
+  /** The host's follow: the end written outright, as ChatViewport writes it in the commit. */
+  const pin = () => { scroller.scrollTop = scroller.scrollHeight }
+  /** A row the host commits at the tail and pins to. */
+  const commit = (height: number, streaming = false) => {
+    const row = document.createElement('div')
+    row.style.height = `${height}px`
+    if (streaming) row.setAttribute(hostAttribute(STREAMING_SELECTOR), '')
+    column.append(row)
+    pin()
+    return row
+  }
+  return { scroller, column, composer, pin, commit }
+}
+
+/** The running slide's starting offset and duration, or null while none runs. */
+function slideOf(column: HTMLElement) {
+  const animation = column.getAnimations()[0]
+  if (animation === undefined) return null
+  const effect = animation.effect as KeyframeEffect
+  const from = /translateY\((-?[\d.]+)px\)/.exec(String(effect.getKeyframes()[0]?.transform))
+  return { from: from === null ? Number.NaN : Number(from[1]), duration: Number(effect.getTiming().duration) }
+}
+
+test('the reader\'s own message arriving slides its growth before any text streams, over the whole slide', async () => {
+  const page = conversation({ entering: () => true, running: true })
+  page.pin()
+  await frames(3)
+  // The echo, then a frame later the row that replaces it with the turn's first rows.
+  page.commit(120)
+  await frames(1)
+  expect(slideOf(page.column)).toEqual({ from: 120, duration: SLIDE_MS })
+  page.commit(130)
+  await frames(1)
+  expect(slideOf(page.column)?.duration).toBe(SLIDE_MS)
+  expect(slideOf(page.column)?.from).toBeGreaterThan(130)
+})
+
+test('growth with neither a stream nor the reader\'s own message arriving is not slid', async () => {
+  const page = conversation({ entering: () => false })
+  page.pin()
+  await frames(3)
+  page.commit(120)
+  await frames(2)
+  expect(slideOf(page.column)).toBeNull()
+})
+
+test('a pin the host made for a taller composer is not slid again with the next growth', async () => {
+  const page = conversation({ entering: () => true })
+  page.pin()
+  await frames(3)
+  // A draft growing lines: the seat grows and the host pins the end, the column unchanged.
+  page.composer.style.height = '220px'
+  page.pin()
+  await frames(3)
+  // The send clears the draft and the echo arrives in the same commit.
+  page.composer.style.height = '60px'
+  page.commit(230)
+  await frames(1)
+  // The reader sees the column move by what the end moved in this frame alone.
+  expect(slideOf(page.column)?.from).toBe(70)
+})
+
+test('the reader\'s own travel away from the end is part of the arrival\'s glide', async () => {
+  let entering = false
+  const page = conversation({ entering: () => entering })
+  page.pin()
+  await frames(3)
+  page.scroller.scrollTop -= 500
+  await frames(3)
+  entering = true
+  page.commit(120)
+  await frames(1)
+  expect(slideOf(page.column)?.from).toBe(620)
+})
+
+test('streamed pieces landing during an arrival\'s glide keep the time that glide has left', async () => {
+  let entering = true
+  const page = conversation({ entering: () => entering, running: true })
+  page.pin()
+  await frames(3)
+  page.commit(120)
+  await frames(1)
+  const arrival = page.column.getAnimations()[0]!
+  await arrival.ready
+  // A restart cancels the arrival's animation, which then reads no start time.
+  const arrivalEnds = Number(arrival.startTime) + SLIDE_MS
+  entering = false
+  // Two pieces a frame apart set the pace to that frame.
+  page.commit(20, true)
+  await frames(1)
+  page.commit(20, true)
+  await frames(1)
+  const piece = slideOf(page.column)!
+  const left = arrivalEnds - Number(document.timeline.currentTime)
+  expect(left).toBeGreaterThan(100)
+  expect(piece.duration).toBeGreaterThanOrEqual(left - 20)
+  expect(piece.duration).toBeLessThanOrEqual(SLIDE_MS)
+})
+
+for (const shrink of [
+  // The host changes the composer at the press: the end drops before the echo commits.
+  { name: 'under the press before the echo', from: 220, echo: 0 },
+  // A long draft sent: its echo stands folded, shorter than the composer it leaves, in the same commit.
+  { name: 'by more than the echo adds in the same commit', from: 420, echo: 200 },
+]) {
+  test(`a composer shrinking ${shrink.name} holds the column until the rows that follow carry it`, async () => {
+    const page = conversation({ entering: () => true })
+    page.composer.style.height = `${shrink.from}px`
+    page.pin()
+    await frames(3)
+    page.composer.style.height = '60px'
+    if (shrink.echo > 0) page.commit(shrink.echo)
+    await frames(2)
+    const held = slideOf(page.column)!
+    expect(held.from).toBe(-160)
+    expect(held.duration).toBeGreaterThan(SLIDE_MS)
+    page.commit(230)
+    await frames(1)
+    expect(slideOf(page.column)).toEqual({ from: 70, duration: SLIDE_MS })
+  })
+}
+
+test('a composer shrinking with no message on its way lets the column follow the end', async () => {
+  const page = conversation({ entering: () => false })
+  page.composer.style.height = '220px'
+  page.pin()
+  await frames(3)
+  page.composer.style.height = '60px'
+  await frames(2)
+  expect(slideOf(page.column)).toBeNull()
+})

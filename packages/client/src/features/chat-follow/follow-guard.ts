@@ -16,12 +16,13 @@ import { createStreamSlide } from './stream-slide'
  * the fold's and the reader's own return to the end (D40).
  *
  * @param options.foldBusy - whether a fold glide is animating a height right now.
- * @param options.submissionHeld - whether the reader's own message is still
- *     taking its place (see the composer's slide stand-down).
+ * @param options.submissionEntering - whether the reader's own message is still
+ *     taking its place, whose tail growth the slide carries.
+ * @param options.slideStarted - told when a slide has just moved the column.
  * @returns teardown: the subscriptions go away.
  */
-export function createChatFollowGuard(options: { foldBusy: () => boolean, submissionHeld: () => boolean }) {
-  const { foldBusy, submissionHeld } = options
+export function createChatFollowGuard(options: { foldBusy: () => boolean, submissionEntering: () => boolean, slideStarted: () => void }) {
+  const { foldBusy, submissionEntering, slideStarted } = options
   const leaveOwner = joinScrollOwner()
 
   /** Whether the reader is reading up there right now (the owner's hold on the conversation). */
@@ -31,7 +32,7 @@ export function createChatFollowGuard(options: { foldBusy: () => boolean, submis
   }
 
   /** The stream slide, its size subscription and the door's hold mark (stream-slide.ts, D95). */
-  const slide = createStreamSlide({ foldBusy, submissionHeld, readerAway })
+  const slide = createStreamSlide({ foldBusy, submissionEntering, readerAway, slideStarted })
 
   const onRecords = (records: MutationRecord[]) => {
     for (const record of records) {
@@ -66,6 +67,7 @@ export function createChatFollowGuard(options: { foldBusy: () => boolean, submis
     if (records.some(record => record.type !== 'attributes')) {
       slide.sync()
       slide.holdCheck()
+      slide.watchDrop()
     }
   }
 

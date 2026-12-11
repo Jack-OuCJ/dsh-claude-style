@@ -33,14 +33,16 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   const stopGuard = createChatFollowGuard({
     foldBusy: () => ui.chatFold !== undefined && ui.chatFold !== null && ui.chatFold.isBusy(),
     /**
-     * Whether the reader's own message is still taking its place. The send
-     * feature owns that moment — its flight and the row growing where it lands
-     * both read the row's own box, which a slide's offset would move — and the
-     * engine's window is the answer for a page where it is not installed: its
-     * chunk has not arrived, its switch is off, or another plugin owns the
-     * entrance.
+     * Whether the reader's own message is still taking its place, the stretch
+     * whose tail growth the slide carries before any piece streams. The send
+     * feature owns that moment — its flight in the air or the row growing where
+     * it lands — and the engine's window is the answer for a page where it is
+     * not installed: its chunk has not arrived, its switch is off, or another
+     * plugin owns the entrance.
      */
-    submissionHeld: () => (ui.chatSend === undefined ? submissionHolds() : ui.chatSend.isEntering()),
+    submissionEntering: () => (ui.chatSend === undefined ? submissionHolds() : ui.chatSend.isEntering()),
+    /** A stand-in flying onto a row the slide just moved is put back on it before the frame paints. */
+    slideStarted: () => { ui.chatSend?.followRow() },
   })
   const stopProcess = createChatProcessFollow()
   const tailStamp = createStamp<HTMLElement>(FOLLOW_TAIL_ATTR)

@@ -8,6 +8,11 @@ interface LiteralTokens {
 }
 const tokens: LiteralTokens = JSON.parse(source)
 
+/** Motion token declarations from the shipped source of truth. */
+export function motionTokens() {
+  return tokens.motion
+}
+
 /** Typeface declarations from the shipped source of truth. */
 export function typefaceTokens() {
   return tokens.typeface
