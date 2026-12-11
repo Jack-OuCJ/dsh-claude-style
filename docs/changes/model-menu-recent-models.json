@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-09",
+  "group": "improvements",
+  "order": 0,
+  "external": false,
+  "zh": "模型菜单第一层改为列出最近使用的 5 个模型，每个模型旁标出所属分组，超出时移除最久未用的模型；DeepSeek 官方模型不再固定置顶，改由“更多模型”提供。",
+  "en": "The model menu's first level now lists the five most recently used models, each with its provider, dropping the least recently used one; DeepSeek's official models no longer hold a fixed place there and are reached through More models."
+}

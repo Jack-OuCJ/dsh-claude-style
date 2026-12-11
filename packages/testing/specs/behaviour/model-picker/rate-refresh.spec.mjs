@@ -40,8 +40,9 @@ export default spec({ page: 'model-meter' }, ({ test }) => {
     await t.settle()
 
     const meters = []
+    // The first level's recent Flash row, and the gateway's row on the second.
     for (const name of ['V4.1 Flash', 'Gateway Flash']) {
-      const row = t.page.getByRole('menuitemradio').filter({ hasText: name })
+      const row = t.page.getByRole('menuitemradio').filter({ hasText: name }).first()
       meters.push(await row.getByRole('img').elementHandle())
     }
 

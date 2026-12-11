@@ -192,6 +192,16 @@ export const COMPOSER_GAP_THEME = 'theme'
 export const COMPOSER_GAP_ROOMY = 'roomy'
 export const COMPOSER_GAPS = [COMPOSER_GAP_COMPACT, COMPOSER_GAP_THEME, COMPOSER_GAP_ROOMY] as const
 
+/**
+ * The reasoning level a blank session and a model switch start from: `last`
+ * carries the level in force (the host remembers the last selection), `model`
+ * takes the model's own default, and a strength id asks for that rung or the
+ * nearest one the model offers (features/effort/ladder.ts::nearestEffort).
+ */
+export const DEFAULT_EFFORT_LAST = 'last'
+export const DEFAULT_EFFORT_MODEL = 'model'
+export const DEFAULT_EFFORTS = [DEFAULT_EFFORT_LAST, DEFAULT_EFFORT_MODEL, 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
+
 /** Account-hold screen language; independent of shell locale to reproduce Claude's original screen. */
 export const BAN_LOCALE_EN = 'en'
 export const BAN_LOCALE_ZH = 'zh'
@@ -352,6 +362,8 @@ export const PREFS = {
   modelGroupsFolded: { type: 'boolean', default: false },
   /** Whether the reasoning-effort trigger takes its colour from the rung in force (features/effort/effort-picker.css). */
   effortAccent: { type: 'boolean', default: true },
+  /** The reasoning level a blank session and a model switch start from (DEFAULT_EFFORTS). */
+  defaultEffort: { type: 'choice', values: DEFAULT_EFFORTS, default: DEFAULT_EFFORT_LAST },
   peakrate: { type: 'boolean', default: true },
   /** Store provider ids across catalog renames; the official default is excluded from this list. */
   quickProviders: { type: 'list', default: [], max: QUICK_PROVIDERS_MAX, entryMax: PROVIDER_ID_MAX, drop: [OFFICIAL_MODEL_GROUP] },

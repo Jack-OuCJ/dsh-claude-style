@@ -11,7 +11,7 @@
 import { SLOT_NODE_ATTR } from '../../constants'
 import { COMPOSER_CARD_SELECTOR, COMPOSER_VARIANT_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
 import { buildElement, setAttributeIfChanged } from '@dsh-claude-style/engine/dom'
-import { findPrimaryModelSlot } from '@dsh-claude-style/engine/host'
+import { findModelSlotIn, findPrimaryModelSlot } from '@dsh-claude-style/engine/host'
 import { readPrefs } from '../../core/prefs'
 import { ensureSeatBox, ensureSeatPart } from './seat-box'
 import { pressKeepsPopoverOpen, removeStrayNodes } from '../../shared/popover'
@@ -63,6 +63,8 @@ export function createSeatLabels(options: SeatLabelOptions) {
   let seatBox: HTMLElement | null = null
   /** The host slot the seat lives in; the effort picker anchors there too. */
   let modelSlot: HTMLElement | null = null
+  /** The first model named by a replacement composer's session takes the seat without motion. */
+  let awaitingSessionLabel = false
   /** The hero slot this instance marked as an external seat; the mark is ours to take back. */
   let heroMarkedSlot: HTMLElement | null = null
   /**
@@ -95,6 +97,7 @@ export function createSeatLabels(options: SeatLabelOptions) {
     }
     removeStrayNodes(modelSlot ?? document, '.dsh-claude-model-btn', [])
     modelBtn = null
+    awaitingSessionLabel = false
     cards.dropNodes()
     modelCatalog.reset()
     markSeatModel(null)
@@ -114,6 +117,24 @@ export function createSeatLabels(options: SeatLabelOptions) {
       return
     }
     setAttributeIfChanged(document.body, MODEL_ATTR, `${current.group.id}/${current.model.id}`)
+  }
+
+  /** React replaces its slot on a session switch. Keep the live controls and their labels (D40). */
+  function reseat(card: HTMLElement) {
+    if (mount.slot !== undefined || seatBox === null || seatBox.isConnected || thirdPartyHoldsSeat(options.slots())) return
+    const slot = findModelSlotIn(card)
+    if (slot === null) return
+    syncHostMark(slot)
+    slot.append(seatBox)
+    modelSlot = slot
+    awaitingSessionLabel = true
+    modelCatalog.directory()
+    syncLabel()
+  }
+
+  function syncHostMark(slot: HTMLElement) {
+    const hostRoot = slot.querySelector(`:scope > :not([${SLOT_NODE_ATTR}])`)
+    if (hostRoot !== null) hostRoot.toggleAttribute('data-dsh-claude-model-host', readPrefs().effortSlider === true)
   }
 
   /** Build or refresh the trigger, its label and the model mark. */
@@ -166,8 +187,7 @@ export function createSeatLabels(options: SeatLabelOptions) {
     // skin draws the effort slider: with that switch off the host's own seat —
     // and any third-party effort control mounted in this slot — stays visible
     // and reachable.
-    const hostRoot = slot.querySelector(`:scope > :not([${SLOT_NODE_ATTR}])`)
-    if (hostRoot !== null) hostRoot.toggleAttribute('data-dsh-claude-model-host', readPrefs().effortSlider === true)
+    syncHostMark(slot)
     seatBox = ensureSeatBox(slot, seatBox)
     // The home card stands outside the conversation region the trailing rules
     // read, so its seat takes the external-control gate the picker's own block
@@ -214,9 +234,19 @@ export function createSeatLabels(options: SeatLabelOptions) {
     // Fresh chrome is empty chrome: the body the last paint built is gone, so
     // the answer tells the picker to rebuild the rows into the new one.
     const newChrome = cards.ensureChrome() === true
+    syncLabel()
+    return newChrome ? 'drawnInNewChrome' : 'drawn'
+  }
 
+  function syncLabel() {
+    if (modelBtn === null) return
     const snap = modelCatalog.snapshot()
     const current = modelCatalog.current(snap)
+    // During a handoff the kept label stays in place until the new directory names its model.
+    if (awaitingSessionLabel && current === null) {
+      markSeatModel(null)
+      return
+    }
     // The seat in force is the one fact the mark carries: written here, where the
     // name below is taken from the same reading, so the two never disagree.
     markSeatModel(current)
@@ -228,7 +258,7 @@ export function createSeatLabels(options: SeatLabelOptions) {
       // rises through a blur while the arriving copy comes up from below. The
       // helper writes nothing when the words stand already, so a pass costs no
       // mutation — which is what keeps the scheduler's observer quiet.
-      setSwappingText(labelEl as HTMLElement, label)
+      setSwappingText(labelEl as HTMLElement, label, false, awaitingSessionLabel)
       // The dimmed tone means "no seat to name yet". A re-enumeration no longer
       // counts: the catalogue stands on the last seat it named (catalog.ts), so
       // the words in the box are the seat in force and keep the normal tone.
@@ -259,12 +289,13 @@ export function createSeatLabels(options: SeatLabelOptions) {
     const triggerAria = copy('triggerLabel', { model: label }) + (seatTag === null ? '' : ` ${seatTag}`)
     setAttributeIfChanged(modelBtn, 'aria-label', triggerAria)
     modelBtn.disabled = mount.disabled === true
-    return newChrome ? 'drawnInNewChrome' : 'drawn'
+    awaitingSessionLabel = false
   }
 
   return {
     /** The seat's part of the pass's write: the seat, its label and the mark. */
     sync: syncModelControl,
+    reseat,
     /** Hand the host's own seat and the skin's trigger back. */
     drop: dropModelControl,
     /** The seat box while it is in the document; the effort picker appends its button to it. */

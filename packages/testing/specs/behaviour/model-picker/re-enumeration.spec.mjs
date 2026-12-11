@@ -119,6 +119,9 @@ export default spec({ page: 'effort' }, ({ test }) => {
   })
 
   test('the model\'s name and the level move in the same pass when the answer lands', async (t) => {
+    // The model's own default moves the level away from the strongest rung in
+    // force, so both texts have somewhere to go.
+    await t.prefs({ defaultEffort: 'model' })
     await holdEcho(t.page, 1200)
     await trigger(t.page).click()
     await t.settle()
@@ -140,4 +143,25 @@ export default spec({ page: 'effort' }, ({ test }) => {
     t.expectThat.equal(settled.name, 'GLM-5.3', `the seat names the model picked (${settled.name})`)
     t.expectThat.equal(settled.level, 'Low', `the level is the picked model's own (${settled.level})`)
   })
+
+  for (const [preference, level, reading] of [
+    ['last', 'Max', 'carries the level in force'],
+    ['medium', 'Medium', 'takes the level the reader set as the default'],
+  ]) {
+    test(`a model switch under the "${preference}" default ${reading}`, async (t) => {
+      await t.prefs({ defaultEffort: preference })
+      await trigger(t.page).click()
+      await t.settle()
+      await t.page.getByRole('menuitem', { name: 'More models' }).click()
+      await t.settle()
+      await t.page.locator(t.surface('model.sub-card')).getByRole('menuitemradio', { name: 'GLM-5.3' }).click()
+      await t.settle()
+      const seat = await t.page.evaluate((selectors) => ({
+        name: document.querySelector(selectors.name)?.dataset.text ?? document.querySelector(selectors.name)?.textContent ?? null,
+        level: document.querySelector(selectors.level)?.firstElementChild?.textContent ?? null,
+      }), { name: t.surface('model.seat-name'), level: t.surface('effort.trigger') })
+      t.expectThat.equal(seat.name, 'GLM-5.3', `the seat names the model picked (${seat.name})`)
+      t.expectThat.equal(seat.level, level, `the level the switch lands on (${seat.level})`)
+    })
+  }
 })

@@ -5,6 +5,7 @@ import { localized } from '../../core/i18n'
 import { buildClaimedModelLabel, buildModelLabel, modelBrand } from './brand'
 import { modelCopy, resolveModelCopy } from '../../shared/model-copy'
 import { releaseTag } from './release-tag'
+import { modelGroupName } from '../../shared/provider-name'
 import { buildElement } from '@dsh-claude-style/engine/dom'
 import { POPOVER_CHECK_SVG, buildPopoverItem } from '../../shared/popover'
 import { hostTooltip } from '../../shared/host-tooltip'
@@ -251,11 +252,13 @@ export function createModelRows(options: {
    * optional description line, the peak rate meter and a check when the model is
    * in force. `onPick` is the whole difference between the rows — a list row
    * puts its model in force, the current seat's own row only folds the picker.
+   * `provider` names the row's provider beside the model's name, for a row that
+   * stands under no provider rule (the recent rows).
    *
    * Every row goes through here, the current seat's included: a row built
    * anywhere else is a row that can quietly lose whatever the others carry.
    */
-  function buildModelRow(group: HostModelGroup, model: HostModelEntry, selected: boolean, withDescription: boolean, onPick: () => void) {
+  function buildModelRow(group: HostModelGroup, model: HostModelEntry, selected: boolean, withDescription: boolean, onPick: () => void, provider = '') {
     // The shared row skeleton; the copy block keeps its own class, and
     // the vendor typography rides on the label inside it.
     const built = buildPopoverItem({ className: 'dsh-claude-model-option', role: 'menuitemradio', textClass: 'dsh-claude-model-copy', check: true })
@@ -293,6 +296,7 @@ export function createModelRows(options: {
       : buildClaimedModelLabel(name, brand, claimed))
     const tag = releaseTag(group.id, model)
     if (tag !== null) line.appendChild(buildElement('span', 'dsh-claude-model-tag', tag))
+    if (provider !== '') line.appendChild(buildElement('span', 'dsh-claude-model-provider', provider))
     copy.appendChild(line)
     // The description belongs to level 1 only: that list is the official
     // catalog, short enough that the line is what tells the models apart,
@@ -334,6 +338,14 @@ export function createModelRows(options: {
   }
 
   /**
+   * One recently used model: the recent rows stand in recency order under no
+   * provider rule, so each names its own provider beside the model's name.
+   */
+  function buildRecentOption(group: HostModelGroup, model: HostModelEntry, selected: boolean) {
+    return buildModelRow(group, model, selected, true, () => { pickModel(group.id, model.id) }, modelGroupName(group.id, group.name))
+  }
+
+  /**
    * The model in force, as a row of its own for the case where level 1 lists no
    * group carrying it: the same row with its check on, and picking it only folds
    * the picker, because that model is already in force.
@@ -366,7 +378,7 @@ export function createModelRows(options: {
     return cell
   }
 
-  /** The providers level 1 lists (level-one.ts): the lead group, then the chosen quick providers. */
+  /** The providers level 1 lists below the recent models (level-one.ts): the chosen quick providers. */
   function levelOneSections(groups: HostModelGroup[]) {
     return selectLevelOneSections(groups, readPrefs().quickProviders)
   }
@@ -462,6 +474,7 @@ export function createModelRows(options: {
     buildProviderRule,
     buildProviderGroup,
     buildModelOption,
+    buildRecentOption,
     buildCurrentOption,
     buildModelCell,
     levelOneSections,

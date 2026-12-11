@@ -3,9 +3,9 @@
  * put on the page, the picker's trigger is pressed, and both levels are read
  * back — what each row carries and where the meter stands in it.
  *
- * The page's model directory puts the model in force in a provider level 1 does
- * not list, so the picker appends the seat's own row at the bottom of that
- * level: the row this case exists for.
+ * The page's model directory puts the model in force in a provider no one
+ * chose, after two official models the reader used before: level 1 lists the
+ * three as recent rows, the seat's own first.
  */
 (function () {
   var probe = window.__dshSmokeProbe
@@ -114,9 +114,9 @@
       r.modelMeter = {
         trigger: trigger !== null,
         levelOne: levelOne,
-        // The last row of level 1 is the seat's own: a provider level 1 does
-        // not list, so the picker adds that row under the list.
-        currentRow: levelOne.length === 0 ? null : levelOne[levelOne.length - 1],
+        // The first row of level 1 is the seat's own: the model in force is
+        // the most recently used one.
+        currentRow: levelOne.length === 0 ? null : levelOne[0],
         levelTwo: readRows(document.querySelector('.dsh-claude-model-popover-sub')),
       }
       // The description line has a switch of its own under the picker's row, and

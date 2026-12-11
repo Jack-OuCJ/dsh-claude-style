@@ -40,6 +40,7 @@ export { estimateScale, recordSettlement, STREAM_UNDERESTIMATE } from './feature
 export { CACHE_HIT_STOPS, RAMP_SPAN_HIGH, RAMP_SPAN_LOW, rampPosition } from './features/context-stats/stats-ramp'
 export { textTokens } from '@dsh-claude-style/contracts/tokens'
 export { effortSteps, effortTint, isRankedEffort, orderEffortIds } from './features/effort/ladder'
+export { nearestEffort, startingEffort } from './shared/effort-strength'
 export type { EffortLadder } from './features/effort/ladder'
 export {
   BAND_H, FLASH_S, FLOW_S, SURFACE_S, arrivalGlow, arrivalPhase, arrivalRise, cellFade, composeBlockColour, flashAt, flashEnvelope, flowAt, flowEnvelope, flowStrength, solveField,
@@ -59,7 +60,7 @@ export { EXTRA_MIN_MS, EXTRA_SPAN_MS, MIN_SHOW_MS, MOMENTS, REACTION_PRIORITY, S
 export type { MascotStage, StageSurroundings } from './features/mascot/mascot-stage'
 export { indexModelCopy, modelIdentity, resolveModelBrand, resolveModelCopy } from './shared/model-copy'
 export { default as MODEL_COPY_DOCUMENT } from '../data/model-descriptions.json'
-export { levelOneSections } from './features/model/level-one'
+export { levelOneSections, pruneRecentModels, rememberRecentModel, resolveRecentModels, RECENT_MODELS_MAX } from './features/model/level-one'
 export { byModelId, modelComparator } from './features/model/model-order'
 export { buildRateBadge, rateDetail, rateName } from './features/peakrate/badge'
 export { matchProfile } from './features/peakrate/match'

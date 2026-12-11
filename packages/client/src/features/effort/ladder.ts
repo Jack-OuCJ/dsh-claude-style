@@ -1,6 +1,6 @@
 /**
- * The reasoning ladder's strength order, and the ordering of a model's own
- * levels into it.
+ * The ordering of a model's own levels into the reasoning strength scale
+ * (shared/effort-strength.ts).
  *
  * The host documents `reasoning.efforts` as "from least to greatest", and the
  * adapters in the wild break that (Qoder sends `xhigh, high, low, max,
@@ -10,32 +10,10 @@
  * the documented order: a level the table can rank takes its place on the
  * scale, an unknown name keeps the position the adapter gave it.
  */
+import { EFFORT_STRENGTH, isRankedEffort } from '../../shared/effort-strength'
+import type { EffortReasoning } from '../../shared/effort-strength'
 
-/**
- * Effort id to strength, larger being stronger; `none` and `off` rank lowest.
- *
- * The ids are the host's adapters' and the OpenAI protocol's, plus the
- * provider-private `light` (TRAE's weakest) and `on` (Raccoon's thinking-on,
- * which carries no strength of its own and ranks with `high`).
- */
-const EFFORT_STRENGTH: Readonly<Record<string, number>> = Object.freeze({
-  none: 0,
-  off: 0,
-  minimal: 1,
-  light: 2,
-  low: 3,
-  medium: 4,
-  high: 5,
-  on: 5,
-  xhigh: 6,
-  max: 7,
-  ultra: 8,
-})
-
-/** Whether the level's strength is known. */
-export function isRankedEffort(id: string): boolean {
-  return Object.prototype.hasOwnProperty.call(EFFORT_STRENGTH, id)
-}
+export { isRankedEffort }
 
 /** One rung of a model's ladder: the level's id (undefined for the model's own default) and the name the control shows. */
 export interface EffortStep {
@@ -45,7 +23,7 @@ export interface EffortStep {
 
 /** The reasoning metadata a ladder is read from: the levels the model offers, and the level in force. */
 export interface EffortLadder {
-  reasoning: { defaultEffort?: string, efforts: { id: string, name: string }[] }
+  reasoning: EffortReasoning
   effective: string | undefined
 }
 

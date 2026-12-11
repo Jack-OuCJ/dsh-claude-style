@@ -1,8 +1,8 @@
 /**
- * The model picker with no API key configured: the host's API-key route
- * advertises no models, the reader is signed in to the account route, and a
- * quick provider is chosen. The account must lead the first level beside that
- * provider and stay out of More models.
+ * The model picker with no API key configured: the account route is in force
+ * and a quick provider is chosen. The account model leads the first level as
+ * the recently used row, the chosen provider follows, and the account's group
+ * stays behind More models with every other provider no one chose.
  */
 (function () {
   var probe = window.__dshSmokeProbe

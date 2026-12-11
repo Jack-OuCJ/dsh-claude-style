@@ -395,6 +395,24 @@ body[data-dsh-claude-style] .dsh-claude-model-desc {
   line-height: 14px;
   color: var(--dsw-alias-label-tertiary, #91888a);
 }
+/* A recent row's provider, beside the model's name: the provider rule's own
+   face, since it says the same thing the rule says above a group. The model's
+   name keeps its room first; a long provider name gives way. */
+body[data-dsh-claude-style] .dsh-claude-model-provider {
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--dsw-font-family);
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--dsw-alias-label-tertiary, #91888a);
+  letter-spacing: 0.02em;
+}
+body[data-dsh-claude-style]:not([data-ds-dark-theme]) .dsh-claude-model-provider {
+  color: var(--dsw-alias-label-secondary, #70686a);
+}
 /* The divider that closes the model list uses the separator in shared/popover.css. */
 body[data-dsh-claude-style] .dsh-claude-model-divider {
   margin: 2px 4px;

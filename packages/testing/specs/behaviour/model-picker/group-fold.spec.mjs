@@ -27,7 +27,8 @@ async function close(t) {
 
 export default spec({ page: 'model-account' }, ({ test }) => {
   test('a manually adjusted group keeps its state while untouched groups follow the default', async (t) => {
-    await t.prefs({ modelGroupsFolded: true })
+    // Both providers are chosen, so both stand as groups on the first level.
+    await t.prefs({ quickProviders: ['deepseek-account', 'zai'], modelGroupsFolded: true })
     await t.page.locator(t.surface('model.trigger')).click()
     await t.settle()
 
@@ -47,7 +48,7 @@ export default spec({ page: 'model-account' }, ({ test }) => {
     await t.page.reload({ waitUntil: 'domcontentloaded' })
     await t.page.waitForFunction(() => window.__smoke !== undefined)
     await t.settle()
-    await t.prefs({ modelGroupsFolded: false })
+    await t.prefs({ quickProviders: ['deepseek-account', 'zai'], modelGroupsFolded: false })
     await t.page.locator(t.surface('model.trigger')).click()
     await t.settle()
     t.expectThat.equal(await readGroup(t, 'Z.ai'), { expanded: 'true', hidden: false }, 'the manual expansion survives a page reload')
