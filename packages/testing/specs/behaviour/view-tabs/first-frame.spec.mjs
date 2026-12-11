@@ -127,6 +127,7 @@ function switchSession(t, width, platformName = 'darwin') {
         inline: Math.max(...centres) - Math.min(...centres) <= 1,
         inOrder: boxes.every((box, index) => index === 0 || boxes[index - 1].right <= box.left) && boxes.at(-1).right <= headerBox.right,
         moreVisible: next.more.checkVisibility(),
+        stripClearsEnd: strip.right <= headerBox.right,
         clearsTitle: visibleTabs[0]?.getBoundingClientRect().left >= heading.right,
         titleTruncated: heading.width > 0 && next.heading.scrollWidth > next.heading.clientWidth,
         visibleTabs: visibleTabs.map(tab => tab.textContent),
@@ -197,5 +198,12 @@ export default spec({ page: 'view-tabs', bands: ['wide'] }, ({ test }) => {
     t.expectThat.equal(settled.nativeViewBudget, 2, 'the native observer can still keep Chat and Trajectory')
     t.expectThat.equal(settled.inline && settled.inOrder, true, 'the tabs, utilities, and corner share the row in order')
     t.expectThat.equal(settled.moreVisible, false, 'the aligned header hides the native More anchor')
+  })
+
+  test('a Web header that cannot fit its tools and tabs together still keeps both tabs', async (t) => {
+    const { settled } = await switchSession(t, 260, null)
+    t.expectThat.equal(settled.inline, false, 'the native row avoids overlapping the tools when it cannot fit')
+    t.expectThat.equal(settled.nativeViewBudget, 2, 'falling back keeps the same native tab budget')
+    t.expectThat.equal(settled.stripClearsEnd && !settled.moreVisible, true, 'the extra measuring width extends away from the trailing edge')
   })
 })
