@@ -1,13 +1,14 @@
 /**
  * @capability view-tabs
  * @features view-tabs
- * @risk Switching sessions briefly draws the tabs on a second row and moves the transcript when the header contracts.
+ * @risk The single-slot header draws the tabs on a second row or exposes the overflow icon when right alignment is on.
  */
 import { HEADER_PARTS } from '@dsh-claude-style/engine/parts-table'
 import { spec, host, surface } from '../../fixtures/behaviour.mjs'
 import { partClass } from '../../fixtures/parts.mjs'
 
 const HEADER = host.attributes('shell.header-slot')
+const SESSION_HEADER = host.attributes('header.session-slot')
 const TABS = host.attributes('header.conversation-tabs')
 const CONTENT = host.attributes('chat.content')
 const STRIP = surface.attribute('view-tabs.strip')
@@ -15,15 +16,16 @@ const PLATFORM = host('shell.platform')
 const PARTS = Object.fromEntries([
   'conversation-header', 'header-leading', 'title-row', 'title-cluster',
   'header-title', 'header-actions', 'header-utilities', 'header-corner',
-  'view-tabs', 'view-tabs-list', 'view-tab', 'view-tabs-more',
+  'view-tabs', 'view-tabs-list', 'view-tab', 'view-tabs-more', 'view-tabs-more-anchor',
 ].map((part) => [part, partClass(HEADER_PARTS, part)]))
 
-function switchSession(t, width) {
-  return t.page.evaluate(async ([header, tabs, content, stripMark, platform, parts, width]) => {
+function switchSession(t, width, platformName = 'darwin') {
+  return t.page.evaluate(async ([header, sessionHeader, tabs, content, stripMark, platform, parts, width, platformName]) => {
     const settle = () => window.__dshSmokeProbe.settle()
     const root = document.documentElement
     const oldPlatform = root.getAttribute(platform)
-    root.setAttribute(platform, 'darwin')
+    if (platformName === null) root.removeAttribute(platform)
+    else root.setAttribute(platform, platformName)
     const element = (tag, part, label) => {
       const node = document.createElement(tag)
       node.className = parts[part]
@@ -84,15 +86,23 @@ function switchSession(t, width) {
       const list = element('div', 'view-tabs-list')
       applyAttributes(list, tabs)
       list.setAttribute('role', 'tablist')
-      for (const [index, label] of ['Chat', 'Trajectory', 'Context'].entries()) {
+      // On Web read the settled two-view strip. The Mac cases exercise the
+      // extra preferred tab the host can render before its first observation.
+      const labels = platformName === null ? ['Chat', 'Trajectory'] : ['Chat', 'Trajectory', 'Context']
+      for (const [index, label] of labels.entries()) {
         const tab = element('button', 'view-tab', label)
         tab.setAttribute('role', 'tab')
         tab.setAttribute('aria-selected', String(index === 0))
         list.append(tab)
       }
-      const more = element('button', 'view-tabs-more', 'More')
+      const more = element('span', 'view-tabs-more-anchor')
+      more.append(element('button', 'view-tabs-more', 'More'))
       row.append(list, more)
-      top.append(element('div', 'header-leading'), titleRow, row)
+      const seat = document.createElement('div')
+      applyAttributes(seat, sessionHeader)
+      seat.style.display = 'contents'
+      seat.append(titleRow, row)
+      top.append(element('div', 'header-leading'), seat)
       slot.append(top)
       const body = document.createElement('div')
       applyAttributes(body, content)
@@ -108,18 +118,19 @@ function switchSession(t, width) {
     const read = () => {
       const strip = next.row.getBoundingClientRect()
       const titleRow = next.titleRow.getBoundingClientRect()
-      const tools = next.utilities.getBoundingClientRect()
-      const corner = next.corner.getBoundingClientRect()
-      const more = next.more.getBoundingClientRect()
       const heading = next.heading.getBoundingClientRect()
       const headerBox = next.top.getBoundingClientRect()
       const visibleTabs = [...next.list.children].filter(tab => tab.getBoundingClientRect().width > 0)
+      const boxes = [...visibleTabs, next.utilities, next.corner].map(element => element.getBoundingClientRect())
+      const centres = boxes.map(box => (box.top + box.bottom) / 2)
       return {
         marked: next.row.hasAttribute(stripMark),
         bodyTop: next.body.getBoundingClientRect().top - headerBox.top,
         tabsTop: strip.top - titleRow.top,
-        inline: strip.top < titleRow.bottom,
-        clearsUtilities: more.right <= tools.left && corner.right <= headerBox.right,
+        inline: Math.max(...centres) - Math.min(...centres) <= 1,
+        inOrder: boxes.every((box, index) => index === 0 || boxes[index - 1].right <= box.left) && boxes.at(-1).right <= headerBox.right,
+        moreVisible: next.more.checkVisibility(),
+        stripClearsEnd: strip.right <= headerBox.right,
         clearsTitle: visibleTabs[0]?.getBoundingClientRect().left >= heading.right,
         titleTruncated: heading.width > 0 && next.heading.scrollWidth > next.heading.clientWidth,
         visibleTabs: visibleTabs.map(tab => tab.textContent),
@@ -162,13 +173,14 @@ function switchSession(t, width) {
       if (oldPlatform === null) root.removeAttribute(platform)
       else root.setAttribute(platform, oldPlatform)
     }
-  }, [HEADER, TABS, CONTENT, STRIP, PLATFORM, PARTS, width])
+  }, [HEADER, SESSION_HEADER, TABS, CONTENT, STRIP, PLATFORM, PARTS, width, platformName])
 }
 
 export default spec({ page: 'view-tabs', bands: ['wide'] }, ({ test }) => {
   test('a wide Mac header puts its tabs beside the title on the first frame', async (t) => {
     const { painted, settled, inBatchCallback } = await switchSession(t, 960)
-    t.expectThat.equal(painted.marked && painted.inline && painted.clearsUtilities, true, 'the first frame has room for the inline tabs and the header tools')
+    t.expectThat.equal(painted.marked && painted.inline && painted.inOrder, true, 'the first frame places the tabs, utilities, and corner in order on one row')
+    t.expectThat.equal(painted.moreVisible || settled.moreVisible, false, 'the aligned header hides the native More anchor throughout')
     t.expectThat.equal(Math.abs(painted.bodyTop - settled.bodyTop) <= 1, true, 'the conversation body keeps its first-frame top edge')
     t.expectThat.equal(painted.tabsTop, settled.tabsTop, 'the tabs keep their first-frame row')
     t.expectThat.equal(inBatchCallback, 0, 'the mounting batch reads no boxes')
@@ -176,11 +188,25 @@ export default spec({ page: 'view-tabs', bands: ['wide'] }, ({ test }) => {
 
   test('a narrow Mac header keeps both primary views on the title row from the first frame', async (t) => {
     const { painted, settled } = await switchSession(t, 400)
-    t.expectThat.equal(painted.marked && painted.inline && painted.clearsUtilities, true, 'the tabs and More stay beside the title without covering the tools')
+    t.expectThat.equal(painted.marked && painted.inline && painted.inOrder, true, 'the tabs stay beside the title without covering the tools')
     t.expectThat.equal(painted.titleTruncated && painted.clearsTitle, true, 'the title truncates before it reaches the tabs')
     t.expectThat.equal(painted.visibleTabs, ['Chat', 'Trajectory'], 'only the two primary views paint beside the title')
-    t.expectThat.equal(settled.nativeViewBudget, 2, 'the native More menu receives views beyond the two primary tabs')
+    t.expectThat.equal(settled.nativeViewBudget, 2, 'the host retains enough width for both primary tabs')
     t.expectThat.equal(Math.abs(painted.bodyTop - settled.bodyTop) <= 1, true, 'the conversation body keeps its first-frame top edge')
     t.expectThat.equal(painted.tabsTop, settled.tabsTop, 'the tabs keep their first-frame row')
+  })
+
+  test('a narrow Web header keeps space for both native tabs without covering the tools', async (t) => {
+    const { settled } = await switchSession(t, 350, null)
+    t.expectThat.equal(settled.nativeViewBudget, 2, 'the native observer can still keep Chat and Trajectory')
+    t.expectThat.equal(settled.inline && settled.inOrder, true, 'the tabs, utilities, and corner share the row in order')
+    t.expectThat.equal(settled.moreVisible, false, 'the aligned header hides the native More anchor')
+  })
+
+  test('a Web header that cannot fit its tools and tabs together still keeps both tabs', async (t) => {
+    const { settled } = await switchSession(t, 260, null)
+    t.expectThat.equal(settled.inline, false, 'the native row avoids overlapping the tools when it cannot fit')
+    t.expectThat.equal(settled.nativeViewBudget, 2, 'falling back keeps the same native tab budget')
+    t.expectThat.equal(settled.stripClearsEnd && !settled.moreVisible, true, 'the extra measuring width extends away from the trailing edge')
   })
 })
