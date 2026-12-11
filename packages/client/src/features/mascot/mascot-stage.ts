@@ -26,6 +26,7 @@ export interface MascotStage {
   extra: string | null
   waking: boolean
   asleep: boolean
+  dozing: boolean
   quietSince: number
   nextExtraAt: number
   current: (MascotPick & { start: number, done?: boolean }) | null
@@ -44,6 +45,14 @@ export interface StageSurroundings {
   extras: string[]
   extrasAllowed: boolean
   random: () => number
+  /** A once animation played on the way to sleep (a yawn), when the character draws one. */
+  doze?: string
+  /**
+   * One round of the idle loop and how long its first frame — the resting
+   * pose every extra starts from — lasts. An extra starts only while idle
+   * shows that frame, so it never jumps out of a breath.
+   */
+  idleRound?: { ms: number, restMs: number }
 }
 
 /** A level state that just took the stage holds it this long against an equal or lower one. */
@@ -78,6 +87,8 @@ export function freshStage(now: number): MascotStage {
     extra: null,
     waking: false,
     asleep: false,
+    /** The doze animation is playing: sleep follows when it ends, unless the reader came back. */
+    dozing: false,
     /** Where the quiet spell starts: the reader's last pointer move or key, or the mascot's last work. */
     quietSince: now,
     nextExtraAt: 0,
@@ -124,24 +135,57 @@ export function decideStage(stage: MascotStage, now: number, level: MascotLevel,
   if (pick.state !== 'idle') {
     stage.asleep = false
     stage.waking = false
+    stage.dozing = false
     stage.extra = null
     stage.nextExtraAt = 0
     // Work on screen is no quiet spell: the minute to sleep starts when it ends.
     stage.quietSince = now
     return { key: pick.animation, mode: 'loop', priority: pick.priority }
   }
-  if (!stage.asleep && now - stage.quietSince >= SLEEP_AFTER_MS) {
-    stage.asleep = true
-    stage.extra = null
+  const restingPick: MascotPick = { key: 'idle', mode: 'loop', priority: 1 }
+  if (!stage.asleep && !stage.dozing && now - stage.quietSince >= SLEEP_AFTER_MS) {
+    if (around.doze === undefined || !around.extrasAllowed) {
+      stage.asleep = true
+      stage.extra = null
+    } else if (stage.extra === null) {
+      // The doze waits for idle's resting frame like an extra does; an extra
+      // already playing finishes first, and its end brings the doze here.
+      const wait = restWait(stage, now, around)
+      if (wait > 0) {
+        stage.nextExtraAt = now + wait
+        return restingPick
+      }
+      stage.extra = around.doze
+      stage.dozing = true
+    }
   }
   if (stage.asleep) return { key: 'sleeping', mode: 'loop', priority: 1 }
   if (stage.waking) return { key: 'waking', mode: 'once', priority: 1 }
-  if (stage.extra === null && around.extrasAllowed) {
+  // A character with no idle extras drawn never takes one: picking from an
+  // empty list would put `undefined` on stage, a key no sheet answers.
+  if (stage.extra === null && around.extrasAllowed && around.extras.length > 0) {
     if (stage.nextExtraAt === 0) stage.nextExtraAt = now + EXTRA_MIN_MS + around.random() * EXTRA_SPAN_MS
-    else if (now >= stage.nextExtraAt) stage.extra = around.extras[Math.floor(around.random() * around.extras.length)]
+    else if (now >= stage.nextExtraAt) {
+      const wait = restWait(stage, now, around)
+      if (wait > 0) stage.nextExtraAt = now + wait
+      else stage.extra = around.extras[Math.floor(around.random() * around.extras.length)]
+    }
   }
   if (stage.extra !== null) return { key: stage.extra, mode: 'once', priority: 1 }
-  return { key: 'idle', mode: 'loop', priority: 1 }
+  return restingPick
+}
+
+/**
+ * How long until the idle loop on screen is back on its resting first frame:
+ * 0 while it shows that frame, or when idle is not what plays (an extra that
+ * just ended rests on the same pose).
+ */
+function restWait(stage: MascotStage, now: number, around: StageSurroundings) {
+  const current = stage.current
+  const round = around.idleRound
+  if (round === undefined || round.ms <= 0 || current === null || current.key !== 'idle' || current.mode !== 'loop') return 0
+  const phase = (now - current.start) % round.ms
+  return phase < round.restMs ? 0 : round.ms - phase
 }
 
 /** A once animation reached its last frame: whoever asked for it lets go. */
@@ -151,6 +195,11 @@ export function finishStage(stage: MascotStage, key: string, now: number, random
   if (stage.extra === key) {
     stage.extra = null
     stage.nextExtraAt = now + EXTRA_MIN_MS + random() * EXTRA_SPAN_MS
+    // The doze ends in sleep, unless the reader came back while it played.
+    if (stage.dozing) {
+      stage.dozing = false
+      stage.asleep = now - stage.quietSince >= SLEEP_AFTER_MS
+    }
   }
   if (key === 'waking') stage.waking = false
 }
@@ -182,7 +231,11 @@ export function nextDecisionAt(stage: MascotStage, now: number, waitSettle: bool
   if (stage.current !== null && stage.current.mode === 'once' && stage.current.done !== true) {
     at = Math.min(at, stage.current.start + playMs(stage.current.key))
   }
-  if (!stage.asleep && stage.level !== null && stage.level.state === 'idle') at = Math.min(at, stage.quietSince + SLEEP_AFTER_MS)
+  // Past the quiet minute and still awake, the doze or the extra before it is
+  // what the stage waits on: its own end, or the resting frame (nextExtraAt).
+  if (!stage.asleep && stage.level !== null && stage.level.state === 'idle' && now < stage.quietSince + SLEEP_AFTER_MS) {
+    at = Math.min(at, stage.quietSince + SLEEP_AFTER_MS)
+  }
   if (stage.extra === null && stage.nextExtraAt > now) at = Math.min(at, stage.nextExtraAt)
   return at
 }

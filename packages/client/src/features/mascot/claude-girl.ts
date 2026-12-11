@@ -24,7 +24,8 @@ export function createMascotClaudeGirl(ctx: HostContext, ui: FeatureUi<typeof ma
     name: 'claudegirl',
     sheets: CLAUDE_GIRL_SHEETS,
     frameMs: CLAUDE_GIRL_FRAME_MS,
-    extras: [],
+    extras: ['idle-tea', 'idle-fan', 'idle-hair', 'idle-butterfly', 'idle-macaron', 'idle-curtsy', 'idle-monocle', 'idle-pinwheel'],
+    doze: 'idle-yawn',
     createSheets: createRoutedSheetAdapter(CLAUDE_GIRL_SHEET_URLS, 'Claude girl'),
   })
 }

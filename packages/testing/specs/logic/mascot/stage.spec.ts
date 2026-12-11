@@ -94,6 +94,18 @@ test('no extra starts while extras are held back', () => {
   expect(stage.nextExtraAt).toBe(0)
 })
 
+test('a character with no idle extras stays on idle instead of asking for an undefined key', () => {
+  const stage = freshStage(0)
+  const none: StageSurroundings = { extras: [], extrasAllowed: true, random: () => 0 }
+  for (const now of [0, EXTRA_MIN_MS, EXTRA_MIN_MS + EXTRA_SPAN_MS, SLEEP_AFTER_MS - 1]) {
+    expect(decideStage(stage, now, IDLE, none)).toEqual({ key: 'idle', mode: 'loop', priority: 1 })
+  }
+  expect(stage.extra).toBeNull()
+  // No extra timer is armed: the next decision is the quiet minute to sleep.
+  stage.level = IDLE
+  expect(nextDecisionAt(stage, EXTRA_MIN_MS, false, () => 0)).toBe(SLEEP_AFTER_MS)
+})
+
 test('a state that just arrived holds against an equal or lower one for a moment', () => {
   const stage = freshStage(0)
   show(stage, WORKING, 0)
@@ -131,4 +143,62 @@ test('the next decision is never in the past', () => {
       expect(nextDecisionAt(stage, now, false, () => 400)).toBeGreaterThanOrEqual(now)
     }
   }))
+})
+
+/** Surroundings of a character whose idle loop lasts 4000ms and rests 400ms on its first frame, and who yawns before sleep. */
+const dozy = (extrasAllowed = true): StageSurroundings => ({ ...around(extrasAllowed), doze: 'yawn', idleRound: { ms: 4000, restMs: 400 } })
+
+test('an idle extra waits for the idle loop to come back to its resting frame', () => {
+  const stage = freshStage(0)
+  stage.current = { key: 'idle', mode: 'loop', priority: 1, start: 0 }
+  decideStage(stage, 0, IDLE, dozy())
+  // The spell is over mid-breath: the extra is put off to the next round's first frame.
+  const due = EXTRA_MIN_MS + 1500
+  stage.nextExtraAt = due
+  expect(decideStage(stage, due, IDLE, dozy()).key).toBe('idle')
+  expect(stage.nextExtraAt).toBe(Math.ceil(due / 4000) * 4000)
+  stage.level = IDLE
+  expect(nextDecisionAt(stage, due, false, () => 4000)).toBe(stage.nextExtraAt)
+  expect(decideStage(stage, stage.nextExtraAt + 10, IDLE, dozy()).key).toBe('blink')
+})
+
+test('a doze plays on the way to sleep, and sleep follows when it ends', () => {
+  const stage = freshStage(0)
+  stage.level = IDLE
+  stage.current = { key: 'idle', mode: 'loop', priority: 1, start: 0 }
+  // The quiet minute ends mid-breath: the doze waits for the resting frame.
+  const late = SLEEP_AFTER_MS + 1000
+  expect(decideStage(stage, late, IDLE, dozy()).key).toBe('idle')
+  expect(nextDecisionAt(stage, late, false, () => 4000)).toBe(SLEEP_AFTER_MS + 4000)
+  expect(decideStage(stage, SLEEP_AFTER_MS + 4000, IDLE, dozy())).toEqual({ key: 'yawn', mode: 'once', priority: 1 })
+  stage.current = { key: 'yawn', mode: 'once', priority: 1, start: SLEEP_AFTER_MS + 4000 }
+  expect(nextDecisionAt(stage, SLEEP_AFTER_MS + 4000, false, () => 3000)).toBe(SLEEP_AFTER_MS + 7000)
+  finishStage(stage, 'yawn', SLEEP_AFTER_MS + 7000, () => 0)
+  expect(stage.asleep).toBe(true)
+  expect(decideStage(stage, SLEEP_AFTER_MS + 7000, IDLE, dozy()).key).toBe('sleeping')
+})
+
+test('a reader back during the doze keeps the mascot awake', () => {
+  const stage = freshStage(0)
+  expect(decideStage(stage, SLEEP_AFTER_MS, IDLE, dozy()).key).toBe('yawn')
+  stage.quietSince = SLEEP_AFTER_MS + 500
+  finishStage(stage, 'yawn', SLEEP_AFTER_MS + 3000, () => 0)
+  expect(stage.asleep).toBe(false)
+  expect(decideStage(stage, SLEEP_AFTER_MS + 3000, IDLE, dozy()).key).toBe('idle')
+})
+
+test('without motion the doze is skipped and sleep comes straight away', () => {
+  const stage = freshStage(0)
+  expect(decideStage(stage, SLEEP_AFTER_MS, IDLE, dozy(false)).key).toBe('sleeping')
+})
+
+test('an extra playing when the quiet minute ends finishes before the doze', () => {
+  const stage = freshStage(0)
+  stage.level = IDLE
+  stage.extra = 'blink'
+  stage.current = { key: 'blink', mode: 'once', priority: 1, start: SLEEP_AFTER_MS - 1000 }
+  expect(decideStage(stage, SLEEP_AFTER_MS, IDLE, dozy()).key).toBe('blink')
+  expect(nextDecisionAt(stage, SLEEP_AFTER_MS, false, () => 3000)).toBe(SLEEP_AFTER_MS + 2000)
+  finishStage(stage, 'blink', SLEEP_AFTER_MS + 2000, () => 0)
+  expect(decideStage(stage, SLEEP_AFTER_MS + 2000, IDLE, dozy()).key).toBe('yawn')
 })

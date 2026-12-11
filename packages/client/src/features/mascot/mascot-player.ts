@@ -44,6 +44,8 @@ export interface MascotCharacter {
   frameMs: number
   gutter?: number
   extras: string[]
+  /** A once animation played on the way to sleep (mascot-stage.ts StageSurroundings.doze). */
+  doze?: string
   createSheets(onReady: () => void): MascotSheets
 }
 
@@ -64,13 +66,14 @@ export interface MascotCharacter {
  * placement slot or activity service retires the host reads here.
  *
  * @param ui - shared handle table (`ui.composer`).
- * @param character - `{ name, sheets, frameMs, gutter, extras, createSheets }`:
+ * @param character - `{ name, sheets, frameMs, gutter, extras, doze, createSheets }`:
  *     `name` prefixes its class names and its anchor mark
  *     (`dsh-claude-<name>`, `data-dsh-claude-<name>-anchor`); `sheets` is the
  *     animation table (`{ frames, box, still, durs?, columns? }` per key, every
  *     key the signals, moments, sleep, extras and reactions name); `gutter` the
  *     transparent margin each frame cell carries in the character's sheets, in
  *     logical pixels (absent when they carry none); `extras` the idle extras;
+ *     `doze` the once animation before sleep, when it draws one;
  *     `createSheets(onReady)` returns `{ ready, failed, paint, dispose }`.
  * @returns `{ sync, release, onActivity, dispose }`.
  */
@@ -108,14 +111,23 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
    */
   let stage = freshStage(Date.now())
 
-  /** What the stage's decisions read off the page: an idle extra starts only in motion, on a visible page. */
-  const surroundings = () => ({ extras: character.extras, extrasAllowed: !motionReduced() && !document.hidden, random: Math.random })
-
   /** How long one round of an animation lasts: its own per-frame durations, or its frame count at the character's pace. */
   const playMs = (key: string) => {
     const sheet = SHEETS[key]
     return sheet.durs === undefined ? sheet.frames * FRAME_MS : sheet.durs.reduce((sum, ms) => sum + ms, 0)
   }
+
+  /** One idle round and its resting first frame: extras wait for that frame (mascot-stage.ts restWait). */
+  const idleRound = { ms: playMs('idle'), restMs: SHEETS.idle.durs?.[0] ?? FRAME_MS }
+
+  /** What the stage's decisions read off the page: an idle extra starts only in motion, on a visible page. */
+  const surroundings = () => ({
+    extras: character.extras,
+    extrasAllowed: !motionReduced() && !document.hidden,
+    random: Math.random,
+    doze: character.doze,
+    idleRound,
+  })
 
   /** The character's sheet pipeline. */
   const sheets = character.createSheets(onSheetReady)
@@ -197,17 +209,7 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
       stage.quietSince = Date.now()
       signals = createMascotSignals(ctx, onMoment, refresh)
     }
-    if (root.parentNode !== stand.element) stand.element.appendChild(root)
-    anchorStamp.mark(stand.element, stand.place)
-    // The hero's context row stands above the card the mascot stands on; the
-    // stack's mark lets the home layout keep the row's right end clear of the
-    // character (features/home/home-panel.css).
-    const stack = stand.element.closest<HTMLElement>(COMPOSER_STACK)
-    if (stack !== standingStack) {
-      standingStack?.removeAttribute(MASCOT_STANDING_ATTR)
-      standingStack = stack
-      standingStack?.setAttribute(MASCOT_STANDING_ATTR, character.name)
-    }
+    placeOn(stand.element, stand.place)
     if (stand.session !== stage.sessionId) {
       stage.sessionId = stand.session
       // A moment belongs to the page it happened on.
@@ -216,6 +218,26 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
     }
     signals.follow(stage.sessionId)
     refresh()
+  }
+
+  /** The same sprite can cross the host's replacement stack in its mounting batch (D40). */
+  function reseat(card: HTMLElement) {
+    if (root === null || root.isConnected) return
+    const stack = card.closest(COMPOSER_STACK)
+    if (stack !== null) placeOn(stack, 'stack')
+  }
+
+  function placeOn(element: Element, place: string) {
+    if (root === null) return
+    if (root.parentNode !== element) element.appendChild(root)
+    anchorStamp.mark(element, place)
+    // The home context row uses this mark to leave room for the character.
+    const stack = element.closest<HTMLElement>(COMPOSER_STACK)
+    if (stack !== standingStack) {
+      standingStack?.removeAttribute(MASCOT_STANDING_ATTR)
+      standingStack = stack
+      standingStack?.setAttribute(MASCOT_STANDING_ATTR, character.name)
+    }
   }
 
   /** Read the state again and play what it asks for. */
@@ -484,5 +506,5 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
     strip = null
   }
 
-  return { sync, release, onActivity, dispose }
+  return { sync, reseat, release, onActivity, dispose }
 }
