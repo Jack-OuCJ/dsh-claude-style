@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-12",
+  "group": "fixes",
+  "order": 0,
+  "external": false,
+  "zh": "「对话 / 轨迹标签靠右显示」开启时，暂时隐藏「轨迹」右侧的三点菜单。关闭该设置即可使用「更多会话视图」。",
+  "en": "Temporarily hide the menu beside Trajectory when Chat and Trajectory are right-aligned. Turn off right alignment to access More conversation views."
+}
