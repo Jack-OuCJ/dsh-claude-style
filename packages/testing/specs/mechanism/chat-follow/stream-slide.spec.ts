@@ -80,6 +80,25 @@ test('the reader\'s own message arriving slides its growth before any text strea
   expect(slideOf(page.column)?.from).toBeGreaterThan(130)
 })
 
+test('fractional reflow leaving the pin unchanged preserves the arrival and its clock', async () => {
+  const page = conversation({ entering: () => true })
+  page.pin()
+  await frames(3)
+  const row = page.commit(120)
+  await frames(1)
+  const arrival = page.column.getAnimations()[0]
+  expect(arrival).toBeDefined()
+  const pin = page.scroller.scrollTop
+  // A line's fractional size settles while the host is swapping the echo.
+  row.style.height = '119.875px'
+  await frames(1)
+  expect(page.scroller.scrollTop).toBe(pin)
+  expect(page.column.getAnimations()[0]).toBe(arrival)
+  row.style.height = '120px'
+  await frames(1)
+  expect(page.column.getAnimations()[0]).toBe(arrival)
+})
+
 test('growth with neither a stream nor the reader\'s own message arriving is not slid', async () => {
   const page = conversation({ entering: () => false })
   page.pin()
@@ -140,6 +159,25 @@ test('streamed pieces landing during an arrival\'s glide keep the time that glid
   expect(left).toBeGreaterThan(100)
   expect(piece.duration).toBeGreaterThanOrEqual(left - 20)
   expect(piece.duration).toBeLessThanOrEqual(SLIDE_MS)
+})
+
+test('the first streaming row after a settled echo keeps its glide through the next piece', async () => {
+  let entering = true
+  const page = conversation({ entering: () => entering, running: true })
+  page.pin()
+  await frames(3)
+  page.commit(120)
+  await frames(1)
+  await page.column.getAnimations()[0]!.finished
+  entering = false
+  page.commit(48, true)
+  await frames(2)
+  const first = page.column.getAnimations()[0]!
+  await first.ready
+  const end = Number(first.startTime) + SLIDE_MS
+  page.commit(30, true)
+  await frames(1)
+  expect(slideOf(page.column)?.duration ?? 0).toBeGreaterThanOrEqual(end - Number(document.timeline.currentTime))
 })
 
 for (const shrink of [
