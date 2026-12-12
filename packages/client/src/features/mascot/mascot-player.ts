@@ -203,17 +203,7 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
       stage.quietSince = Date.now()
       signals = createMascotSignals(ctx, onMoment, refresh)
     }
-    if (root.parentNode !== stand.element) stand.element.appendChild(root)
-    anchorStamp.mark(stand.element, stand.place)
-    // The hero's context row stands above the card the mascot stands on; the
-    // stack's mark lets the home layout keep the row's right end clear of the
-    // character (features/home/home-panel.css).
-    const stack = stand.element.closest<HTMLElement>(COMPOSER_STACK)
-    if (stack !== standingStack) {
-      standingStack?.removeAttribute(MASCOT_STANDING_ATTR)
-      standingStack = stack
-      standingStack?.setAttribute(MASCOT_STANDING_ATTR, character.name)
-    }
+    placeOn(stand.element, stand.place)
     if (stand.session !== stage.sessionId) {
       stage.sessionId = stand.session
       // A moment belongs to the page it happened on.
@@ -222,6 +212,26 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
     }
     signals.follow(stage.sessionId)
     refresh()
+  }
+
+  /** The same sprite can cross the host's replacement stack in its mounting batch (D40). */
+  function reseat(card: HTMLElement) {
+    if (root === null || root.isConnected) return
+    const stack = card.closest(COMPOSER_STACK)
+    if (stack !== null) placeOn(stack, 'stack')
+  }
+
+  function placeOn(element: Element, place: string) {
+    if (root === null) return
+    if (root.parentNode !== element) element.appendChild(root)
+    anchorStamp.mark(element, place)
+    // The home context row uses this mark to leave room for the character.
+    const stack = element.closest<HTMLElement>(COMPOSER_STACK)
+    if (stack !== standingStack) {
+      standingStack?.removeAttribute(MASCOT_STANDING_ATTR)
+      standingStack = stack
+      standingStack?.setAttribute(MASCOT_STANDING_ATTR, character.name)
+    }
   }
 
   function refresh() {
@@ -487,5 +497,5 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
     strip = null
   }
 
-  return { sync, release, onActivity, dispose }
+  return { sync, reseat, release, onActivity, dispose }
 }

@@ -49,7 +49,18 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     claudeGirl.onActivity()
   }
 
-  ui.mascot = { sync, onActivity, skipOnContentOnly: true }
+  ui.mascot = {
+    sync,
+    onComposerMount(card, main) {
+      if (!main || readPrefs().mascotScope !== MASCOT_SCOPE_ALL) return
+      crab.reseat(card)
+      whale.reseat(card)
+      whaleGirl.reseat(card)
+      claudeGirl.reseat(card)
+    },
+    onActivity,
+    skipOnContentOnly: true,
+  }
 
   return () => {
     crab.dispose()
