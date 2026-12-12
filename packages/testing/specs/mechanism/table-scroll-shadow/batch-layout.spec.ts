@@ -86,6 +86,30 @@ test('scroll-state drives edge shadows across scroll and resize without overlays
   expect(block.style.position).toBe('')
 })
 
+test.each([0, 1, 3])('prose surrounding %i tables keeps its first layout and final child when remounted', async count => {
+  mountScrollStateSheet()
+  const block = makeBlock()
+  block.setAttribute(PART, 'markdown')
+  const first = document.createElement('p')
+  first.textContent = 'Introduction'
+  block.append(first)
+  for (let index = 0; index < count; index++) makeRealTable(block, 200, index + 1)
+  const last = document.createElement('p')
+  last.textContent = 'Conclusion'
+  block.append(last)
+  const initial = block.offsetHeight
+  const top = last.offsetTop
+  await frames(2)
+  block.remove()
+  document.body.append(block)
+  expect(block.offsetHeight).toBe(initial)
+  await frames(2)
+  expect(block.firstElementChild).toBe(first)
+  expect(block.lastElementChild).toBe(last)
+  expect(last.offsetTop).toBe(top)
+  expect(block.offsetHeight).toBe(initial)
+})
+
 test('table scroll container isolates sticky edge pseudo-elements inside its own stacking context', async () => {
   mountScrollStateSheet()
   const block = makeBlock()

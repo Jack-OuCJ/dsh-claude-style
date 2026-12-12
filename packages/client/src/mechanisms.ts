@@ -8,6 +8,8 @@ export { default as BRAND_CARDS_SHEET } from './features/settings/brand-cards.cs
 export { createFooterMirror } from './features/account/footer-mirror'
 export { createReasoningFold } from './features/chat-fold/reasoning-fold'
 export { createProcessFold } from './features/chat-fold/process-fold'
+export { CHAT_FOLD_ATTR } from './constants'
+export { default as FOLD_SHEET } from './features/chat-fold/fold.css?raw'
 export { install as installRightbarFit } from './features/rightbar-fit/rightbar-fit'
 export { install as installBottomPanelFit } from './features/bottom-panel-fit/bottom-panel-fit'
 export { heldWrites } from './shared/held-writes'

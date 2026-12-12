@@ -213,6 +213,8 @@ export const TURN_PROCESS_ROW_KIND = 'turn-process'
 /** A settled turn's tail row, which carries the answer's own action controls. */
 const TURN_TAIL_KIND = 'turn-tail'
 export const TURN_TAIL_SELECTOR = `[${FLOW_KIND_ATTRIBUTE}="${TURN_TAIL_KIND}"]`
+/** The error after a stopped turn's final process group (DSH 0.3.0-rc.1). */
+export const TURN_ERROR_SELECTOR = `[${FLOW_KIND_ATTRIBUTE}="turn-error"]`
 /** The divider a host fork places between inherited events and its own events. */
 export const INHERITED_HISTORY_ROW_SELECTOR = `[${FLOW_KIND_ATTRIBUTE}="inherited-history"]`
 /**

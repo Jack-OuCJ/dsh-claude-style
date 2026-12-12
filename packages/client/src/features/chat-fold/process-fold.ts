@@ -5,6 +5,7 @@ import { captureComposerCaret, focusKeepingComposerCaret } from '../../shared/co
 import { collectFoldRows, createFoldScheduler } from './fold-scheduler'
 import { CHAT_FLOW_SELECTOR, CHAT_TURN_ATTRIBUTE, CONVERSATION_SCROLL_SELECTOR, FOLLOW_THRESHOLD_PX, PROCESS_ACTIVITY_SELECTOR, PROCESS_BODY_SELECTOR, PROCESS_EXPANDED_MODE_ATTRIBUTE, PROCESS_GROUP_SELECTOR, RUNNING_STATE, SHIMMER_ATTRIBUTE, SHIMMER_SELECTOR, STREAMING_ATTRIBUTE, TURN_PROCESS_ANSWER_SELECTOR, TURN_PROCESS_MEMBER_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
 
+const READER_CHOICE = 'data-dsh-claude-process-manual'
 const PROCESS_CLOSED = 'closed'
 const phaseOf = (group: Element) => group.querySelector(PROCESS_ACTIVITY_SELECTOR)?.querySelector(SHIMMER_SELECTOR) == null
   ? PROCESS_CLOSED : RUNNING_STATE
@@ -13,10 +14,16 @@ const phaseOf = (group: Element) => group.querySelector(PROCESS_ACTIVITY_SELECTO
 export function createProcessFold() {
   // Per frame: discard flow indexes after the last press, and on stop (D40).
   let readTurn: ReturnType<typeof createProcessTurnReader> | null = null
+  const groups = () => document.querySelectorAll(PROCESS_GROUP_SELECTOR)
   const scheduler = createFoldScheduler({
     selector: PROCESS_GROUP_SELECTOR,
     phase: phaseOf,
-    rows: () => document.querySelectorAll(PROCESS_GROUP_SELECTOR),
+    rows: groups,
+    onReaderChoice(group) {
+      // The automatic press can measure the body before the host commits. Only
+      // reader intent should opt a searchable body out of its initial layout.
+      group.toggleAttribute(READER_CHOICE, true)
+    },
     beginBatch() {
       readTurn = createProcessTurnReader()
     },
@@ -98,6 +105,7 @@ export function createProcessFold() {
   return () => {
     stopMutations()
     scheduler.stop()
+    for (const group of groups()) group.removeAttribute(READER_CHOICE)
     readTurn = null
   }
 }

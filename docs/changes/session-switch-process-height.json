@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-12",
+  "group": "fixes",
+  "order": 0,
+  "external": false,
+  "zh": "切回已停止的会话时，首帧就计入末组工具调用的展开高度，避免上方正文跳动。",
+  "en": "Include the final tool group’s expanded height in the first layout of a stopped conversation so earlier messages stay in place when switching back."
+}
