@@ -1,4 +1,4 @@
-import { currentSessionId, hostSessions, hostUiWorkspace, hostWorkspaces, hostWorkspaceView } from '@dsh-claude-style/engine/host'
+import { currentSessionId, hostSessions, hostUiWorkspace, hostWorkspaces, hostWorkspaceView, watchNativeSidebarSections } from '@dsh-claude-style/engine/host'
 import type { HostContext } from '@dsh-claude-style/engine/host'
 import { observeMatches, observeSize, subscribeMutations } from '@dsh-claude-style/engine/bus'
 import type { MatchList } from '@dsh-claude-style/engine/bus'
@@ -9,15 +9,15 @@ import { createViewStoreFollower } from './view-store'
 import { createViewMenu } from './view-menu'
 import { createArchivedActions } from './archived-actions'
 import { createArchivedList } from './archived-list'
+import { installNativeArchiveMenu } from './native-archive-menu'
 import { hostTooltip } from '../../shared/host-tooltip'
 import type { HostSessionsService, HostUiWorkspaceService, HostWorkspacesService } from '@dsh-claude-style/contracts/services'
 import type { FeatureUi } from '../../core/feature'
 import type manifest from './workspace-view.manifest'
 
 /**
- * Recast the sidebar workspace section into a 工作区 / 已归档 / 全部 view menu
- * driven by the host view store. The 已归档 view pages the skin's own list so a
- * large archive is not mounted whole; row actions stay the host's.
+ * The legacy workspace heading's 工作区 / 已归档 / 全部 menu and paged archive.
+ * When the host owns the sidebar sections, its view options and archive stand on their own (D43).
  */
 export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   /** The host's Toast and icons, reached through the plugin loader's `require` — the same packages its UI uses. */
@@ -53,6 +53,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   function schedulePass() {
     if (!disposed && typeof ui.schedule === 'function') ui.schedule()
   }
+  const nativeSections = watchNativeSidebarSections(schedulePass)
   /** Re-measure when quiet header controls or font swaps change the header's box without a bus mutation (D40). */
   let stopHeaderResize: (() => void) | null = null
   /** The section labels on the page, taken from the bus and released with the section. */
@@ -60,7 +61,8 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   /** The list's additions, marked before the frame paints; see watchAdditions. */
   let stopAdditions: (() => void) | null = null
   let additionsRoot: Element | null = null
-  const actions = createArchivedActions({ toast, sessions: () => sessions })
+  const actions = createArchivedActions({ toast, sessions: () => hostSessions(ctx) })
+  let stopNativeArchiveMenu: (() => void) | null = null
 
   const list = createArchivedList({
     tooltip: hostTooltip,
@@ -166,6 +168,12 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     })
   }
 
+  function stopWatchingAdditions() {
+    stopAdditions?.()
+    stopAdditions = null
+    additionsRoot = null
+  }
+
   /** Remove the control and list; without the wide-sidebar heading a control would cover rail buttons. */
   function dropSection() {
     list.unmount()
@@ -182,6 +190,17 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   }
 
   function sync() {
+    if (nativeSections.present()) {
+      stopNativeArchiveMenu ??= installNativeArchiveMenu(ctx, actions.removeArchived)
+      dropSection()
+      stopWatchingAdditions()
+      labelWatch?.release()
+      labelWatch = null
+      sectionLabel = null
+      return
+    }
+    stopNativeArchiveMenu?.()
+    stopNativeArchiveMenu = null
     const label = findSection()
     // No heading to dress: the sidebar is a rail, and the section keeps its
     // plain look until it is wide again.
@@ -269,9 +288,10 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     toast.dispose()
     follower.dispose()
     list.dispose()
-    stopAdditions?.()
-    stopAdditions = null
-    additionsRoot = null
+    stopWatchingAdditions()
+    stopNativeArchiveMenu?.()
+    stopNativeArchiveMenu = null
+    nativeSections.release()
     dropSection()
     // The heading's list outlives a rail: the section is dropped on every pass
     // there, and rebuilding the registry each time would walk the document and

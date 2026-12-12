@@ -4,7 +4,7 @@ export default {
   id: 'search',
   order: 160,
   load: 'deferred',
-  contracts: ['shell.sidebar-search', 'shell.sidebar-brand', 'shell.sidebar-new-session'],
+  contracts: ['shell.sidebar-search', 'shell.sidebar-brand', 'shell.sidebar-new-session', 'sidebar.search-row'],
   pref: 'sidebarSearch',
   stylesheets: [{ file: 'search.css', rank: 130 }],
   settingsRows: [{

@@ -5,7 +5,7 @@
  */
 
 import type { HostAccountService } from '@dsh-claude-style/contracts/account'
-import type { HostAgentTeamsRemote, HostBundleListAnswer, HostChatTarget, HostConfigFormsService, HostConversationService, HostInventoryAnswer, HostLocaleService, HostModelDirectoriesService, HostPluginBundle, HostServiceLookup, HostSession, HostSessionHistoryPage, HostSessionListSnapshot, HostSessionRenameAnswer, HostSessionsService, HostSessionStatusService, HostShortcutsService, HostSidebarPins, HostSlotOptions, HostSlotsService, HostSnapshotSource, HostSubagentEntry, HostUiConversationService, HostUiSessionService, HostUiWorkspaceService, HostWorkspacesService, HostWorkspaceViewStore } from '@dsh-claude-style/contracts/services'
+import type { HostAgentTeamsRemote, HostBundleListAnswer, HostChatTarget, HostConfigFormsService, HostContextMenusService, HostConversationService, HostInventoryAnswer, HostLocaleService, HostModelDirectoriesService, HostPluginBundle, HostServiceLookup, HostSession, HostSessionHistoryPage, HostSessionListSnapshot, HostSessionRenameAnswer, HostSessionsService, HostSessionStatusService, HostShortcutsService, HostSidebarPins, HostSlotOptions, HostSlotsService, HostSnapshotSource, HostSubagentEntry, HostUiConversationService, HostUiSessionService, HostUiWorkspaceService, HostWorkspacesService, HostWorkspaceViewStore } from '@dsh-claude-style/contracts/services'
 // The engine's only runtime import from a host npm package: the host process
 // provides it at runtime and the plugin ships no copy (D36).
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
@@ -134,6 +134,15 @@ export function withSlots(ctx: HostContext, use: (slots: HostSlotsService, scope
     if (slots === null || typeof slots.inject !== 'function') return
     use(slots, scope)
   })
+}
+
+/** An optional scoped contribution to the host's structured session menus (D3). */
+export function registerSessionMenu(ctx: HostContext, contribution: Parameters<HostContextMenusService['register']>[0]): HostFiber | null {
+  return ctx.inject?.(['contextMenus'], scope => {
+    const menus = scope.get('contextMenus') as HostContextMenusService | undefined
+    if (typeof menus?.register !== 'function') return
+    scope.effect(() => menus.register(contribution), contribution.id)
+  }) ?? null
 }
 
 /** Hand components to host slots, each as soon as its slot is declared (D76); disposing the returned scope takes every entry back. */

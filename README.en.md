@@ -80,6 +80,14 @@ Also available from the [plugin market](https://github.com/dsh-market/dsh-market
 
 On DSH builds that provide conversation speed settings, open the restyled model menu and choose **Speed**. Use **Back to model menu** or press Esc to return. DSH shows the selected speed in the composer footer.
 
+## Sidebar
+
+On DSH builds with native sidebar sections, collapse Pinned, Projects, Tasks, and Recent separately. Open **View options** beside Projects for the single-list view and archive filters.
+
+In the native “Archived only” view, open an archived conversation’s row menu and choose “Delete conversation.” Older sidebars retain the theme’s date toggle and workspace view menu.
+
+When a collapsed workspace has a running conversation, the spinning ring appears before the workspace name. The breathing dot and title shimmer keep their existing settings.
+
 ## Fonts
 
 > Anthropic Sans, Anthropic Serif and Anthropic Mono have no public release; this repository only offers personal-study [copies](https://github.com/Nwflower/dsh-claude-style/tree/master/packages/assets/src/fonts/anthropic).

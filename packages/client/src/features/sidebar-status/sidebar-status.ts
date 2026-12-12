@@ -1,4 +1,4 @@
-import { SIDEBAR_SLOT_SELECTOR, SESSION_PHASE_ATTRIBUTE, SESSION_TITLE_CLIPPED_ATTRIBUTE, SESSION_TITLE_SCROLLED_ATTRIBUTE, WORKSPACE_ROW_EXPANDED_ATTRIBUTE, WORKSPACE_ROW_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { SIDEBAR_SLOT_SELECTOR, SESSION_PHASE_ATTRIBUTE, SESSION_TITLE_CLIPPED_ATTRIBUTE, SESSION_TITLE_SCROLLED_ATTRIBUTE, WORKSPACE_ROW_EXPANDED_ATTRIBUTE, WORKSPACE_ROW_RUNNING_ATTRIBUTE, WORKSPACE_ROW_SELECTOR } from '@dsh-claude-style/contracts/dom'
 import { observeMatches, subscribeMutations } from '@dsh-claude-style/engine/bus'
 import { findSidebarRoot } from '@dsh-claude-style/engine/host'
 import type { HostContext } from '@dsh-claude-style/engine/host'
@@ -38,10 +38,11 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
         // A plugin's own title attributes can switch generated content on or
         // off, and only a running title's generated content is judged; a title
         // starts running through its dot, which arrives as a node or a phase
-        // attribute above. Keep one root watch (D40); unrelated row attributes
-        // and the host's marquee marks need no title read.
+        // attribute above; a workspace's own running attribute also stands
+        // alone. This root watch covers both (D40).
         if (records.some(record => record.type !== 'attributes'
           || observedAttributes.has(record.attributeName ?? '')
+          || record.attributeName === WORKSPACE_ROW_RUNNING_ATTRIBUTE && record.target instanceof HTMLElement && record.target.matches(WORKSPACE_ROW_SELECTOR)
           || record.target instanceof HTMLElement && heldTitles.has(record.target) && !marqueeAttributes.has(record.attributeName ?? ''))) schedule()
       })
     }

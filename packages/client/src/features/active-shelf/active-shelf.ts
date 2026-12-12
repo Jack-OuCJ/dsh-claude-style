@@ -2,6 +2,7 @@ import { DATE_VIEW_TOGGLE_EVENT } from '../../constants'
 import { hostTooltip } from '../../shared/host-tooltip'
 import { observeMatches } from '@dsh-claude-style/engine/bus'
 import { buildElement } from '@dsh-claude-style/engine/dom'
+import { watchNativeSidebarSections } from '@dsh-claude-style/engine/host'
 import { QUIET_ATTR } from '../../constants'
 import { copy } from './copy'
 import { watchSidebar } from '../../shared/sidebar-watch'
@@ -9,7 +10,7 @@ import { requestFrame } from '@dsh-claude-style/engine/frame'
 import type { HostTooltip } from '../../shared/host-tooltip'
 
 /**
- * The sidebar's workspace section header: the bell that switches the date view.
+ * The legacy workspace heading's date toggle. Native sidebar sections own their dates (D43).
  *
  * 铃铛只做一件事：按下去把整个列表在「工作区 + 会话」和「按日期」之间换一次。
  * 日期视图开着时它带一层品牌色背光，读者一眼看出现在是哪种排法。
@@ -82,8 +83,20 @@ export function install() {
     return null
   }
 
-  /** 挂进「工作区」标题行的右端，插在宿主自己的两枚分区动作之前；没有这一行时摘走。 */
+  function dropActions() {
+    tip?.release()
+    tip = null
+    actions?.remove()
+    actions = null
+    trigger = null
+  }
+
+  /** 挂进旧版「工作区」标题的动作区；原生栏目出现时释放铃铛和提示。 */
   function seatActions() {
+    if (nativeSections.present()) {
+      dropActions()
+      return
+    }
     const header = findSectionHeader()
     if (header === null) {
       if (actions !== null && actions.parentElement !== null) actions.parentElement.removeChild(actions)
@@ -132,17 +145,15 @@ export function install() {
   const stopWatch = watchSidebar(schedule)
   /** 侧栏里的分区标题行，由总线按选择器维护（D40）：标题行重建时铃铛跟着重挂。 */
   const headerWatch = observeMatches<HTMLElement>(SECTION_HEADER_SELECTOR, schedule)
+  const nativeSections = watchNativeSidebarSections(schedule)
 
   pass()
 
   return () => {
     stopWatch()
     headerWatch.release()
+    nativeSections.release()
     if (cancelFrame !== null) cancelFrame()
-    tip?.release()
-    tip = null
-    if (actions !== null && actions.parentElement !== null) actions.parentElement.removeChild(actions)
-    trigger = null
-    actions = null
+    dropActions()
   }
 }

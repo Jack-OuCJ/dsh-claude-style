@@ -10,7 +10,7 @@
  */
 import { expect, test } from 'vitest'
 import { WorkspaceGroupStatus, createAttentionFeed } from '@dsh-claude-style/client/mechanisms'
-import { SESSION_ROW_KEY_ATTRIBUTE, WORKSPACE_ROW_EXPANDED_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
+import { SESSION_ROW_KEY_ATTRIBUTE, WORKSPACE_ROW_EXPANDED_ATTRIBUTE, WORKSPACE_ROW_RUNNING_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
 import type { HostContext } from '@dsh-claude-style/engine/host'
 import { surfaceAttribute } from '../../fixtures/surface'
 import { PART, removeAfterTest } from './fixture'
@@ -31,7 +31,7 @@ function source(snapshot: () => unknown) {
   }
 }
 
-function harness(options: { withStatus?: boolean, phase?: string, broken?: boolean } = {}) {
+function harness(options: { withStatus?: boolean, phase?: string, broken?: boolean, nested?: boolean } = {}) {
   const running = new Set<string>()
   const status = source(() => ({ get: (id: string) => ({ running: running.has(id) }) }))
   const sessions = source(() => ({
@@ -45,14 +45,15 @@ function harness(options: { withStatus?: boolean, phase?: string, broken?: boole
   }))
   const workspaces = source(() => ({
     phase: options.phase ?? 'ready',
-    items: [{ workspaceId: 'app', path: 'C:/work/app', sessionIds: ['s1', 'side'] }],
+    items: [{ workspaceId: 'app', path: 'C:/work/app', sessionIds: ['s1', 'side'] },
+      { workspaceId: 'other', path: 'C:/work', sessionIds: [] }],
     archivedSessionIds: [],
   }))
   if (options.broken) {
     status.getSnapshot = () => { throw new Error('torn down') }
     status.subscribe = () => { throw new Error('torn down') }
   }
-  const view = { getSnapshot: () => ({ groupBy: 'workspace' }), actions: { setArchivedFilter() {}, setGroupBy() {} } }
+  const view = { getSnapshot: () => ({ groupBy: options.nested ? 'workspace-tree' : 'workspace' }), actions: { setArchivedFilter() {}, setGroupBy() {} } }
   const services: Record<string, unknown> = {
     sessions: { list: sessions },
     workspaces: { list: workspaces },
@@ -98,6 +99,33 @@ test('only the closed workspace holding the running session is marked', () => {
   expect(view.open.hasAttribute(RUNNING)).toBe(false)
   expect(view.foreign.hasAttribute(RUNNING)).toBe(false)
   expect(view.session.hasAttribute(RUNNING)).toBe(false)
+  view.groups.dispose()
+})
+
+test('native row states prevent a running task workspace from marking its project ancestor', () => {
+  const h = harness({ nested: true })
+  h.running.add('s1')
+  const view = mount(h)
+  expect(marked(view)).toBe(true)
+  expect(view.foreign.hasAttribute(RUNNING)).toBe(true)
+  expect(h.status.listeners.size).toBe(1)
+
+  view.closed.setAttribute(WORKSPACE_ROW_RUNNING_ATTRIBUTE, 'true')
+  view.foreign.setAttribute(WORKSPACE_ROW_RUNNING_ATTRIBUTE, 'false')
+  view.open.setAttribute(WORKSPACE_ROW_RUNNING_ATTRIBUTE, 'true')
+  view.session.setAttribute(WORKSPACE_ROW_RUNNING_ATTRIBUTE, 'true')
+  expect(marked(view)).toBe(true)
+  expect(view.foreign.hasAttribute(RUNNING)).toBe(false)
+  expect(view.open.hasAttribute(RUNNING)).toBe(false)
+  expect(view.session.hasAttribute(RUNNING)).toBe(false)
+  expect(h.status.listeners.size).toBe(0)
+  expect(h.sessions.listeners.size).toBe(0)
+  expect(h.workspaces.listeners.size).toBe(0)
+
+  view.foreign.removeAttribute(WORKSPACE_ROW_RUNNING_ATTRIBUTE)
+  expect(marked(view)).toBe(true)
+  expect(view.foreign.hasAttribute(RUNNING)).toBe(true)
+  expect(h.status.listeners.size).toBe(1)
   view.groups.dispose()
 })
 

@@ -80,6 +80,14 @@ dsh plugin --profile web add Nwflower/dsh-claude-style#dist      # GitHub 发布
 
 支持会话速度设置的 DSH 版本，可以在重绘后的模型菜单中选择 **速度**。点击 **返回模型菜单** 或按 Esc 返回。DSH 在输入框底部显示当前速度。
 
+## 侧栏
+
+在支持原生栏目的 DSH 版本中，置顶、项目、任务和最近会话可分别折叠。使用项目标题右侧的 **视图选项** 切换单列表或查看已归档和全部会话。
+
+在原生视图选项中选择「仅显示已归档」后，可从已归档会话的行菜单选择「删除会话」。旧版侧栏仍可使用主题的日期铃铛与工作区视图菜单。
+
+工作区折叠时，若其会话正在运行，旋转环显示在工作区名称前。呼吸圆点和标题扫光沿用原有设置。
+
 ## 字体
 
 > Anthropic Sans、Anthropic Serif 与 Anthropic Mono 未公开发行；本仓库仅提供仅供个人研究使用的[副本](https://github.com/Nwflower/dsh-claude-style/tree/master/packages/assets/src/fonts/anthropic)。

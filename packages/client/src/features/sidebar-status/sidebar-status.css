@@ -165,10 +165,9 @@ body[data-dsh-claude-style] [data-dsh-claude-part~="session-row"][data-dsh-claud
   }
 }
 
-/* A closed workspace takes the mark its session rows cannot show: the host
-   drops a closed workspace's rows, so the group row carries the reader's own
-   running style at the chosen end. The mark is the shared ongoing element
-   (theme/sidebar.css); only its seat is the group row's own. */
+/* A closed workspace shows the running mark for its hidden sessions. The ring
+   takes the leading slot; the dot keeps the reader's marker-side preference.
+   The mark itself is shared with session rows (theme/sidebar.css). */
 body[data-dsh-claude-style] [data-dsh-claude-part~="project-row"][data-dsh-claude-workspace-running] {
   position: relative;
 }
@@ -179,18 +178,20 @@ body[data-dsh-claude-style] [data-dsh-claude-part~="project-row"][data-dsh-claud
   justify-content: center;
   width: 14px;
   height: 16px;
-  /* On the leading side the seat follows the name: standing in the row's own
-     leading flow, it would carry the name right whenever the mark comes and
-     goes. */
+  /* The dot follows the name in the leading mode so it keeps the name's inset. */
   order: 2;
   margin-inline-end: 2px;
 }
-/* The trailing end: the seat stands in the column a session row's own status
-   seat takes, and the group row reserves that column while the mark is on it. */
-body[data-dsh-claude-style]:not([data-dsh-claude-ongoing-side="left"]) [data-dsh-claude-part~="project-row"][data-dsh-claude-workspace-running] {
+/* The title uses flex order 1 and the chevron and actions follow it. */
+body[data-dsh-claude-style][data-dsh-claude-ongoing-indicator="ring"] [data-dsh-claude-part~="project-row"][data-dsh-claude-workspace-running] > .dsh-claude-sidebar-group-seat {
+  order: 0;
+  margin: 0;
+}
+/* The trailing dot reserves the same column as a session row's status seat. */
+body[data-dsh-claude-style]:not([data-dsh-claude-ongoing-side="left"], [data-dsh-claude-ongoing-indicator="ring"]) [data-dsh-claude-part~="project-row"][data-dsh-claude-workspace-running] {
   padding-inline-end: 26px;
 }
-body[data-dsh-claude-style]:not([data-dsh-claude-ongoing-side="left"]) [data-dsh-claude-part~="project-row"][data-dsh-claude-workspace-running] .dsh-claude-sidebar-group-seat {
+body[data-dsh-claude-style]:not([data-dsh-claude-ongoing-side="left"], [data-dsh-claude-ongoing-indicator="ring"]) [data-dsh-claude-part~="project-row"][data-dsh-claude-workspace-running] .dsh-claude-sidebar-group-seat {
   position: absolute;
   inset-inline-end: 6px;
   top: calc(50% - 8px);
@@ -202,7 +203,7 @@ body[data-dsh-claude-style]:not([data-dsh-claude-ongoing-side="left"]) [data-dsh
   body[data-dsh-claude-style] [data-dsh-claude-part~="project-row"][data-dsh-claude-workspace-running]:is(:hover, [data-dsh-claude-part~="row-menu-open"]) .dsh-claude-sidebar-group-seat {
     visibility: hidden;
   }
-  body[data-dsh-claude-style]:not([data-dsh-claude-ongoing-side="left"]) [data-dsh-claude-part~="project-row"][data-dsh-claude-workspace-running]:is(:hover, [data-dsh-claude-part~="row-menu-open"]) {
+  body[data-dsh-claude-style]:not([data-dsh-claude-ongoing-side="left"], [data-dsh-claude-ongoing-indicator="ring"]) [data-dsh-claude-part~="project-row"][data-dsh-claude-workspace-running]:is(:hover, [data-dsh-claude-part~="row-menu-open"]) {
     padding-inline-end: 6px;
   }
 }

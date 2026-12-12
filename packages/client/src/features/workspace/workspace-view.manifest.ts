@@ -3,7 +3,7 @@ import type { FeatureManifest } from '../../core/feature'
 export default {
   id: 'workspace',
   order: 150,
-  contracts: ['sidebar.workspace-header'],
+  contracts: ['sidebar.workspace-header', 'sidebar.native-sections', 'session.row', 'session.row-key'],
   pref: 'workspaceView',
   stylesheets: [{ file: 'workspace.css', rank: 120 }],
   settingsRows: [{
