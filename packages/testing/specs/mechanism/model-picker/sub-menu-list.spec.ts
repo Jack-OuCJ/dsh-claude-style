@@ -103,8 +103,12 @@ test('filters across all groups with space-separated tokens and mounts off-scree
   const lastRow = body.querySelector('[role="menuitemradio"][aria-label="Model 239"]')
   expect(lastRow).not.toBeNull()
   expect(list.activeOrFirst(false)).toEqual({ provider: 'openrouter', modelId: 'model-239' })
+  // With no quick providers, the official group also belongs to level 2.
+  list.moveActive(1)
+  expect(list.activeOrFirst(false)).toEqual({ provider: 'deepseek-official', modelId: 'deepseek-chat' })
   list.moveActive(1)
   expect(list.activeOrFirst(false)).toEqual({ provider: 'openrouter', modelId: 'model-000' })
+  expect(body.querySelector('[role="menuitemradio"][aria-label="Model 000"]')).not.toBeNull()
 
   const hitCount = list.applyFilter('openrouter 123')
   expect(hitCount).toBe(1)
