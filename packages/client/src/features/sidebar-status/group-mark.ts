@@ -1,6 +1,6 @@
 import { WORKSPACE_RUNNING_ATTR } from '../../constants'
 
-/** The seat that holds the mark: the session row's trailing column, 14 by 16. */
+/** The workspace mark's flex seat, sized like a session status seat. */
 const SEAT_CLASS = 'dsh-claude-sidebar-group-seat'
 /** The shared ongoing mark (theme/sidebar.css), whose look the reader chooses. */
 const MARK_CLASS = 'dsh-claude-ongoing-mark'

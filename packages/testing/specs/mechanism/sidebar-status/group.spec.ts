@@ -1,7 +1,7 @@
 /**
  * The mark a closed workspace row carries while a session under it runs: the
- * reader's own running look in a seat at the chosen end, the title handed to
- * the shimmer, and nothing left behind when the session stops.
+ * reader's dot at the chosen end, the ring before the name, the title handed
+ * to the shimmer, and nothing left behind when the session stops.
  *
  * @capability sidebar-status
  * @features sidebar-status
@@ -76,7 +76,7 @@ test('a running closed workspace takes the mark and gives it back when the sessi
   expect(view.row.querySelector(`.${SEAT}`)).toBeNull()
 })
 
-test('the trailing seat stands in the reserved column and the leading preference reads after the name', () => {
+test('the trailing dot stands in the reserved column and the leading dot follows the name', () => {
   bodyAttribute(SIDE, 'right')
   const view = mountRow()
   view.mark.update(true, 'breathe')
@@ -102,7 +102,26 @@ test('the trailing seat stands in the reserved column and the leading preference
   view.mark.dispose()
 })
 
-test('the leading mark leaves the workspace name where it stood', () => {
+test('the ring leads the workspace name on either marker side, leaving room for the row actions', () => {
+  bodyAttribute(INDICATOR, 'ring')
+  bodyAttribute(SIDE, 'left')
+  const view = mountRow()
+  const restingInset = getComputedStyle(view.row).paddingInlineEnd
+  view.mark.update(true, 'ring')
+  for (const side of ['left', 'right']) {
+    bodyAttribute(SIDE, side)
+    const rings = view.row.querySelectorAll<HTMLElement>(`.${SEAT} .${MARK}`)
+    expect(rings.length).toBe(1)
+    const ring = rings[0]!
+    expect(getComputedStyle(ring).animationName).not.toBe('none')
+    expect(ring.getBoundingClientRect().right).toBeLessThanOrEqual(view.title.getBoundingClientRect().left)
+    expect(view.title.getBoundingClientRect().right).toBeLessThanOrEqual(view.actions.getBoundingClientRect().left)
+    expect(getComputedStyle(view.row).paddingInlineEnd).toBe(restingInset)
+  }
+  view.mark.dispose()
+})
+
+test('the leading dot leaves the workspace name where it stood', () => {
   bodyAttribute(SIDE, 'left')
   const view = mountRow()
   const nameLeft = view.title.getBoundingClientRect().left
