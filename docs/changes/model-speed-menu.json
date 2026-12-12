@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-13",
+  "group": "fixes",
+  "order": 0,
+  "external": false,
+  "zh": "模型菜单的「速度」在侧边展开，靠近窗口底部时也能选到「极速」。将「悬停展开弹层」设为「全部」后，悬停即可展开。选中档位后自动返回模型菜单，显示当前速度。",
+  "en": "Speed opens beside the model menu so Ultrafast stays visible near the bottom of the window. With Open popovers on hover set to All, hovering over Speed opens the choices. Selecting a speed returns to the model menu and shows the current speed."
+}

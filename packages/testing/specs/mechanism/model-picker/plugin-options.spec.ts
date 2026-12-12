@@ -22,7 +22,7 @@ import {
 } from '../../fixtures/slot-host'
 import { afterEach, expect, test, vi } from 'vitest'
 import { createPluginOptions, modelPickerCopy } from '@dsh-claude-style/client/mechanisms'
-import { MODEL_OPTIONS_SLOT_KEY, MODEL_PANE_SLOT_KEY } from '@dsh-claude-style/contracts/services'
+import { MODEL_OPTIONS_SLOT_KEY, MODEL_PANE_SLOT_KEY, MODEL_SPEED_PANE } from '@dsh-claude-style/contracts/services'
 import type { HostModelMenuControls, HostModelMenuOptionProps, HostSlotRegistration } from '@dsh-claude-style/contracts/services'
 import { MODEL_MENU_PANE_ATTRIBUTE, MODEL_PLUGIN_OPTION_ID_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
 
@@ -35,7 +35,7 @@ afterEach(() => {
 function createPicker(host: ReturnType<typeof createSlotHost>, controls: {
   locked?: () => boolean
   schedule?: () => void
-  displayPane?: (pane: HTMLElement | null) => boolean
+  displayPane?: (pane: HTMLElement | null, beside?: HTMLButtonElement) => boolean
   dismiss?: () => void
   restoreFocus?: () => void
 } = {}) {
@@ -186,6 +186,75 @@ test('opens the requested keyed pane in the host session and returns focus to it
   expect(display.childNodes.length).toBe(0)
   expect(footer.hidden).toBe(true)
   expect(document.activeElement).toBe(trigger)
+})
+
+test('speed returns to its row only after a successful selection in the same pane', async () => {
+  const host = createSlotHost('speed')
+  const footer = document.body.appendChild(document.createElement('div'))
+  const display = document.body.appendChild(document.createElement('div'))
+  let selection = Promise.withResolvers<{ ok: boolean }>()
+  const requests: string[] = []
+  host.addEntry(MODEL_OPTIONS_SLOT_KEY, {
+    options: { id: MODEL_SPEED_PANE },
+    component({ openPane, locked }: HostModelMenuOptionProps) {
+      return React.createElement('button', {
+        [MODEL_MENU_PANE_ATTRIBUTE]: MODEL_SPEED_PANE, disabled: locked,
+        onClick: () => openPane({ key: MODEL_SPEED_PANE, title: 'Speed' }),
+      }, 'Speed')
+    },
+  })
+  host.addEntry(MODEL_PANE_SLOT_KEY, {
+    options: { key: MODEL_SPEED_PANE },
+    inject: () => ({ select(speed: string) { requests.push(speed); return selection.promise } }),
+    component({ select }: { select(speed: string): Promise<unknown> }) {
+      return React.createElement('button', { onClick: () => select('fast') }, 'Fast')
+    },
+  })
+  let locked = false
+  const picker = createPicker(host, {
+    schedule: () => queueMicrotask(() => picker.refresh()),
+    locked: () => locked,
+    displayPane(pane, beside) {
+      if (pane) expect(beside).toBe(footer.querySelector('button'))
+      display.replaceChildren(...(pane ? [pane] : []))
+      return true
+    },
+  })
+  cleanups.push(() => picker.dispose())
+  footer.append(...picker.rows())
+  host.mountBridge('speed')
+  await settle()
+  const speed = footer.querySelector('button')!
+  speed.click()
+  await settle()
+  expect(display.textContent).toBe('Fast')
+  const choose = () => display.querySelector('button')!.click()
+  choose()
+  selection.resolve({ ok: false })
+  await settle()
+  expect(display.textContent).toBe('Fast')
+
+  selection = Promise.withResolvers()
+  choose()
+  picker.closePane(true)
+  speed.click()
+  await settle()
+  selection.resolve({ ok: true })
+  await settle()
+  expect(display.textContent).toBe('Fast')
+
+  selection = Promise.withResolvers()
+  choose()
+  locked = true
+  picker.refresh()
+  await settle()
+  expect(speed.disabled).toBe(true)
+  locked = false
+  selection.resolve({ ok: true })
+  await settle()
+  expect(requests).toEqual(['fast', 'fast', 'fast'])
+  expect(display.childElementCount).toBe(0)
+  expect(document.activeElement).toBe(speed)
 })
 
 test('deduplicates multiple bridge mounts for the same session and hands over on unmount', async () => {
