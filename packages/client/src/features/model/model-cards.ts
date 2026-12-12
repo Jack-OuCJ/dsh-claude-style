@@ -56,6 +56,10 @@ export function createModelCards(options: {
 
   function cancelCloseModel() {
     modelHoverIntent.cancel()
+    cancelSubFold()
+  }
+
+  function cancelSubFold() {
     if (subFoldTimer !== null) {
       clearTimeout(subFoldTimer)
       subFoldTimer = null
@@ -192,10 +196,13 @@ export function createModelCards(options: {
     if (pane !== null && modelPop.getAttribute('data-open') !== 'true') return false
     if (modelDetail === pane) return true
     speedIntent.cancel()
-    cancelCloseModel()
     if (pane !== null) {
+      cancelCloseModel()
       subIntent.cancel()
       foldSubMenu()
+    } else {
+      // Folding the side card may race a later leave of the entire picker.
+      cancelSubFold()
     }
     sideOpener?.setAttribute('aria-expanded', 'false')
     sideOpener = beside
@@ -255,7 +262,14 @@ export function createModelCards(options: {
       const viewport = pageViewport()
       // Beside the first level; flip to its left when the viewport is tight.
       let x2 = pos.x + modelPop.offsetWidth + 2
-      if (x2 + w2 > viewport.width - POPOVER_MARGIN) x2 = Math.max(POPOVER_MARGIN, pos.x - 4 - w2)
+      if (x2 + w2 > viewport.width - POPOVER_MARGIN) {
+        x2 = Math.max(POPOVER_MARGIN, pos.x - 4 - w2)
+        if (sideOpener && x2 + w2 > pos.x) {
+          // Keep the opener uncovered even when neither side fits (D81).
+          positionAnchoredPopover(sideOpener, side, { side: 'above', gap: 2 })
+          return
+        }
+      }
       // Bottom-aligned with the first level; a level 2 TALLER than level 1
       // keeps its top instead, so it cannot push itself off the top edge.
       let y2 = pos.y + Math.max(0, h1 - h2)

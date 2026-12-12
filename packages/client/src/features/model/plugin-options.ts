@@ -6,6 +6,7 @@ import type { HostContext } from '@dsh-claude-style/engine/host'
 import { MODEL_OPTIONS_SLOT_KEY, MODEL_PANE_SLOT_KEY, MODEL_SPEED_PANE } from '@dsh-claude-style/contracts/services'
 import type { HostModelMenuControls, HostModelMenuOptionProps, HostModelPaneRef, HostSlotRegistration, HostSlotsService } from '@dsh-claude-style/contracts/services'
 import { activeLocale } from '../../core/i18n'
+import { isProgrammaticPress } from '../../shared/popover'
 import { acquireSlotBridge } from './slot-bridge'
 import type { BridgeCell } from './slot-bridge'
 import { copy } from './copy'
@@ -144,12 +145,13 @@ export function createPluginOptions(options: {
       options.notice(copy('pluginPaneUnavailable'))
       return
     }
+    const speed = key === MODEL_SPEED_PANE
+    const hovering = speed && isProgrammaticPress()
+    if (hovering && activePane?.key === key) return
     const pane = buildElement('div', 'dsh-claude-model-plugin-pane')
     pane.setAttribute('role', 'group')
     pane.setAttribute('aria-label', title)
     pane.tabIndex = -1
-    const speed = key === MODEL_SPEED_PANE
-    if (speed && activePane?.key === key) return
     if (!speed) {
       const back = buildElement('button', 'dsh-claude-model-cell')
       back.type = 'button'
@@ -161,11 +163,17 @@ export function createPluginOptions(options: {
     pane.appendChild(node)
     closePane()
     if (!options.displayPane(pane, speed ? opener(key) : undefined)) return
-    // The portal commits after the initial placement. Reposition once its rows have size.
+    // The host autofocuses the selected speed during the portal commit. On
+    // hover keep the composer's focus until the user actually presses a row.
+    if (hovering) node.inert = true
+    else pane.focus()
+    const stopSize = observeSize(node, () => {
+      if (node.inert && node.childElementCount) node.inert = false
+      schedule()
+    })
     const locale = activeLocale()
-    const opened = { key, entry, sessionId, locale, selected: false, stopSize: observeSize(pane, schedule) }
+    const opened = { key, entry, sessionId, locale, selected: false, stopSize }
     activePane = opened
-    pane.focus()
     const contribution = speed ? speedPane(entry, () => {
       if (activePane !== opened) return
       opened.selected = true
