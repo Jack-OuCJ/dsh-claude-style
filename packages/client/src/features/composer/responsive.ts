@@ -1,4 +1,4 @@
-import { COMPOSER_VARIANT_ATTRIBUTE, CONVERSATION_CONTENT_SELECTOR, CONVERSATION_MAIN_SLOT_SELECTOR, MODEL_SLOT_SELECTOR, PHASE_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
+import { COMPOSER_VARIANT_ATTRIBUTE, CONVERSATION_CONTENT_SELECTOR, CONVERSATION_MAIN_SLOT_SELECTOR, MODEL_SLOT_SELECTOR, PHASE_ATTRIBUTE, SIDEBAR_CHAT_SELECTOR } from '@dsh-claude-style/contracts/dom'
 import { HOLDS_ATTR } from '../../constants'
 import { requestFrame } from '@dsh-claude-style/engine/frame'
 import { observeSize } from '@dsh-claude-style/engine/bus'
@@ -83,6 +83,13 @@ export function createComposerResponsive() {
   const frames = new Set<HTMLElement>()
   let sizeStops: (() => void)[] = []
   let cancel: (() => void) | null = null
+  let mainLayout: { layout: string; trailingMinimum: string } | null = null
+  let seeded: { card: HTMLElement; row: HTMLElement } | null = null
+
+  function rowFor(card: HTMLElement) {
+    const row = card.querySelector<HTMLElement>('[data-dsh-claude-part~="tools"]')?.parentElement
+    return row?.matches('[data-dsh-claude-part~="row"]') ? row : null
+  }
 
   function stopSizes() {
     for (const stop of sizeStops) stop()
@@ -150,6 +157,9 @@ export function createComposerResponsive() {
           const minimum = trailingMin === null ? '' : `${trailingMin}px`
           changed = changed || card.getAttribute(LAYOUT) !== layout || row.style.getPropertyValue(TRAILING_MIN) !== minimum
           setAttributeIfChanged(card, LAYOUT, layout)
+          if (card.getAttribute(COMPOSER_VARIANT_ATTRIBUTE) === 'inline' && card.closest(SIDEBAR_CHAT_SELECTOR) === null) {
+            mainLayout = { layout, trailingMinimum: minimum }
+          }
           if (trailingMin === null) row.style.removeProperty(TRAILING_MIN)
           else row.style.setProperty(TRAILING_MIN, minimum)
           const value = `${height}px`
@@ -163,14 +173,32 @@ export function createComposerResponsive() {
   }
 
   return {
+    /** Keep the same toolbar arrangement while its replacement waits to be measured (D40). */
+    seedMain(card: HTMLElement) {
+      const row = rowFor(card)
+      if (mainLayout === null || row === null || rows.has(card)) return
+      if (seeded !== null) clear(seeded.card, seeded.row)
+      seeded = { card, row }
+      setAttributeIfChanged(row, TOOLBAR, '')
+      setAttributeIfChanged(card, LAYOUT, mainLayout.layout)
+      if (mainLayout.trailingMinimum !== '') row.style.setProperty(TRAILING_MIN, mainLayout.trailingMinimum)
+    },
     sync(cards: readonly HTMLElement[], active: boolean) {
       syncFrames(cards, active)
       const next = new Map<HTMLElement, HTMLElement>()
       if (active) {
         for (const card of cards) {
-          const tools = card.querySelector<HTMLElement>('[data-dsh-claude-part~="tools"]')
-          const row = tools?.parentElement
-          if (row?.matches('[data-dsh-claude-part~="row"]')) next.set(card, row)
+          const row = rowFor(card)
+          if (row !== null) next.set(card, row)
+        }
+      } else {
+        mainLayout = null
+      }
+      if (seeded !== null) {
+        if (next.get(seeded.card) === seeded.row) seeded = null
+        else if (!active || !seeded.card.isConnected) {
+          clear(seeded.card, seeded.row)
+          seeded = null
         }
       }
       const unchanged = sameRows(next)
@@ -189,6 +217,7 @@ export function createComposerResponsive() {
     },
     measure,
     dispose() {
+      if (seeded !== null) clear(seeded.card, seeded.row)
       stopSizes()
       cancel?.()
       cancel = null

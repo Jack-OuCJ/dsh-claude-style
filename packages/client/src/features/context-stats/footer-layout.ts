@@ -56,9 +56,7 @@ export function createFooterLayout(refit: () => void) {
     if (line.parentElement !== parent) parent.prepend(line)
   }
 
-  function place(next: HTMLElement, hostStats: HTMLElement, toolbar: boolean) {
-    const nextDock = hostStats.closest<HTMLElement>(COMPOSER_DOCK_SELECTOR)
-    if (nextDock === null) return false
+  function place(next: HTMLElement, nextDock: HTMLElement, toolbar: boolean) {
     toolbarPreferred = toolbar
     const card = closestComposerCard(nextDock.previousElementSibling)
     if (!toolbar) {
@@ -115,6 +113,12 @@ export function createFooterLayout(refit: () => void) {
   return {
     clear,
     place,
+    /** The fitted line travels to the replacement dock before its first paint (D40). */
+    reseat(card: HTMLElement) {
+      if (line === null || line.isConnected) return
+      const nextDock = card.nextElementSibling
+      if (nextDock instanceof HTMLElement && nextDock.matches(COMPOSER_DOCK_SELECTOR)) place(line, nextDock, toolbarPreferred)
+    },
     fit,
     // The flex seat gives up all intrinsic width, so the current figures never
     // take part in deciding whether the next figures fit (D40).

@@ -516,6 +516,7 @@ export function createSessionStats(ctx: HostContext, ring: () => MeterRingFace |
     sync() {
       syncNumbers()
     },
+    reseat: inline.reseat,
     /** Composer focus closes the panel the host's trigger opened. */
     close() {
       binding.close()

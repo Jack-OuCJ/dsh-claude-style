@@ -42,6 +42,9 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   ui.contextStats = {
     measure: stats.measure,
     sync: stats.sync,
+    onComposerMount(card, main) {
+      if (main) stats.reseat(card)
+    },
     // Streaming text cannot move the composer row or change a projection by
     // itself; projection subscriptions schedule the figures on their own frame.
     // The meter's own text — the reading on a host serving no projection —

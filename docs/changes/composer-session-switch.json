@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-07",
+  "group": "fixes",
+  "order": 0,
+  "external": false,
+  "zh": "修复切换会话时输入区占位文字、工具栏、吉祥物和发送键闪动。",
+  "en": "Keep the composer hint, toolbar, mascot and send button steady when switching conversations."
+}

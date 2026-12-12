@@ -54,6 +54,10 @@ body[data-dsh-claude-style] [data-composer-card][data-composer-variant="hero"] [
   user-select: none !important;
 }
 
+/* Match the host placeholder's IME visibility while hint updates are held (D9). */
+body[data-dsh-claude-style] [data-composer-card][data-dsh-claude-holds~="composer-composing"] [data-dsh-synthetic-placeholder] {
+  visibility: hidden;
+}
 
 /* Tight bottom padding below the button controls row. The part names the host's
    own `row` and nothing else: the shipped input growth wrapper is `grow`, a
@@ -225,4 +229,3 @@ body[data-dsh-claude-style] [data-composer-card]:not([data-has-attachments="true
   box-shadow: none;
   cursor: default;
 }
-

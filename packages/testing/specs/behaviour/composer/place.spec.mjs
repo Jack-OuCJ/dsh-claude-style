@@ -174,7 +174,7 @@ function mountLargeBatch(t) {
     // The host's own filled primary button: without it a card the skin has not
     // marked yet would draw a transparent one, and the flash would not show.
     const sheet = document.createElement('style')
-    sheet.textContent = `[${part}~="composer-primary"] { background: rgb(0, 122, 255); }`
+    sheet.textContent = `.${CSS.escape(primaryClass.split(' ')[0])} { background: var(--dsw-alias-button-primary-fill); }`
     document.head.append(sheet)
     const wrapper = document.createElement('div')
     const scroller = document.createElement('div')
@@ -190,6 +190,7 @@ function mountLargeBatch(t) {
     trailing.className = trailingClass
     const send = document.createElement('button')
     send.className = primaryClass
+    send.disabled = true
     send.setAttribute('aria-label', 'Send message')
     send.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16"><path d="M8 1v14"></path></svg>'
     trailing.append(send)
@@ -199,17 +200,23 @@ function mountLargeBatch(t) {
     // A session switch mounts a whole flow in one task, and a batch that big
     // is what moves the scheduler's pass past the frame this card paints in.
     for (let index = 0; index < 120; index += 1) wrapper.append(document.createElement('div'))
-    document.body.append(wrapper)
-    window.__debugBatch = { wrapper, sheet }
     return new Promise((resolve) => {
       requestAnimationFrame(() => {
-        const mounted = scroller.querySelector(cardSelector)
-        const button = mounted.querySelector(`[${part}~="composer-primary"]`)
-        resolve({
-          variant: mounted.getAttribute(variantAttr),
-          radius: getComputedStyle(mounted).borderRadius,
-          sendBackground: getComputedStyle(button).backgroundColor,
-        })
+        document.body.append(wrapper)
+        window.__debugBatch = { wrapper, sheet }
+        // The host can read the new card's geometry during its commit. Start
+        // from that resolved fill before the observer seats the skin's ghost.
+        const hostFill = getComputedStyle(send).backgroundColor
+        queueMicrotask(() => queueMicrotask(() => {
+          const paint = getComputedStyle(send)
+          resolve({
+            variant: card.getAttribute(variantAttr),
+            radius: getComputedStyle(card).borderRadius,
+            hostFill,
+            sendBackground: paint.backgroundColor,
+            transitioning: send.getAnimations().some(animation => animation instanceof CSSTransition),
+          })
+        }))
       })
     })
   }, [CARD_ATTR, INPUT_ATTR, HINT_ATTR, SCROLLER_ATTR, VARIANT, CARD, PART])
@@ -234,11 +241,13 @@ export default spec({ page: 'composer' }, ({ test }) => {
   test('a card mounted in a session switch\'s batch is drawn in the skin\'s own look on its first frame', async (t) => {
     // Let the page settle first: a pass already waiting would mark the card
     // before it is mounted, and the frame read here would not be its first.
-    await t.page.waitForTimeout(150)
+    await t.settle()
     const frame = await mountLargeBatch(t)
     t.expectThat.equal(frame.variant, 'inline', 'the card carries its variant in the frame it paints in')
     t.expectThat.equal(frame.radius, '18px', 'the card is drawn in the skin\'s own radius')
+    t.expectThat.equal(frame.hostFill !== 'rgba(0, 0, 0, 0)', true, 'the host resolved a filled button before the skin writes')
     t.expectThat.equal(frame.sendBackground, 'rgba(0, 0, 0, 0)', 'the send button is the ghost, not the host\'s filled one')
+    t.expectThat.equal(frame.transitioning, false, 'the disabled button goes directly to its idle appearance')
     await t.page.evaluate(() => {
       window.__debugBatch.wrapper.remove()
       window.__debugBatch.sheet.remove()

@@ -7,8 +7,8 @@
  * @param options - the sidebar's style, the card's parts, and the dock line.
  */
 async function mountDockedComposer(t, options = {}) {
-  const { style = {}, cardStyle = {}, parts = [], dock = null, prepend = false, heroRoot = null } = options
-  await t.page.evaluate((config) => {
+  const { style = {}, cardStyle = {}, parts = [], dock = null, prepend = false, heroRoot = null, sampleMeter = null } = options
+  return t.page.evaluate(async (config) => {
     const set = (element, pairs) => {
       for (const [name, value] of pairs) element.setAttribute(name, value)
     }
@@ -38,13 +38,49 @@ async function mountDockedComposer(t, options = {}) {
       conversation.append(line)
     }
     sidebar.append(conversation)
-    if (config.prepend) document.body.prepend(sidebar)
-    else document.body.append(sidebar)
-    if (config.heroRoot !== null && !config.heroRoot.inside) {
-      const root = document.createElement('div')
-      set(root, config.heroRoot.attributes)
-      root.style.display = 'contents'
-      document.body.append(root)
+    const mount = () => {
+      if (config.prepend) document.body.prepend(sidebar)
+      else document.body.append(sidebar)
+      if (config.heroRoot !== null && !config.heroRoot.inside) {
+        const root = document.createElement('div')
+        set(root, config.heroRoot.attributes)
+        root.style.display = 'contents'
+        document.body.append(root)
+      }
+    }
+    if (config.sampleMeter === null) return mount()
+
+    const sample = () => ({
+      hostHeight: card.nextElementSibling.querySelector('button').getBoundingClientRect().height,
+      ring: card.querySelector(config.sampleMeter) !== null,
+    })
+    // Hold deferred mutation delivery through the next scheduler pass.
+    const setTimer = window.setTimeout
+    const deferred = []
+    let holding = true
+    window.setTimeout = (callback, delay, ...args) => {
+      if (delay !== 0 || typeof callback !== 'function') return setTimer(callback, delay, ...args)
+      return setTimer(() => {
+        if (holding) deferred.push(() => callback(...args))
+        else callback(...args)
+      }, delay)
+    }
+    try {
+      const first = await new Promise(resolve => requestAnimationFrame(() => {
+        // Mount the composer and enough history in one frame to defer match registries.
+        const transcript = document.createElement('div')
+        transcript.append(...Array.from({ length: 128 }, () => document.createElement('div')))
+        document.body.append(transcript)
+        mount()
+        queueMicrotask(() => queueMicrotask(() => resolve(sample())))
+      }))
+      window.__dshClaudePass()
+      const next = await new Promise(resolve => requestAnimationFrame(() => resolve(sample())))
+      return { first, next }
+    } finally {
+      holding = false
+      window.setTimeout = setTimer
+      for (const callback of deferred) setTimer(callback, 0)
     }
   }, {
     sidebar: options.sidebar,
@@ -56,6 +92,7 @@ async function mountDockedComposer(t, options = {}) {
     dock,
     prepend,
     heroRoot,
+    sampleMeter,
   })
 }
 
