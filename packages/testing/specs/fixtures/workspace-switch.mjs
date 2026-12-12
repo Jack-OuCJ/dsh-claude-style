@@ -83,6 +83,62 @@ export async function setNativeView(t, groupBy, archivedFilter) {
   await t.settle()
 }
 
+/** Stand-in host menu service and two rows the real host would expose to it. */
+export async function setupArchiveMenu(t) {
+  await t.page.evaluate(({ sidebar, list, rowKey }) => {
+    const get = window.__ctx.get.bind(window.__ctx)
+    const workspaces = get('workspaces').list
+    const snapshot = workspaces.getSnapshot.bind(workspaces)
+    let archivedSessions = ['archived', 'another', 'child']
+    workspaces.getSnapshot = () => ({ ...snapshot(), archivedSessionIds: archivedSessions })
+    const sessions = get('sessions').list
+    const summaries = sessions.getSnapshot.bind(sessions)
+    const summary = (id, origin = 'session') => ({ id, origin, displayTitle: id, updatedAt: 0 })
+    sessions.getSnapshot = () => {
+      const current = summaries()
+      return { ...current, byId: { ...current.byId, archived: summary('archived'), another: summary('another'), child: summary('child', 'subagent') } }
+    }
+    let contribution
+    let action
+    const menus = {
+      register(next) {
+        contribution = next
+        return () => { contribution = undefined }
+      },
+    }
+    window.__ctx.get = name => name === 'contextMenus' ? menus : get(name)
+    const slot = document.querySelector(sidebar)
+    const outside = document.createElement('button')
+    outside.textContent = 'Outside sidebar'
+    document.body.append(outside)
+    window.__archiveMenu = {
+      addRows() {
+        const seat = slot.querySelector(list)
+        for (const id of ['archived', 'ordinary', 'child']) {
+          const row = document.createElement('div')
+          row.tabIndex = 0
+          row.setAttribute(rowKey, `session:${id}`)
+          const button = document.createElement('button')
+          button.textContent = `Menu for ${id}`
+          row.append(button)
+          seat.append(row)
+        }
+      },
+      hasProvider: () => contribution !== undefined,
+      archived(ids) { archivedSessions = ids },
+      resolve(id) {
+        action = contribution?.resolve({ sessionId: id }, new AbortController().signal)[0]
+        return action === undefined ? null : { danger: action.danger, label: action.label }
+      },
+      pick() { action?.run() },
+    }
+  }, {
+    sidebar: t.host('shell.sidebar-slot'),
+    list: t.host('sidebar.native-sections'),
+    rowKey: t.host('session.row-key'),
+  })
+}
+
 export function readAlignment(t) {
   return t.page.evaluate(() => {
     const trigger = document.querySelector('.dsh-claude-ws-menu-trigger')

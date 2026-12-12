@@ -5,7 +5,7 @@
  */
 import { afterEach, expect, test, vi } from 'vitest'
 import { installSidebarStatus } from '@dsh-claude-style/client/mechanisms'
-import { SESSION_PHASE_ATTRIBUTE, SESSION_TITLE_CLIPPED_ATTRIBUTE, SESSION_TITLE_SCROLLED_ATTRIBUTE, SIDEBAR_SLOT_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { SESSION_PHASE_ATTRIBUTE, SESSION_ROW_KEY_ATTRIBUTE, SESSION_TITLE_CLIPPED_ATTRIBUTE, SESSION_TITLE_SCROLLED_ATTRIBUTE, SIDEBAR_SLOT_SELECTOR, WORKSPACE_ROW_EXPANDED_ATTRIBUTE, WORKSPACE_ROW_RUNNING_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
 import { hostElement } from '../../fixtures/host-markup'
 import { surfaceAttribute } from '../../fixtures/surface'
 import { frames } from '../../fixtures/frames'
@@ -14,6 +14,7 @@ import { CHANNEL_ATTRIBUTE, CHANNEL_TEXT_ATTRIBUTE, installChannelTitleSheet } f
 const PART = surfaceAttribute('skin.part')
 const STATUS = surfaceAttribute('sidebar-status.row')
 const RUNNING_TITLE = surfaceAttribute('sidebar-status.running-title')
+const WORKSPACE_RUNNING = surfaceAttribute('sidebar-status.workspace-running')
 const cleanups: (() => void)[] = []
 const settle = () => new Promise(resolve => setTimeout(resolve, 0))
 
@@ -70,6 +71,27 @@ function installed() {
   sync()
   return { sync, measure, write, calls: () => calls }
 }
+
+test('a native running attribute alone schedules the shared sidebar pass', async () => {
+  const { root } = sidebar([])
+  const row = document.createElement('div')
+  row.setAttribute(PART, 'project-row')
+  row.setAttribute(SESSION_ROW_KEY_ATTRIBUTE, 'workspace:project')
+  row.setAttribute(WORKSPACE_ROW_EXPANDED_ATTRIBUTE, 'false')
+  row.setAttribute(WORKSPACE_ROW_RUNNING_ATTRIBUTE, 'false')
+  root.append(row)
+  const feature = installed()
+  await settle()
+  for (const running of [true, false]) {
+    const before = feature.calls()
+    row.setAttribute(WORKSPACE_ROW_RUNNING_ATTRIBUTE, String(running))
+    await settle()
+    expect(feature.calls()).toBeGreaterThan(before)
+    feature.sync()
+    expect(row.hasAttribute(WORKSPACE_RUNNING)).toBe(running)
+    await settle()
+  }
+})
 
 test('one root watch covers every row without observing each session row', async () => {
   const current = sidebar(Array.from({ length: 12 }, () => 'ongoing'))

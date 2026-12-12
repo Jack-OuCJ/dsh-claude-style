@@ -99,6 +99,26 @@ export type HostSessionOrderBy = 'manual' | 'updated'
 /** Which archived rows the host's tree shows: `default` hides them, `show` keeps them, `only` shows nothing else. */
 export type HostArchivedFilter = 'default' | 'show' | 'only'
 
+/** The structured session context-menu contribution used on native sidebars (D3). */
+export interface HostSessionMenuContribution {
+  id: string
+  target: 'session'
+  order: number
+  resolve(target: { sessionId: string }, signal: AbortSignal): readonly {
+    id: string
+    label: string
+    danger?: boolean
+    separatorBefore?: boolean
+    afterContent?: boolean
+    run?: () => void
+  }[]
+}
+
+/** The registration method of the optional `contextMenus` service. */
+export interface HostContextMenusService {
+  register(contribution: HostSessionMenuContribution): () => void
+}
+
 /** The workspace browser's view state, as the host's own view menu reads it. */
 export interface HostWorkspaceViewSnapshot {
   groupBy: HostSessionGroupBy

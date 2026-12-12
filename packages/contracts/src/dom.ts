@@ -546,6 +546,8 @@ export const SESSION_TITLE_CLIPPED_ATTRIBUTE = 'data-clipped'
 export const WORKSPACE_ROW_SELECTOR = `[${SESSION_ROW_KEY_ATTRIBUTE}^="workspace:"]`
 /** Whether a workspace row's workspace stands open; the host writes it beside the row's role. */
 export const WORKSPACE_ROW_EXPANDED_ATTRIBUTE = 'aria-expanded'
+/** Explicit running state of an actual workspace row in its native section; absent on legacy hosts. */
+export const WORKSPACE_ROW_RUNNING_ATTRIBUTE = 'data-workspace-running'
 
 /** Idle rows render this optional third-party leading decoration outlet. */
 export const SESSION_STATUS_OUTLET_SELECTOR = '[data-slot="sidebar.session.row.leading"]'
