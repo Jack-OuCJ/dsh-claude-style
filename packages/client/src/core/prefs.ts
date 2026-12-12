@@ -349,6 +349,9 @@ export function savePrefs(patch: Partial<Prefs>): Promise<Prefs | null> {
   }
   const overlayWrite = Object.keys(overlay).length > 0 ? writeAppearanceOverlay(overlay) : Promise.resolve(null)
   const formWrite = Object.keys(form).length > 0 ? binding.save(form) : Promise.resolve(true)
+  // Apply the held preview choice before the reader returns to the draft (D116).
+  // The binding re-reads the stored value on settlement, including a refusal.
+  if (write.composerMarkdown !== undefined) loadPrefs()
   return Promise.all([overlayWrite, formWrite]).then(([overlaySaved, accepted]) => {
     if (overlaySaved !== null) syncOverlayPrefs()
     else loadPrefs()
