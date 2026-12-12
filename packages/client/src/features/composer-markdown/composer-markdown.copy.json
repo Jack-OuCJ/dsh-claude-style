@@ -1,0 +1,4 @@
+{
+  "composerMarkdownTitle": { "zh": "输入框 Markdown 实时预览", "en": "Live Markdown preview in the composer" },
+  "composerMarkdownDesc": { "zh": "在输入框中实时渲染 Markdown 和数学公式，光标所在区域显示原始文本。", "en": "Render Markdown and math as you type, showing the original text in the block under the caret." }
+}

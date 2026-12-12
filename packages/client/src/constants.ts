@@ -13,7 +13,7 @@ export const SURFACE_STYLE_ID = 'dsh-claude-style-surface'
 export const WEBFONTS_STYLE_ID = 'dsh-claude-style-webfonts'
 /** The reveal's step rules, mounted by that feature alone so an off reveal costs no style recalculation (D108). */
 export const REVEAL_STYLE_ID = 'dsh-claude-style-reveal'
-/** The composer's per-card line rules, generated while the draft renders in place (D115). */
+/** The composer's per-card line rules, generated while the draft renders in place (D116). */
 export const COMPOSER_LIVE_STYLE_ID = 'dsh-claude-style-composer-live'
 /** Transient transition-suppression sheet mounted only for the duration of a theme flip. */
 export const THEME_FLIP_STYLE_ID = 'dsh-claude-style-theme-flip'

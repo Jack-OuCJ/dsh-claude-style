@@ -1,5 +1,5 @@
 /**
- * The draft's Markdown blocks and their sanitized rendering (D115). Formulas
+ * The draft's Markdown blocks and their sanitized rendering (D116). Formulas
  * follow the host's message rules: `$…$` and `$$…$$` inside a line are inline,
  * `$$` fences on lines of their own are a display block, even straight under a
  * paragraph line.

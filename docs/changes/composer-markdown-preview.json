@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-12",
+  "group": "new",
+  "order": 0,
+  "external": false,
+  "zh": "输入框默认显示草稿原文，保留手动输入的列表编号。可在设置的「输入」页开启「输入框 Markdown 实时预览」，切换时保留草稿。",
+  "en": "The composer shows the original draft and list numbers by default. Turn on live Markdown preview in Composer settings to render Markdown and math without changing the draft."
+}
