@@ -1,7 +1,7 @@
 /* ---------- in-place rendering of the draft (packages/client/src/features/composer-markdown/) ---------- */
 /* The layer has no box of its own: each block is placed against the host's
    grow layer, which is positioned, and anchored to the first source line of
-   its block by the rules the feature generates (D115). The font is the
+   its block by the rules the feature generates (D116). The font is the
    input's, copied onto the layer, and the colour is inherited from the grow
    layer the input shares, so a paragraph reads the same rendered as it does
    in source. */

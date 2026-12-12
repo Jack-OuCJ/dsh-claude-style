@@ -1,5 +1,5 @@
 /**
- * The draft renders in place over the host's own lines without writing into the editor (D115).
+ * The draft renders in place over the host's own lines without writing into the editor (D116).
  * @capability composer-markdown
  * @features composer-markdown, chat-send, engine
  * @risk Unsafe draft HTML executes, a formula loses its layout, the editor's DOM or text changes, the block under the caret stays rendered, or a rendering outlives its composer.

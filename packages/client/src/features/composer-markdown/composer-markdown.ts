@@ -1,5 +1,5 @@
 /**
- * The draft renders in place (D115): each Markdown block the selection does
+ * The draft renders in place (D116): each Markdown block the selection does
  * not touch is drawn rendered over its own source, and the block under the
  * caret shows its source. Nothing is written into the host's editor: a
  * generated sheet hides and sizes the source lines by position, and each

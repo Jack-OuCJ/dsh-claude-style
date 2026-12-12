@@ -1,6 +1,6 @@
 /**
  * The draft's lines as the host's Lexical editor lays them out, read from its
- * DOM and never written (D115).
+ * DOM and never written (D116).
  */
 import { COMPOSER_LINE_TEXT_SELECTOR, COMPOSER_TEXT_REF_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
 

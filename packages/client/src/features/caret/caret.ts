@@ -205,7 +205,7 @@ export function createCaretMotion(read: () => string) {
     }, onContentChange)
     // Lines can change height with no edit and no selection event: the draft's
     // in-place rendering resizes them in a frame's write phase, after this
-    // frame's measurement was read (D115). The surface's size moving says so.
+    // frame's measurement was read (D116). The surface's size moving says so.
     const stopSize = observeSize(input, onContentChange)
     watchedSurfaces.set(input, () => {
       stopMutations()
