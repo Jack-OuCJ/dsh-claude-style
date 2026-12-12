@@ -7,7 +7,7 @@
  */
 import { expect, test } from 'vitest'
 import fc from 'fast-check'
-import { CHAT_GROUP_PART_ATTRIBUTE, CHAT_NODE_KEY_ATTRIBUTE, FLOW_KIND_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
+import { CHAT_GROUP_PART_ATTRIBUTE, CHAT_NODE_KEY_ATTRIBUTE, CONVERSATION_SESSION_ATTRIBUTE, FLOW_KIND_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
 import { createRowHeightCache, rowHeightKey } from '@dsh-claude-style/client/pure'
 
 const opArb = fc.oneof(
@@ -58,7 +58,7 @@ test('createRowHeightCache respects capacity, rejects non-positive heights and t
   ))
 })
 
-test('rowHeightKey is deterministic and preserves separation across distinct node keys', () => {
+test('rowHeightKey is deterministic within a session and separates distinct nodes and sessions', () => {
   fc.assert(fc.property(
     fc.stringMatching(/^[a-z0-9:_-]{1,16}$/),
     fc.stringMatching(/^[a-z-]{0,12}$/),
@@ -68,8 +68,23 @@ test('rowHeightKey is deterministic and preserves separation across distinct nod
       a.setAttribute(CHAT_NODE_KEY_ATTRIBUTE, nodeKey)
       a.setAttribute(FLOW_KIND_ATTRIBUTE, kind)
       a.setAttribute(CHAT_GROUP_PART_ATTRIBUTE, part)
-      expect(rowHeightKey(a)).toBe(rowHeightKey(a))
-      expect(rowHeightKey(a)).not.toBeNull()
+      expect(rowHeightKey(a)).toBeNull()
+      const session = document.createElement('section')
+      session.setAttribute(CONVERSATION_SESSION_ATTRIBUTE, 'first')
+      session.append(a)
+      const key = rowHeightKey(a)
+      expect(key).not.toBeNull()
+      expect(rowHeightKey(a)).toBe(key)
+
+      a.setAttribute(CHAT_NODE_KEY_ATTRIBUTE, `${nodeKey}:next`)
+      const otherNode = rowHeightKey(a)
+      expect(otherNode).not.toBeNull()
+      expect(otherNode).not.toBe(key)
+      a.setAttribute(CHAT_NODE_KEY_ATTRIBUTE, nodeKey)
+      session.setAttribute(CONVERSATION_SESSION_ATTRIBUTE, 'second')
+      const otherSession = rowHeightKey(a)
+      expect(otherSession).not.toBeNull()
+      expect(otherSession).not.toBe(key)
     },
   ))
 })
