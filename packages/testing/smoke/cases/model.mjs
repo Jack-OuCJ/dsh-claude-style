@@ -18,8 +18,7 @@ export default {
   /**
    * The model menu's rows and the peak rate meter every one of them carries: an
    * official model a profile claims, one no profile claims, the seat's own row
-   * at the bottom of level 1 (whose provider that level does not list), and a
-   * level-2 row.
+   * leading level 1's recent rows (its provider no one chose), and a level-2 row.
    */
   'model-meter'(r) {
     basicChecks(r)
@@ -27,7 +26,7 @@ export default {
     const levelOne = meter.levelOne || []
     const one = byName(levelOne)
     const two = byName(meter.levelTwo)
-    check('the picker draws level 1 with the seat\'s own row under the list',
+    check('the picker draws level 1 as the three recently used models',
       levelOne.length === 3 && one['V4.1 Flash'] !== undefined && one['Kimi K3'] !== undefined && one['GLM-5.3'] !== undefined,
       JSON.stringify(levelOne.map((row) => row.name)))
     check('the official Flash row carries the host\'s 1017 release tag, and the other rows do not',
@@ -37,7 +36,7 @@ export default {
         flash: one['V4.1 Flash'] === undefined ? null : one['V4.1 Flash'].text,
         kimi: one['Kimi K3'] === undefined ? null : one['Kimi K3'].text,
       }))
-    check('the seat\'s row is the current one and the last of that level',
+    check('the seat\'s row is the current one and the first of that level',
       meter.currentRow !== null && meter.currentRow !== undefined && meter.currentRow.current === true && meter.currentRow.name === 'GLM-5.3',
       JSON.stringify(meter.currentRow))
     check('the seat\'s own row carries the meter too, with the rate in force on it',
@@ -99,12 +98,12 @@ export default {
   'model-account'(r) {
     basicChecks(r)
     const account = r.modelAccount || {}
-    check('with no API key, the signed-in account leads the first level beside the chosen provider',
+    check('the account model in force leads the first level as a recent row, and the chosen provider follows under its rule',
       Array.isArray(account.levelOne) && account.levelOne[0] === 'DeepSeek V4.1 Flash' && account.levelOne[1] === 'GLM-5.3' &&
-        account.lead === 'DeepSeek Account',
+        account.levelOne.length === 2 && account.lead === 'Z.ai',
       JSON.stringify(account))
-    check('the account that leads the first level is not repeated behind More models',
-      Array.isArray(account.levelTwo) && account.levelTwo.includes('Gateway Flash') && !account.levelTwo.includes('DeepSeek V4.1 Flash'),
+    check('every provider no one chose stays behind More models, the account included',
+      Array.isArray(account.levelTwo) && account.levelTwo.includes('Gateway Flash') && account.levelTwo.includes('DeepSeek V4.1 Flash') && !account.levelTwo.includes('GLM-5.3'),
       JSON.stringify(account.levelTwo))
   },
 }

@@ -8,6 +8,8 @@ import { withSlots } from '@dsh-claude-style/engine/host'
 import { createModelCatalog } from '../../shared/model-catalog'
 import { createModelSubMenu } from './sub-menu'
 import { createModelRows, modelComparator } from './rows'
+import { noteRecentModel, readRecentModels, recentModelsSignature, reloadRecentModels } from './recent-models'
+import { resolveRecentModels } from './level-one'
 import { buildElement, closestFrom } from '@dsh-claude-style/engine/dom'
 import { dropHostRejection } from '../../shared/host-rejection'
 import type { HostContext } from '@dsh-claude-style/engine/host'
@@ -56,9 +58,9 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
    * The host's model seat is a click-triggered two-pane menu (Model /
    * Effort rows drilling into their own lists). The skin replaces it with
    * a Claude-style picker: hovering the trigger opens the first level —
-   * the DeepSeek official provider's models, a divider, then the
-   * reasoning-effort row (when the current model offers one) and a More
-   * models row; both open their second level BESIDE the first level.
+   * the five most recently used models, the chosen quick providers, a
+   * divider, then a More models row that opens the second level BESIDE the
+   * first level.
    *
    * Data and submission ride the host's own per-session ModelDirectory
    * (`ctx.modelDirectories`), the same store the host's menu and the
@@ -158,6 +160,8 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
     onOpen() {
       const dir = modelCatalog.directory()
       if (dir && typeof dir.load === 'function') dropHostRejection(dir.load())
+      // Another window may have used a model since this one last read the list.
+      reloadRecentModels()
       renderModelBody()
       modelLabel.publish()
     },
@@ -262,7 +266,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
     const groups = (snap && snap.groups) || []
     const current = modelCatalog.current(snap)
     const prefs = readPrefs()
-    let sig = [status, activeLocale(), modelFooter.signature(), modelLabel.signature(), current ? `${current.group.id}/${current.model.id}` : '', prefs.quickProviders.join(','), prefs.modelDescriptions !== false, prefs.modelGroupsFolded === true].join('|')
+    let sig = [status, activeLocale(), modelFooter.signature(), modelLabel.signature(), current ? `${current.group.id}/${current.model.id}` : '', recentModelsSignature(), prefs.quickProviders.join(','), prefs.modelDescriptions !== false, prefs.modelGroupsFolded === true].join('|')
     sig += rowsSignature(groups)
     if (sig === modelBodySig) {
       modelRows.refreshRates()
@@ -284,33 +288,36 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
       modelFooter.layout(false)
       return true
     } else {
+      // The recently used models lead, most recent first, each naming its
+      // provider beside the model: the model in force is always the first of
+      // them, so the seat's row is on screen. The list holds RECENT_MODELS_MAX
+      // entries and evicts the least recently used one (recent-models.ts).
+      const recent = resolveRecentModels(readRecentModels(), groups)
+      for (let r = 0; r < recent.length; r++) {
+        const selected = current !== null && current.group.id === recent[r].group.id && current.model.id === recent[r].model.id
+        modelBody.appendChild(modelRows.buildRecentOption(recent[r].group, recent[r].model, selected))
+      }
       const sections = modelRows.levelOneSections(groups)
-      if (sections.length === 0) {
+      if (sections.length === 0 && recent.length === 0) {
         modelBody.appendChild(buildElement('div', 'dsh-claude-popover-status', copy('empty')))
       } else {
         for (let s = 0; s < sections.length; s++) {
           const section = sections[s]
-          // The official source needs no naming, and the first section needs
-          // no rule: a bare line above the list would be one line too many.
           const sectionLabel = section.id === MODEL_OFFICIAL_GROUP ? '' : modelGroupName(section.id, section.name)
           const sectionModels = section.models.slice().sort(modelComparator())
-          if (s === 0 && sectionLabel === '') {
-            for (const model of sectionModels) {
-              const selected = current !== null && current.group.id === section.id && current.model.id === model.id
-              modelBody.appendChild(modelRows.buildModelOption(section, model, selected, true))
-            }
-            continue
-          }
           modelBody.appendChild(modelRows.buildProviderGroup(section, sectionModels, sectionLabel, current, true))
         }
       }
-      // The current seat is surfaced under the list when none of the sections
-      // above already carries it, so the row the seat is read from is always
-      // on screen. Its provider rides a rule of its own rather than trailing
+      // The current seat is surfaced under the list when neither the recent
+      // rows nor the sections above carry it, so the row the seat is read from
+      // is always on screen. Its provider rides a rule of its own rather than trailing
       // the model in parentheses — the same idiom the sections use. It stays
       // above the divider: the divider closes the model list, so anything
       // that belongs to the list has to sit on its side of it.
       let currentListed = false
+      for (let r = 0; r < recent.length; r++) {
+        if (current !== null && recent[r].group.id === current.group.id && recent[r].model.id === current.model.id) currentListed = true
+      }
       for (let c = 0; c < sections.length; c++) {
         if (current !== null && sections[c].id === current.group.id) currentListed = true
       }
@@ -386,6 +393,12 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
       modelLabel.publish()
       return
     }
+    // Every pass records the model in force, whichever control put it there
+    // (this picker, the /model command, a session switch), before level 1
+    // paints from the same list.
+    const snap = modelCatalog.snapshot()
+    const current = modelCatalog.current(snap)
+    noteRecentModel(current === null ? null : { provider: current.group.id, model: current.model.id }, (snap && snap.groups) || [])
     defaultEffort.sync()
     renderModelBody()
     modelLabel.publish()

@@ -61,7 +61,7 @@ export type { MascotStage, StageSurroundings } from './features/mascot/mascot-st
 export { visibleReasoning } from './shared/model-catalog'
 export { indexModelCopy, modelIdentity, resolveModelBrand, resolveModelCopy } from './shared/model-copy'
 export { default as MODEL_COPY_DOCUMENT } from '../data/model-descriptions.json'
-export { levelOneSections } from './features/model/level-one'
+export { levelOneSections, pruneRecentModels, rememberRecentModel, resolveRecentModels, RECENT_MODELS_MAX } from './features/model/level-one'
 export { byModelId, modelComparator } from './features/model/model-order'
 export { buildRateBadge, rateDetail, rateName } from './features/peakrate/badge'
 export { matchProfile } from './features/peakrate/match'
