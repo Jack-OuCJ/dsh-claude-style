@@ -48,6 +48,7 @@ export { default as SIDEBAR_STATUS_SHEET } from './features/sidebar-status/sideb
 export { default as SIDEBAR_BASE_SHEET } from './theme/sidebar.css?raw'
 export { installSessionContextMenu } from './features/session-actions/context-menu'
 export { createComposerResponsive } from './features/composer/responsive'
+export { chatSendScrub } from './features/chat-send/send-snapshot'
 export { install as installComposerMarkdown } from './features/composer-markdown/composer-markdown'
 export { renderBlock as renderComposerBlock, splitBlocks as splitComposerBlocks } from './features/composer-markdown/blocks'
 export { lineAt as composerLineAt, readDraftLines as readComposerLines } from './features/composer-markdown/lines'

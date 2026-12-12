@@ -17,6 +17,8 @@ export const REVEAL_STYLE_ID = 'dsh-claude-style-reveal'
 export const COMPOSER_LIVE_STYLE_ID = 'dsh-claude-style-composer-live'
 /** Names a composer card in those rules; its value is the card's number for this install. */
 export const COMPOSER_LIVE_ATTR = 'data-dsh-claude-composer-live'
+/** Only a live editor owns the anchored preview, never its send snapshot (D115). */
+export const COMPOSER_LIVE_LAYER = 'dsh-claude-composer-live'
 
 /** Fallback profile entry id used when the running loader id is unavailable. */
 export const SETTINGS_ENTRY_FALLBACK = 'ui-skin-claude-style'

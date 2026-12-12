@@ -1,11 +1,11 @@
 /**
  * The draft renders in place over the host's own lines without writing into the editor (D115).
  * @capability composer-markdown
- * @features composer-markdown, engine
+ * @features composer-markdown, chat-send, engine
  * @risk Unsafe draft HTML executes, a formula loses its layout, the editor's DOM or text changes, the block under the caret stays rendered, or a rendering outlives its composer.
  */
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { COMPOSER_MARKDOWN_SHEET, composerLineAt, installComposerMarkdown, readComposerLines, renderComposerBlock, splitComposerBlocks } from '@dsh-claude-style/client/mechanisms'
+import { COMPOSER_MARKDOWN_SHEET, chatSendScrub, composerLineAt, installComposerMarkdown, readComposerLines, renderComposerBlock, splitComposerBlocks } from '@dsh-claude-style/client/mechanisms'
 import { COMPOSER_CARD_SELECTOR, COMPOSER_COMPOSING_ATTRIBUTE, COMPOSER_INPUT_SELECTOR, COMPOSER_LINE_TEXT_SELECTOR, COMPOSER_SCROLL_SELECTOR, COMPOSER_TEXT_REF_ATTRIBUTE, HOST_MATH_SELECTOR } from '@dsh-claude-style/contracts/dom'
 import { adoptSkin } from '@dsh-claude-style/engine/skin'
 import { hostElement } from '../../fixtures/host-markup'
@@ -142,6 +142,22 @@ test('an unfocused draft renders every block over its source, and the editor kee
     expect(Math.round(blocks[1]!.getBoundingClientRect().top)).toBe(Math.round(lineSpan(input, 1).getBoundingClientRect().top))
   })
   expect(input.innerHTML).toBe(before)
+})
+
+test('an inert copy of a sent draft never mounts a second live preview', async () => {
+  const { card } = composer(['# Heading', '', 'plain **bold**'])
+  stop = installComposerMarkdown()
+  await vi.waitFor(() => expect(card.querySelectorAll(BLOCK)).toHaveLength(2))
+  const copy = card.cloneNode(true) as HTMLElement
+  copy.inert = true
+  chatSendScrub(copy)
+  expect(copy.querySelector(BLOCK)).toBeNull()
+  document.body.append(copy)
+  const next = composer(['# Another draft'])
+  await vi.waitFor(() => expect(next.card.querySelectorAll(BLOCK)).toHaveLength(1))
+  expect(copy.hasAttribute(CARD_MARK)).toBe(false)
+  expect(copy.querySelector(BLOCK)).toBeNull()
+  expect(card.querySelectorAll(BLOCK)).toHaveLength(2)
 })
 
 test('the block under the caret shows its source and the others stay rendered', async () => {

@@ -90,7 +90,7 @@ function composerLiveScenario() {
       // measured height contracts the field until the ResizeObserver reports one
       // (composer-markdown.ts's measureNewViews).
       await input.focus()
-      await page.keyboard.press('Control+A')
+      await page.keyboard.press('ControlOrMeta+A')
       await page.keyboard.press('Backspace')
       for (const [index, line] of ['1', '2', ''].entries()) {
         if (index > 0) await page.keyboard.press('Shift+Enter')
