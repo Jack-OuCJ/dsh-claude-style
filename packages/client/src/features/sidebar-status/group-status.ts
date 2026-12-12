@@ -1,7 +1,8 @@
-import { SESSION_ROW_KEY_ATTRIBUTE, WORKSPACE_ROW_EXPANDED_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
+import { SESSION_ROW_KEY_ATTRIBUTE, WORKSPACE_ROW_EXPANDED_ATTRIBUTE, WORKSPACE_ROW_RUNNING_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
 import { isNonPrimarySessionOrigin } from '@dsh-claude-style/contracts/services'
 import { hostSessionStatus, hostSessions, hostSnapshot, hostWorkspaceView, hostWorkspaces } from '@dsh-claude-style/engine/host'
 import type { HostContext } from '@dsh-claude-style/engine/host'
+import { PART_ATTR } from '../../constants'
 import { readPrefs } from '../../core/prefs'
 import { createIdentityMemo } from '../../shared/identity-memo'
 import { createSourceFollow } from '../../shared/source-follow'
@@ -10,17 +11,15 @@ import { runningWorkspaces } from './running-groups'
 
 /** The host keys a workspace row `workspace:` and the Workspace id. */
 const KEY_PREFIX = 'workspace:'
+const PROJECT_ROW_SELECTOR = `[${PART_ATTR}~="project-row"]`
 
 /**
  * The mark a closed workspace row carries while a session under it runs.
  *
- * The session rows are not on the page while their workspace stands closed, so
- * the reading comes from the host's own lists: the sessions running now
- * (`uiSession.sessionStatus`, with the list's summary behind it) and the
- * workspace each one belongs to (`workspaces.list`). The workspace ids are
- * rebuilt only when one of those snapshots moved; the page rows are walked every
- * pass because they change without a host list moving. The rows are written in
- * the pass's write phase, after the measure has taken the whole reading.
+ * Native rows publish running state for their own section's tree (D3, D43).
+ * Only unmarked legacy rows need the host's running-session and workspace lists
+ * to infer a closed group's status. The inferred ids are rebuilt when those
+ * snapshots change. The mark itself is written after the measure phase.
  */
 export class WorkspaceGroupStatus {
   /** 按行: the mark each marked row owns, dropped when the row leaves the document. */
@@ -93,22 +92,32 @@ export class WorkspaceGroupStatus {
   private read(): Set<HTMLElement> {
     // 按行: one measure's wanted rows, all still on the page.
     const wanted = new Set<HTMLElement>()
-    let marked: ReadonlySet<string> | null
-    try {
-      marked = this.runningIds()
-    } catch {
-      // A service the host tore down still hands out its old source, and that
-      // source throws. The native row status the feature exists for stands
-      // without the group mark, so the throw stops at this addition.
-      return wanted
-    }
-    if (marked === null) return wanted
+    let marked: ReadonlySet<string> | null | undefined
     for (const row of this.rows()) {
       const key = row.getAttribute(SESSION_ROW_KEY_ATTRIBUTE)
-      if (key === null || !key.startsWith(KEY_PREFIX)) continue
+      // The native Recent heading also has a workspace key for keyboard traversal.
+      if (key === null || !key.startsWith(KEY_PREFIX) || !row.matches(PROJECT_ROW_SELECTOR)) continue
       if (row.getAttribute(WORKSPACE_ROW_EXPANDED_ATTRIBUTE) === 'true') continue
-      if (!marked.has(key.slice(KEY_PREFIX.length))) continue
-      wanted.add(row)
+      const id = key.slice(KEY_PREFIX.length)
+      const native = id === '' ? null : row.getAttribute(WORKSPACE_ROW_RUNNING_ATTRIBUTE)
+      if (native !== null) {
+        if (native === 'true') wanted.add(row)
+        continue
+      }
+      if (marked === undefined) {
+        try {
+          marked = this.runningIds()
+        } catch {
+          // A legacy host can still hand out a torn-down source. The failure
+          // leaves only those inferred marks absent; native rows remain usable.
+          marked = null
+        }
+      }
+      if (marked?.has(id)) wanted.add(row)
+    }
+    if (marked === undefined) {
+      this.sources.release()
+      this.marked.clear()
     }
     return wanted
   }
