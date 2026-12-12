@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-10",
+  "group": "improvements",
+  "order": 0,
+  "external": false,
+  "zh": "会话输入框的加号移到编辑器左侧；图片仍显示在编辑器上方。",
+  "en": "Move the conversation composer’s plus button to the left of the editor, with attached images still shown above it."
+}
