@@ -7,8 +7,15 @@ export default {
   // plain text until it arrives (D76).
   load: 'deferred',
   contracts: ['composer.card', 'composer.input', 'composer.composing', 'composer.line-text', 'composer.text-ref', 'chat.math'],
-  ungated: '输入框草稿的 Markdown 与公式在原位显示渲染结果，光标所在的块显示源码；草稿文本与宿主的编辑行为不变（D115）',
+  pref: 'composerMarkdown',
   stylesheets: [{ file: 'composer-markdown.css', rank: 103 }],
-  cases: ['composer', 'late-forms'],
+  settingsRows: [{
+    tab: 'composer',
+    rank: 15,
+    pref: 'composerMarkdown',
+    title: 'composerMarkdownTitle',
+    desc: 'composerMarkdownDesc',
+  }],
+  cases: ['composer', 'late-forms', 'settings'],
   scenarios: ['composerLive'],
 } satisfies FeatureManifest

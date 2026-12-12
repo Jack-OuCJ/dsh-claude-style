@@ -1,5 +1,5 @@
 /**
- * The draft renders in place on the real host's Lexical editor (D115): blocks
+ * The draft renders in place on the real host's Lexical editor (D116): blocks
  * the caret is not in are drawn over their own source lines, the block under
  * the caret shows its source, formulas are laid out by the host's KaTeX sheet,
  * and the editor's text stays the one the reader typed.
@@ -63,6 +63,11 @@ function composerLiveScenario() {
   return {
     script: 'greeting',
     prompt: 'hello there',
+    patch: [
+      '- id: ui-skin-claude-style',
+      '  config:',
+      '    composerMarkdown: true',
+    ],
     async assert({ page, session, out }) {
       const input = page.locator(COMPOSER_INPUT_SELECTOR).filter({ visible: true }).last()
       await input.focus()
