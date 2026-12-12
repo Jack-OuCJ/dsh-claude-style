@@ -391,22 +391,26 @@ export default {
     check('the real row is hidden while the stand-in flies',
       flying.hidden === true && flying.visibility === 'hidden', JSON.stringify(flying))
     check('the flight plays an animation', flying.animations > 0, JSON.stringify(flying.animations))
+    check('the figure below the input stays out of the stand-in', flying.footerClipped === true, JSON.stringify(flying))
+    const covered = send.covered || {}
+    check('the stand-in stays above the field while its destination is behind the composer',
+      covered.finished === true && covered.aboveField === true && covered.belowField === true && covered.hidden === true && !covered.dipped,
+      JSON.stringify(covered))
     const correction = send.correction || {}
     check('a moving destination retargets the flight from its painted offset',
       correction.delta < 0 && correction.reading?.offset === correction.delta &&
         correction.reading.frames?.[0] === 0 && correction.reading.frames[1] === correction.delta,
       JSON.stringify(correction))
     check('when the flight lands the stand-in is gone', landed.ghost === false, JSON.stringify(landed))
-    check('the row is visible again when the flight lands',
-      landed.hidden === false && landed.visibility === 'visible', JSON.stringify(landed))
+    check('the row becomes visible as the stand-in leaves, with no overlap',
+      landed.hidden === false && landed.visibility === 'visible' && landed.overlap === false, JSON.stringify(landed))
     // The plate the flight is drawn on (send-morph.ts): the bubble's own fill as
     // the screen paints it, on the shape, from the first frame — with nothing
     // light left over the destination once it gets there.
     const plate = send.plate || {}
     check('the stand-in is drawn in the destination bubble\'s own colour from the first frame',
       plate.frames > 5 && plate.wrong === 0 && plate.light === 0, JSON.stringify(plate))
-    // The hand-over (send-flight.ts's land): with the echo taken away and no row
-    // mounted, the stand-in holds instead of fading into the page.
+    // The stand-in holds across the gap between the echo and its replacement.
     const hold = send.hold || {}
     const handed = send.handed || {}
     check('the stand-in holds while no row is on the page to land on',

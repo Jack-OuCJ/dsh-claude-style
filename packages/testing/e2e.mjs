@@ -170,12 +170,9 @@ async function startTrace(page) {
       if (adopted !== null && !adopted.isConnected) adopted = null
       const last = adopted ?? (rows.length === 0 ? null : rows[rows.length - 1])
       frame.ghost = ghost !== null
-      // The stand-in's own shape against the row it stands in for. Both marks are
-      // read every frame: the stand-in has to cover that row whole, because the
-      // part of the row left outside it keeps the page's own paint while the
-      // covered part carries the stand-in's faded paint on top — one bubble with
-      // a stripe across it, which is what send-shape.ts's destination-height
-      // floor and send-snapshot.ts's flattened fill exist to prevent.
+      // The two boxes show how the travelling shape approaches the host row.
+      // Keep the adopted row's identity across the visibility mark's removal
+      // so the trace still catches a frame that paints both copies.
       const shell = ghost === null ? null : ghost.firstElementChild?.children[1] ?? null
       // The bubble is the first element inside the row that paints a fill, as
       // engine/chat-dom.ts's userBubble looks for it: the host's class names are
@@ -189,10 +186,7 @@ async function startTrace(page) {
       }) ?? null
       const shellRect = shell === null ? null : shell.getBoundingClientRect()
       const bubbleRect = bubble === null || bubble === undefined ? null : bubble.getBoundingClientRect()
-      // Both boxes whole, not just their vertical extent: the row may only be
-      // shown once the stand-in is on it (send-flight.ts's arrived()), and a row
-      // shown while the stand-in is still travelling paints the same message
-      // twice, tens of pixels apart, for as long as the landing fade lasts.
+      // Keep both edges so the trace can show the visible pose at handover.
       frame.shell = shellRect === null ? null : [shellRect.left, shellRect.top, shellRect.right, shellRect.bottom]
       frame.bubble = bubbleRect === null ? null : [bubbleRect.left, bubbleRect.top, bubbleRect.right, bubbleRect.bottom]
       frame.shellFill = shell === null ? null : getComputedStyle(shell).backgroundColor
@@ -208,6 +202,7 @@ async function startTrace(page) {
       frame.ghostWords = words(ghost)
       frame.rows = rows.length
       frame.rowFlying = last !== null && last.hasAttribute(host.flyingMark)
+      frame.rowAdopted = adopted !== null
       frame.rowVisible = visible(last)
       frame.rowWords = words(last)
       // The live turn's own status line at the end of the flow: the skin pins it

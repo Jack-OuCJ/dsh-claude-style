@@ -91,6 +91,9 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
   /** When the last growth arrived, and the smoothed gap before it: the pace a slide is timed to (D95). */
   let grewAt = 0
   let grewEvery = 0
+  // The first streamed row still has the entrance to carry, even when the
+  // echo's own slide finished during the wait for an answer (D95).
+  let awaitingFirstPiece = false
   /**
    * The slide running now: the column's, the counter-slides on stuck chrome,
    * the distance they started from, their duration, whether it carries the
@@ -373,6 +376,7 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     // no reading of how fast this one's pieces arrive (D95).
     grewAt = 0
     grewEvery = 0
+    awaitingFirstPiece = false
     if (flow === null) return
     stopSize = observeSize(flow, onResize, { afterHost: true })
     const scroller = flow.closest(CONVERSATION_SCROLL_SELECTOR)
@@ -493,6 +497,10 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
       }
       const delta = box - height
       height = box
+      // At fractional zoom a line settling can change the reported height by
+      // a fraction of a pixel with the same tail pin. Keep the current glide
+      // and its pace through that noise, as in onScroll (D95).
+      if (Math.abs(delta) <= 0.5) continue
       // A structural shrink moves the host's pin by the height that left. An
       // offset from growth before it would add a second, downward move.
       if (delta < 0) stopSlide()
@@ -538,11 +546,14 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     // and the column is held over it for the rows that follow to carry.
     if (moved < 0 && scroller !== null && submissionEntering()) holdForEcho(flow, scroller, -moved)
     else if (moved < 0) stopSlide()
-    // The reader's own message arriving, before any text of the answer streams,
-    // is an arrival (startDuration); so is the commit that mounts its row while
-    // an earlier turn still streams, as a steering message lands.
-    const arrival = submissionEntering() && (!streaming(STREAMING_SELECTOR) || submissionArrivedWithin(ARRIVAL_COMMIT_MS))
-    if (moved > 0) startSlide(flow, scroller, moved, arrival)
+    if (moved <= 0) return
+    // A quick second piece must not shorten the first row's glide to the gap
+    // between packets. Steering can mount during an earlier stream as well.
+    const entering = submissionEntering()
+    const beforeStream = (entering || awaitingFirstPiece) && !streaming(STREAMING_SELECTOR)
+    const arrival = beforeStream || awaitingFirstPiece || (entering && submissionArrivedWithin(ARRIVAL_COMMIT_MS))
+    awaitingFirstPiece = beforeStream
+    startSlide(flow, scroller, moved, arrival)
   }
 
   return {

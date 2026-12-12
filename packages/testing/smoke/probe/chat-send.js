@@ -22,6 +22,15 @@
       var sendCard = document.querySelector('[data-composer-card]')
       if (sendCard !== null && sendCard.parentElement !== null) sendCard.parentElement.insertBefore(sendFlow, sendCard)
       else document.body.insertBefore(sendFlow, document.body.firstChild)
+      // The inline form paints the scroll box, while auxiliary figures sit on
+      // the canvas below it inside the same transparent card frame.
+      var sendDraft = sendInput?.closest('[data-input-scroll]')
+      if (sendCard === null || sendDraft == null) throw new Error('The send fixture needs a composer card and draft scroller')
+      var footerFigure = document.createElement('div')
+      footerFigure.textContent = 'Footer figure 0%'
+      sendCard.style.backgroundColor = 'transparent'
+      sendDraft.style.backgroundColor = 'white'
+      sendCard.appendChild(footerFigure)
       r.send = { inputFound: sendInput !== null }
       // The reader presses Enter in the draft: that is where the origin is taken.
       if (sendInput !== null) sendInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
@@ -41,6 +50,13 @@
         animations: sendGhost === null ? 0 : sendGhost.getAnimations({ subtree: true }).length,
       }
       if (sendGhost !== null) {
+        var copiedFigure = [...sendGhost.querySelectorAll('div')].find(function (node) { return node.textContent === footerFigure.textContent })
+        r.send.flying.footerClipped = copiedFigure === undefined
+        for (var clip = copiedFigure?.parentElement; clip != null && clip !== sendGhost; clip = clip.parentElement) {
+          if (getComputedStyle(clip).overflowY !== 'clip') continue
+          r.send.flying.footerClipped = copiedFigure.getBoundingClientRect().top >= clip.getBoundingClientRect().bottom
+          break
+        }
         // Move the destination without replacing the row. The correction is a
         // separate compositor animation; it starts at the last painted offset.
         var oldTop = sendEcho.getBoundingClientRect().top
@@ -58,23 +74,65 @@
         }, function (reads) { return reads[reads.length - 1].offset === delta || !sendGhost.isConnected }, 'the flight to follow the moved row')
         r.send.correction = { delta: delta, reading: seenCorrection[seenCorrection.length - 1] }
       }
-      // The landing is read the moment it is due, and read again into the report
-      // as it stands there: every step below starts a flight of its own, and a
-      // later reading would report one of those stand-ins instead of this one.
-      // The wait covers the flight's own hold for a settled destination
-      // (send-flight.ts's arrived()) on top of the morph and the fade.
-      var landedAt = null
-      for (var wait = 0; wait < 40; wait += 1) {
-        await sleep(50)
-        landedAt = {
-          ghost: document.querySelector('[data-dsh-claude-send-ghost]') !== null,
+      // Each frame belongs to the stand-in or the host row. Typographic
+      // differences remain visible even if both copies sit on the same box.
+      var landingReadings = await probe.until(function () {
+        return {
+          ghost: sendGhost?.isConnected === true,
           hidden: sendEcho.hasAttribute('data-dsh-claude-send-flight'),
           visibility: getComputedStyle(sendEcho).visibility,
         }
-        if (landedAt.ghost === false) break
+      }, function (reads) { return !reads[reads.length - 1].ghost }, 'the stand-in to hand over to the host row')
+      r.send.landed = {
+        ...landingReadings[landingReadings.length - 1],
+        overlap: landingReadings.some(function (reading) { return reading.ghost && reading.visibility !== 'hidden' }),
       }
-      r.send.landed = landedAt
       sendEcho.remove()
+
+      // While the transcript glides from an earlier reading position, its
+      // measured destination can be behind the composer. Let this target
+      // stand there until the travel is complete, then move it into view.
+      var originTop = sendCard.getBoundingClientRect().top
+      sendInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+      var coveredEcho = sendEcho.cloneNode(true)
+      coveredEcho.style.top = '0'
+      sendFlow.appendChild(coveredEcho)
+      // The tail pin is followed by a compositor offset after take-off (D95).
+      // Move the row once the original trajectory is already in flight.
+      var coveredGhost = null
+      await probe.until(function () {
+        coveredGhost = document.querySelector('[data-dsh-claude-send-ghost]')
+        return coveredGhost !== null
+      }, function (reads) { return reads.at(-1) }, 'the second flight to take off')
+      var fieldBox = sendDraft.getBoundingClientRect()
+      coveredEcho.style.top = fieldBox.bottom + fieldBox.height - coveredEcho.getBoundingClientRect().top + 'px'
+      var coveredReading = await probe.until(function () {
+        var mover = coveredGhost?.firstElementChild
+        var shell = mover?.children[1]
+        return {
+          finished: mover?.getAnimations().some(function (motion) { return motion.playState === 'finished' }),
+          aboveField: shell?.getBoundingClientRect().bottom <= sendDraft.getBoundingClientRect().top + 1,
+          belowOrigin: shell?.getBoundingClientRect().top > originTop + 1,
+          belowField: coveredEcho.getBoundingClientRect().top > sendDraft.getBoundingClientRect().bottom,
+          hidden: getComputedStyle(coveredEcho).visibility === 'hidden',
+        }
+      }, function (reads) { return reads[reads.length - 1].finished === true }, 'the covered target flight to finish travelling')
+      // Keep the destination covered past the 500ms correction ceiling. The
+      // longer handover window must protect the words until the row returns.
+      var travelEnd = performance.now()
+      var holding = await probe.until(function () {
+        return coveredGhost.isConnected && getComputedStyle(coveredEcho).visibility === 'hidden'
+      }, function (reads) { return !reads.at(-1) || performance.now() - travelEnd > 500 }, 'the covered handover window')
+      r.send.covered = {
+        ...coveredReading.at(-1),
+        hidden: holding.every(Boolean),
+        dipped: coveredReading.some(function (reading) { return reading.belowOrigin }),
+      }
+      coveredEcho.style.top = '0'
+      await probe.until(function () {
+        return !coveredGhost.isConnected && getComputedStyle(coveredEcho).visibility === 'visible'
+      }, function (reads) { return reads[reads.length - 1] === true }, 'the uncovered row to take over from the flight')
+      coveredEcho.remove()
       // The plate (send-morph.ts's shell). The shape carries the destination
       // bubble's own fill from the first frame: a fill of its own that has to be
       // grown out to meet the shape shows the page through the shape until it
@@ -132,14 +190,9 @@
       }
       r.send.plate = { frames: plateFrames, wrong: plateWrong, light: plateLight }
       plateEcho.remove()
-      // The flight holds the row until the stand-in has stood on it for a few
-      // frames and the row itself has held still (send-flight.ts's arrived()),
-      // so the landing is later than the flight's own length.
+      // The host can remove the echo before the real row mounts. Keep the
+      // stand-in visible through that gap, then hand over once the row returns.
       await sleep(1500)
-      // The hand-over (send-flight.ts's land). The host can take the echo away
-      // before the real row mounts; fading then carries the reader's message
-      // into the page and puts it back when the row arrives, so the stand-in
-      // holds until there is a row to land on.
       if (sendInput !== null) sendInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
       await sleep(50)
       var holdEcho = document.createElement('div')
@@ -238,6 +291,7 @@
       growRow.remove()
       window.__pushForm({ messageEnter: 'flight' })
       await sleep(150)
+      footerFigure.remove()
       sendFlow.remove()
     })
   })

@@ -6,10 +6,10 @@ import { startMorph } from './send-morph'
 import { currentRow, lastUserRow, takeFreshEcho, touchesUserRow } from './send-rows'
 import { watchGrowEnter } from './send-grow'
 import { CHAT_FLIGHT_MS, CHAT_LANDING_MS } from './send-shape'
-import { snapshotComposer } from './send-snapshot'
-import { CHAT_FLOW_SELECTOR, COMPOSER_CARD_SELECTOR, CONVERSATION_SCROLL_SELECTOR, SUBMISSION_ECHO_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { CHAT_SEND_GHOST_ATTR, snapshotComposer } from './send-snapshot'
+import { CHAT_FLOW_SELECTOR, COMPOSER_CARD_SELECTOR, SUBMISSION_ECHO_SELECTOR } from '@dsh-claude-style/contracts/dom'
 import { conversationColumn, userBubble } from '@dsh-claude-style/engine/chat-dom'
-import { findComposerInput } from '@dsh-claude-style/engine/host'
+import { findComposerCard, findComposerInput } from '@dsh-claude-style/engine/host'
 import { motionEase } from '../../shared/motion'
 import { inPageBox, pageViewport } from '../../shared/page-zoom'
 import type { HostContext } from '@dsh-claude-style/engine/host'
@@ -22,13 +22,14 @@ import type { ComposerSnapshot } from './send-snapshot'
 interface SendOrigin {
   capturedAt: number
   snapshot: ComposerSnapshot
+  card: HTMLElement
 }
 
 interface Takeoff {
   draft: SendOrigin
   previous: HTMLElement | null
   hidden: HTMLElement
-  destination: { bubble: HTMLElement, box: ReturnType<typeof inPageBox> } | null
+  destination: { bubble: HTMLElement, box: DOMRect } | null
 }
 
 interface Offset {
@@ -49,35 +50,27 @@ interface Flight {
   offset: Offset
   correction: Correction | null
   previous: HTMLElement | null
-  hidden: HTMLElement | null
-  landing: boolean
-  /** Whether the flight is holding for a row to land on (see land()). */
+  hidden: HTMLElement
+  /** Take-off edge, used while the host swaps composer cards. */
+  originTop: number
+  card: HTMLElement
+  visibleSince: number | null
+  /** Whether the rescue timer has been extended for a missing row. */
   waiting: boolean
-  /** Frames the stand-in and the row have both held still for (see arrived()). */
-  stable: number
-  /** The row's own box last frame, what `held` in arrived() compares against. */
-  rowTop: number | null
-  rowHeight: number
-  /** When the stand-in first stood close enough to the row to end the wait early (arrived()). */
-  nearAt: number | null
-  /** When the flight's own animation ended, the start of the wait's hard ceiling (arrived()). */
+  /** When the flight's own animation ended, the start of the wait's ceiling. */
   endedAt: number | null
-  landedRow: HTMLElement | null
-  bubble: HTMLElement | null
-  /** This frame's layout reading, taken in the pass's read phase (D40). */
-  measure: FlightMeasure | null
 }
 
 /** What a flight frame reads and then writes: taken once, in the read phase. */
 interface FlightMeasure {
   /** The stand-in's box, null when the shell is gone. */
   shell: DOMRect | null
-  /** The row the stand-in is landing on this frame. */
-  bubble: HTMLElement | null
-  /** That row's viewport box, the one arrival is judged in. */
-  rect: DOMRect | null
-  /** The same box in the page's own pixels, what the stand-in is placed by. */
-  box: ReturnType<typeof inPageBox> | null
+  /** The destination's viewport box, the one arrival is judged in. */
+  rect: DOMRect
+  /** The same box in page pixels, kept above the composer while the row is covered. */
+  target: DOMRect
+  /** Whether the destination itself is clear of the composer. */
+  uncovered: boolean
 }
 
 /** The origin is only trusted this long: an echo that appears later than this is not this submission's. */
@@ -97,19 +90,11 @@ export const CHAT_HANDOVER_WAIT_MS = 2500
 /** Only an echo inside the chat flow counts: one waiting in the queue dock is another transition, not this one. */
 export const CHAT_ECHO_SELECTOR = CHAT_FLOW_SELECTOR + ' ' + SUBMISSION_ECHO_SELECTOR
 
-/** Require subpixel agreement before exposing the real row beneath the stand-in. */
-export const CHAT_ARRIVED_PX = 0.5
+/** Allow the small difference between the independently typeset stand-in and real row. */
+const CHAT_ARRIVED_PX = 3
 
-/** At this gap, a bounded near-arrival wait may replace exact stillness. */
-export const CHAT_ARRIVED_NEAR_PX = 3
-
-/** Bound the stillness wait so scrolling or streaming cannot hide the row indefinitely. */
-export const CHAT_ARRIVED_CEILING_MS = 500
-
-/** Require several stable frames because host layout changes are observed one frame later. */
-export const CHAT_ARRIVED_FRAMES = 8
-
-/** A settled user row. It and the echo row are two faces of one component, a level apart (send-rows.ts). */
+/** Bound the correction wait so ongoing scroll or layout changes cannot hide a row indefinitely. */
+const CHAT_ARRIVED_CEILING_MS = 500
 
 /** What the rest of the skin reads off the entrance (ui.chatSend). */
 export interface ChatSendHandle extends FeatureHandle {
@@ -145,12 +130,9 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     const entering = flight ?? takeoff
     if (entering === null || !touchesUserRow(records)) return
     const row = currentRow(entering.previous)
-    if (row === null || row === entering.hidden || row === flight?.landedRow) return
-    // Once the fade exposes the real row, a replacement keeps it visible and
-    // drops the old overlay in that same batch, before their boxes can diverge.
-    if (flight?.landing === true) return settle()
-    if (entering.hidden !== null) showRow(entering.hidden)
-    hideRow(row)
+    if (row === null || row === entering.hidden) return
+    entering.hidden.removeAttribute(CHAT_FLYING_ATTR)
+    row.setAttribute(CHAT_FLYING_ATTR, '')
     entering.hidden = row
   }
   /** Stops the row watch; set only while a flight is in the air. */
@@ -160,172 +142,56 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     stopRowWatch = null
   }
 
-/* Hold until a real row exists, then snap to it and crossfade. The fade bridges compositor
-   greyscale text and the page's subpixel text without a visible weight change. */
-  const land = (gap: number) => {
-    const activeFlight = flight
-    if (activeFlight === null || activeFlight.landing) return
-    const row = activeFlight.hidden
-    if (row === null || !row.isConnected) {
-      // One re-arm only: this runs every frame, and the wait is the page's
-      // last resort rather than a per-frame timer.
-      if (!activeFlight.waiting) {
-        activeFlight.waiting = true
-        window.clearTimeout(rescue)
-        rescue = window.setTimeout(settle, CHAT_HANDOVER_WAIT_MS)
-      }
-      return
-    }
-    // A constantly moving target can hit the deadline. Reveal it once without
-    // crossfading two positions on the screen.
-    if (gap >= CHAT_ARRIVED_NEAR_PX) return settle()
-    activeFlight.landing = true
-    showRow(row)
-    activeFlight.hidden = null
-    activeFlight.landedRow = row
-    // The stand-in is put exactly on the row in this frame. arrived() has just
-    // said the two are within a pixel or two, and this fade is the only thing
-    // between the reader and the real row: a stand-in that is a few pixels out is
-    // a second copy of the same message drifting over it.
-    followTarget(activeFlight, true)
-    const fade = activeFlight.morph.wrapper.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: CHAT_LANDING_MS,
-      easing: motionEase('--dsh-claude-ease-out'),
-      fill: 'forwards',
-    })
-    activeFlight.morph.animations.push(fade)
-    // The handler rather than the `finished` promise: settling cancels this
-    // animation, and a cancelled animation rejects its promise.
-    fade.onfinish = () => {
-      if (flight === activeFlight) settle()
-    }
-  }
-
-/* Require close geometry and several stable frames because the host can keep moving the row.
-   Near-arrival and post-animation ceilings prevent indefinite hiding; land() snaps before fading. */
-  const arrivalGap = (value: Flight): number | null => {
-    const row = value.hidden
-    const bubble = value.bubble
-    if (row === null || bubble === null) return null
-    const shell = value.morph.shell
-    if (shell === null) return null
-    // The stand-in's own box is read here, not taken from the frame's read
-    // phase: the normalising frame changes that box between the two phases, and
-    // an arrival judged on the box before it lands early. This runs only once
-    // the flight's own animation has finished, not every frame.
-    const here = shell.getBoundingClientRect()
-    const there = bubble.getBoundingClientRect()
-    // A row with no box yet is not somewhere to land: hold, as land() does.
-    if (there.width === 0) return null
-    const gap = Math.max(Math.abs(here.top - there.top), Math.abs(here.left - there.left), Math.abs(here.height - there.height))
-    // The host's follow pins the tail on every growth while a turn streams, so
-    // the row rides up the screen each frame without moving in the transcript
-    // (D95). Judging its stillness by the screen top would reset the stable
-    // count every frame and hold the flight open for the whole ceiling. Read
-    // the row's own place in layout space
-    // instead: the scroll offset is added back, in the page's own pixels, so
-    // only a real move or rewrap of the row breaks the stillness.
-    const scroller = row.closest(CONVERSATION_SCROLL_SELECTOR)
-    const layoutTop = inPageBox(there).top + (scroller === null ? 0 : scroller.scrollTop)
-    const held = value.rowTop !== null
-      && Math.abs(layoutTop - value.rowTop) < CHAT_ARRIVED_PX
-      && Math.abs(there.height - value.rowHeight) < CHAT_ARRIVED_PX
-    value.rowTop = layoutTop
-    value.rowHeight = there.height
-    if (gap >= CHAT_ARRIVED_NEAR_PX) {
-      value.nearAt = null
-      value.stable = 0
-    } else {
-      if (gap < CHAT_ARRIVED_PX && held) {
-        value.stable += 1
-        if (value.stable >= CHAT_ARRIVED_FRAMES) return gap
-      } else {
-        value.stable = 0
-      }
-      const now = performance.now()
-      if (value.nearAt === null) value.nearAt = now
-      if (now - value.nearAt >= CHAT_ARRIVED_CEILING_MS) return gap
-    }
-    const ended = value.endedAt
-    return ended !== null && performance.now() - ended >= CHAT_ARRIVED_CEILING_MS ? gap : null
-  }
-
-  /** Land: release the real row first, then drop the stand-in. Reversed, a blank flashes. */
-  /** Every stand-in this installer made and every row it hid: one per flight, and none left behind. */
-  const ghosts = new Set<HTMLElement>()
-  const flyingRows = new Set<HTMLElement>()
-  const hideRow = (row: HTMLElement) => {
-    row.setAttribute(CHAT_FLYING_ATTR, '')
-    flyingRows.add(row)
-  }
-  const showRow = (row: HTMLElement) => {
-    row.removeAttribute(CHAT_FLYING_ATTR)
-    flyingRows.delete(row)
-  }
-
   const settle = () => {
     const activeFlight = flight
+    const row = activeFlight?.hidden ?? takeoff?.hidden
     flight = null
     takeoff = null
     unwatchRows()
     window.clearTimeout(rescue)
     rescue = 0
-    // One stand-in per send: anything an earlier flight left (a second send that
-    // overtook it, a hand-over that never settled) goes here, and no row stays
-    // hidden behind it. A flight starting now has neither yet — this runs first.
-    for (const ghost of ghosts) ghost.remove()
-    ghosts.clear()
-    for (const row of flyingRows) row.removeAttribute(CHAT_FLYING_ATTR)
-    flyingRows.clear()
+    // Release the real row and remove the stand-in in the same paint. Their text
+    // can differ in wrapping or baseline even on matching boxes.
+    activeFlight?.morph.wrapper.remove()
+    row?.removeAttribute(CHAT_FLYING_ATTR)
     if (activeFlight === null) return
-    if (activeFlight.hidden !== null) showRow(activeFlight.hidden)
-    // Remove before cancelling: cancellation can otherwise paint the compositor's initial halo for one frame.
-    activeFlight.morph.wrapper.remove()
-    ghosts.delete(activeFlight.morph.wrapper)
     activeFlight.correction?.animation.cancel()
     for (const animation of activeFlight.morph.animations) animation.cancel()
   }
 
-/* One task a frame: the read phase takes the frame's reading, the write phase
-   places the stand-in from it. A fresh task each time, as a task object cannot
-   be requested while the previous one is still queued — a second send while a
-   flight is in the air would then lose its loop and leave the stand-in behind. */
-  const requestFlightFrame = () => {
+  const requestFlightFrame = (activeFlight: Flight) => {
+    let measured: FlightMeasure | null = null
+    let progress = 0
     requestFrame({
       read() {
-        const activeFlight = flight
-        if (activeFlight !== null) activeFlight.measure = measureFlight(activeFlight)
+        if (flight !== activeFlight) return
+        progress = activeFlight.morph.progress()
+        measured = measureFlight(activeFlight, progress >= 1)
       },
       write() {
-        tick()
+        if (flight !== activeFlight) return
+        activeFlight.morph.compact(progress)
+        if (measured !== null) followTarget(activeFlight, measured.target)
+        if (progress >= 1) {
+          const now = performance.now()
+          activeFlight.endedAt ??= now
+          if (measured === null || !measured.uncovered) {
+            // A missing or covered destination cannot take the visible words.
+            // The rescue stays bounded even if the row never comes into view.
+            activeFlight.visibleSince = null
+            if (!activeFlight.waiting) {
+              activeFlight.waiting = true
+              window.clearTimeout(rescue)
+              rescue = window.setTimeout(settle, CHAT_HANDOVER_WAIT_MS)
+            }
+          } else {
+            activeFlight.visibleSince ??= now
+            if (arrived(measured) || now - activeFlight.visibleSince >= CHAT_ARRIVED_CEILING_MS) return settle()
+          }
+        }
+        requestFlightFrame(activeFlight)
       },
     })
-  }
-
-/* Per frame only normalize and follow the destination; row replacement stays in the observer.
-   Displacement and shape remain shared compositor keyframe runs so main-thread stalls cannot separate them. */
-  const tick = () => {
-    const activeFlight = flight
-    if (activeFlight === null) return
-    // Every read this frame needed was taken in the read phase, before any
-    // feature wrote: reading here would force a style recalculation each frame
-    // of the flight (D40).
-    const u = activeFlight.morph.progress()
-    activeFlight.morph.compact(u)
-    if (activeFlight.endedAt === null && u >= 1) activeFlight.endedAt = performance.now()
-    if (!activeFlight.landing) {
-      followTarget(activeFlight)
-      const gap = u >= 1 ? arrivalGap(activeFlight) : null
-      if (gap !== null) land(gap)
-    } else {
-      // Through the fade the stand-in is pinned to the row: read and write in the
-      // same task, so no frame of lag. The row has settled by then — arrived()
-      // waits for that — but the host can still move it a few pixels (the
-      // transcript gliding to its tail), and a stand-in left a few pixels short
-      // uncovers the row's own foot, which reads as a line under the message.
-      followTarget(activeFlight, true)
-    }
-    requestFlightFrame()
   }
 
   /** Mount the stand-in for the row already masked by the before-paint watch. */
@@ -339,7 +205,6 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     const morph = startMorph(draft.snapshot, bubble, box, bubble.hasAttribute(MESSAGE_FOLD_ATTR))
     if (morph === null) return settle()
     takeoff = null
-    ghosts.add(morph.wrapper)
     flight = {
       morph,
       targetAt: { left: box.left, top: box.top },
@@ -347,20 +212,13 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
       correction: null,
       previous,
       hidden,
-      // Whether the flight has landed and is fading across to the real row, and that row.
-      landing: false,
+      originTop: draft.snapshot.box.top,
+      card: draft.card,
+      visibleSince: null,
       waiting: false,
-      stable: 0,
-      rowTop: null,
-      rowHeight: 0,
-      nearAt: null,
       endedAt: null,
-      landedRow: null,
-      bubble,
-      measure: null,
     }
-    // The flight compacts the card and follows the destination's layout: write phase (D40).
-    requestFlightFrame()
+    requestFlightFrame(flight)
   }
 
   /**
@@ -395,9 +253,9 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     settle()
     const entry: Takeoff = { draft, previous: lastUserRow(), hidden: echo, destination: null }
     takeoff = entry
-    hideRow(echo)
+    echo.setAttribute(CHAT_FLYING_ATTR, '')
     stopRowWatch = subscribeMutations(document.body, { childList: true, subtree: true, beforePaint: true }, onRowRecords)
-    rescue = window.setTimeout(settle, CHAT_FLIGHT_MS + CHAT_LANDING_MS + CHAT_RESCUE_MARGIN_MS)
+    rescue = window.setTimeout(settle, CHAT_FLIGHT_MS + CHAT_RESCUE_MARGIN_MS)
     requestFrame({
       read() {
         if (takeoff !== entry) return
@@ -405,8 +263,8 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
         if (bubble === null) return
         const rect = bubble.getBoundingClientRect()
         if (rect.width === 0) return
-        const box = inPageBox(rect)
         const card = draft.snapshot.box
+        const box = visibleTarget(inPageBox(rect), composerTop(draft, card.top))
         const viewport = pageViewport()
         if (sameScreen(card.left, box.left, viewport.width) && sameScreen(card.top, box.top, viewport.height)) {
           entry.destination = { bubble, box }
@@ -434,7 +292,7 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     if ((input.textContent ?? '').trim() === '') return
     const snapshot = snapshotComposer(input, card)
     if (snapshot === null) return
-    origin = { capturedAt: performance.now(), snapshot }
+    origin = { capturedAt: performance.now(), snapshot, card }
     if (stopEchoWatch === null) stopEchoWatch = subscribeMutations(document.body, { childList: true, subtree: true, beforePaint: true }, onEchoRecords)
   }
 
@@ -479,10 +337,8 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
 
   /**
    * Whether the reader's message is still taking its place: pressed and its
-   * echo due, a flight in the air (through its landing fade) or the row growing
-   * where it landed. The follow (features/chat-follow) reads this: through it
-   * the slide carries the tail growth the message's arrival brings, and the
-   * stand-in follows the row's box with that offset in it (measureFlight).
+   * echo due, a flight in the air or the row growing where it landed. The follow
+   * uses this to carry the message's tail growth while it takes its place (D95).
    */
   ui.chatSend = {
     isEntering: () => takeoff !== null || flight !== null || grow.entering() || performance.now() - pressedAt < CHAT_ORIGIN_TTL_MS,
@@ -494,8 +350,8 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     followRow: () => {
       const activeFlight = flight
       if (activeFlight === null) return
-      activeFlight.measure = measureFlight(activeFlight)
-      followTarget(activeFlight, activeFlight.landing)
+      const measured = measureFlight(activeFlight, false)
+      if (measured !== null) followTarget(activeFlight, measured.target)
     },
   }
 
@@ -512,36 +368,41 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   }
 }
 
-/**
- * Take one frame's layout reading: the stand-in's box and the row it is landing
- * on, resolved the way the destination is followed. Read in the pass's read
- * phase; the write phase only places the stand-in from this.
- */
-export function measureFlight(value: Flight): FlightMeasure {
-  let bubble = value.bubble
-  if (value.hidden !== null) {
-    const held = userBubble(value.hidden)
-    if (held !== null) bubble = held
+function composerTop(owner: SendOrigin | Flight, originTop: number) {
+  if (!owner.card.isConnected) {
+    const replacement = findComposerCard()
+    if (replacement === null || replacement.closest(`[${CHAT_SEND_GHOST_ATTR}]`) !== null) return originTop
+    owner.card = replacement
   }
-  let rect = bubble === null ? null : bubble.getBoundingClientRect()
-  // A row the flight holds can leave the document while the stand-in still
-  // flies (the echo becoming the real row); its box reads zero there, and the
-  // destination is taken from the row on the page by the rule the row watch uses.
-  if (rect !== null && rect.width === 0) {
-    const row = currentRow(value.previous) ?? value.landedRow
-    const fresh = row === null ? null : userBubble(row)
-    if (fresh !== null && fresh !== bubble) {
-      bubble = fresh
-      rect = fresh.getBoundingClientRect()
-    }
-  }
-  const shell = value.morph.shell === null ? null : value.morph.shell.getBoundingClientRect()
-  return {
-    shell,
-    bubble,
-    rect,
-    box: rect === null || rect.width === 0 ? null : inPageBox(rect),
-  }
+  const box = owner.card.getBoundingClientRect()
+  return box.width === 0 ? originTop : inPageBox(box).top
+}
+
+/** The follow slide can draw a new row below the composer for a few frames (D95). */
+function visibleTarget(box: DOMRect, fieldTop: number, height = box.height) {
+  const top = Math.min(box.top, fieldTop - height)
+  return top !== box.top ? new DOMRect(box.left, top, box.width, box.height) : box
+}
+
+/** Read one frame's geometry before writing the correction (D40). */
+function measureFlight(value: Flight, checkArrival: boolean): FlightMeasure | null {
+  if (!value.hidden.isConnected) return null
+  const bubble = userBubble(value.hidden)
+  if (bubble === null) return null
+  const rect = bubble.getBoundingClientRect()
+  if (rect.width === 0 || rect.height === 0) return null
+  const box = inPageBox(rect)
+  const shell = checkArrival ? value.morph.shell.getBoundingClientRect() : null
+  const fieldTop = composerTop(value, value.originTop)
+  const height = shell === null ? box.height : Math.max(box.height, inPageBox(shell).height)
+  return { shell, rect, target: visibleTarget(box, fieldTop, height), uncovered: box.bottom <= fieldTop }
+}
+
+function arrived({ shell, rect }: FlightMeasure) {
+  return shell !== null && Math.max(
+    Math.abs(shell.left - rect.left), Math.abs(shell.top - rect.top),
+    Math.abs(shell.right - rect.right), Math.abs(shell.bottom - rect.bottom),
+  ) < CHAT_ARRIVED_PX
 }
 
 function translate(offset: Offset): string {
@@ -562,16 +423,15 @@ function currentOffset(value: Flight): Offset {
 }
 
 /** Retarget the outer layer; the mover and its shape keep their original clock. */
-export function followTarget(value: Flight, snap = false) {
-  const measured = value.measure ?? measureFlight(value)
-  const { bubble, box } = measured
-  if (bubble === null || box === null) return
-  value.bubble = bubble
-  const next = { x: box.left - value.targetAt.left, y: box.top - value.targetAt.top }
-  const unchanged = next.x === value.offset.x && next.y === value.offset.y
-  if (unchanged && (!snap || value.correction === null)) return
+function followTarget(value: Flight, box: DOMRect) {
+  // The column temporarily moves the pinned row down before it glides up
+  // (D95). A downward correction runs faster than the take-off and would
+  // push the bubble below the draft. Follow any remaining drop after travel.
+  const dy = box.top - value.targetAt.top
+  const next = { x: box.left - value.targetAt.left, y: value.endedAt === null ? Math.min(0, dy) : dy }
+  if (next.x === value.offset.x && next.y === value.offset.y) return
   const wrapper = value.morph.wrapper
-  const from = snap ? next : currentOffset(value)
+  const from = currentOffset(value)
   value.correction?.animation.cancel()
   value.correction = null
   value.offset = next

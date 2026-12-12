@@ -1,5 +1,5 @@
 import { QUIET_ATTR } from '../../constants'
-import { CHAT_CHROME_GONE_AT, CHAT_CHROME_MIN_SCALE, CHAT_FLIGHT_MS, CHAT_HALO_GONE_AT, CHAT_MIN_REVERSE_DIVISOR, CHAT_MORPH_END, CHAT_SHAPE_SAMPLES, chatSendCornerRadius, chatSendMorphProgress, chatSendRiseProgress, chatSendShadowSpread, chatSendStepOpacity, chatSendTextLayer, chatSendTextWindows } from './send-shape'
+import { CHAT_CHROME_GONE_AT, CHAT_CHROME_MIN_SCALE, CHAT_FLIGHT_MS, CHAT_HALO_GONE_AT, CHAT_MIN_REVERSE_DIVISOR, CHAT_MORPH_END, CHAT_SHAPE_SAMPLES, CHAT_TEXT_PROPERTIES, chatSendCornerRadius, chatSendMorphProgress, chatSendRiseProgress, chatSendShadowSpread, chatSendStepOpacity, chatSendTextLayer, chatSendTextWindows } from './send-shape'
 import type { ShapeSample } from './send-shape'
 import { CHAT_SEND_GHOST_ATTR, CHAT_SEND_LINK_ATTR, chatSendGhostHost, chatSendOpaque, chatSendPixel } from './send-snapshot'
 import type { ComposerSnapshot } from './send-snapshot'
@@ -93,10 +93,6 @@ export function startMorph(snapshot: ComposerSnapshot, bubble: HTMLElement, end:
   const style = window.getComputedStyle(bubble)
   const W0 = start.width
   const H0 = start.height
-  // A self-sizing bubble flies to its settled border-box width so a growing row
-  // does not break CJK words one character early; a folded bubble keeps its cap.
-  const settledWidth = capped ? end.width : maxContentWidthOf(bubble)
-  const W1 = settledWidth > 0 ? settledWidth : end.width
   // Reread the growing row so the stand-in covers its full final height.
   const H1 = Math.max(end.height, inPagePixels(bubble.getBoundingClientRect().height))
   const R0 = snapshot.radius
@@ -107,6 +103,16 @@ export function startMorph(snapshot: ComposerSnapshot, bubble: HTMLElement, end:
     right: chatSendPixel(style.borderRightWidth) + chatSendPixel(style.paddingRight),
     lineHeight: chatSendPixel(style.lineHeight),
   }
+  const bottomPadding = chatSendPixel(style.paddingBottom) + chatSendPixel(style.borderBottomWidth)
+  const fill = chatSendOpaque(style.backgroundColor, window.getComputedStyle(chatSendGhostHost()).backgroundColor)
+  const mask = style.maskImage
+  // Finish live style reads before the layout probes mount and unmount (D40).
+  const textProperties = new Map(CHAT_TEXT_PROPERTIES.map(name => [name, style.getPropertyValue(name)]))
+  const textStyle = { getPropertyValue: (name: string) => textProperties.get(name) ?? '' }
+  // A self-sizing bubble flies to its settled border-box width so a growing row
+  // does not break CJK words one character early; a folded bubble keeps its cap.
+  const settledWidth = capped ? end.width : maxContentWidthOf(bubble)
+  const W1 = settledWidth > 0 ? settledWidth : end.width
   // A message the fold holds carries its own words from the first frame, at the place
   // the row will hold them: the composer's draft, with its own inset and its own scroll,
   // belongs to the flight that takes off as the card.
@@ -140,14 +146,12 @@ export function startMorph(snapshot: ComposerSnapshot, bubble: HTMLElement, end:
   shell.style.cssText = 'position:absolute;left:0;top:0;overflow:hidden;transform-origin:0 0;will-change:transform'
   shell.style.width = boxWidth + 'px'
   shell.style.height = boxHeight + 'px'
-  // Keep an opaque destination fill on the visible shell from the first frame; an animated inner
-  // fill could lag the shape and translucent fill would composite twice during landing.
-  shell.style.backgroundColor = chatSendOpaque(style.backgroundColor, window.getComputedStyle(chatSendGhostHost()).backgroundColor)
+  // Give the shell the destination's painted fill from the first frame.
+  shell.style.backgroundColor = fill
   // The shape carries the destination's own edge as well: a bubble the fold holds
-  // softens its bottom with a mask, and the stand-in is that bubble until it lands. A
-  // bubble nothing holds computes to `none`, which writes nothing.
-  shell.style.setProperty('mask-image', style.maskImage)
-  shell.style.setProperty('-webkit-mask-image', style.maskImage)
+  // softens its bottom with a mask, and the stand-in is that bubble until it lands.
+  shell.style.setProperty('mask-image', mask)
+  shell.style.setProperty('-webkit-mask-image', mask)
   for (const [name, value] of snapshot.context) shell.style.setProperty(name, value)
   // Shell scales and clips; scaler applies the reciprocal so content stays visually unchanged.
   // Both share the displacement's compositor timeline and therefore stall together.
@@ -163,6 +167,15 @@ export function startMorph(snapshot: ComposerSnapshot, bubble: HTMLElement, end:
   // Recreate ancestor selector matching with display:contents links around the clone only.
   // These links create no boxes or containing blocks; null ancestors leave the clone on the shell.
   let cloneHost: HTMLElement = scaler
+  if (snapshot.clipped) {
+    // This clip stays at the captured field edge even if a wrapping bubble
+    // grows taller. The toolbar below the field stays on the real composer.
+    const clip = document.createElement('div')
+    clip.style.cssText = 'position:absolute;inset:0 0 auto;overflow:clip'
+    clip.style.height = H0 + 'px'
+    scaler.appendChild(clip)
+    cloneHost = clip
+  }
   for (const mark of snapshot.ancestors ?? []) {
     const link = document.createElement(mark.tag)
     // Ancestor-class rules may be !important; a boxed link would become the clone's containing block.
@@ -184,11 +197,10 @@ export function startMorph(snapshot: ComposerSnapshot, bubble: HTMLElement, end:
   // The words: laid out at every width along the way first, then grouped into
   // steps by equal breaks and one line-height notch. The first step is the
   // draft inside the cloned card itself; every other is a layer of its own.
-  const bottomPadding = chatSendPixel(style.paddingBottom) + chatSendPixel(style.borderBottomWidth)
-  const windows = chatSendTextWindows(bubble, style, samples, to.lineHeight, bottomPadding, H0, H1, capped)
+  const windows = chatSendTextWindows(bubble, textStyle, samples, to.lineHeight, bottomPadding, H0, H1, capped)
   const draftWindow = windows[0]
   const layers = windows.slice(1).map((window) => {
-    const layer = chatSendTextLayer(bubble, style)
+    const layer = chatSendTextLayer(bubble, textStyle)
     layer.style.width = window.width + 'px'
     layer.style.lineHeight = window.lineHeight + 'px'
     scaler.appendChild(layer)

@@ -90,6 +90,9 @@ async function sampledSend(page, lines) {
   await page.waitForTimeout(100)
   await page.keyboard.press('Enter')
   await page.waitForSelector(HOST.running, { state: 'attached', timeout: 20000 })
+  // The previous turn already has a footer, and there can be a gap between
+  // this turn's status appearing and its first streaming phase (D92).
+  await page.waitForSelector(HOST.running, { state: 'detached', timeout: 90000 })
   await waitForTurn(page)
   await page.waitForTimeout(300)
   return page.evaluate(() => window.__sendGlide.stop())
@@ -145,6 +148,9 @@ function readSend(frames) {
 function sendGlideScenario({ check }, messageEnter) {
   return {
     script: 'long',
+    // The end-of-frame sampler owns each send. Avoid a second layout read
+    // of the same moving transcript in the lane's earlier animation callback.
+    trace: false,
     delayMs: 40,
     viewport: { width: 1280, height: 600 },
     patch: ['- id: ui-skin-claude-style', '  config:', `    messageEnter: ${messageEnter}`],
