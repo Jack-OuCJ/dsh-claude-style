@@ -20,6 +20,7 @@ interface FoldSchedule {
   rows(): Iterable<Element>
   read?(rows: readonly Element[]): FoldPressReading | null
   onRows?(rows: readonly Element[]): void
+  onReaderChoice?(row: Element): void
   beginBatch?(): void
   endBatch?(): void
 }
@@ -90,7 +91,9 @@ export function createFoldScheduler(options: FoldSchedule) {
   const stopReader = subscribeFoldReaderEvents(event => {
     if (isChatFoldToggle() || !(event.target instanceof Element)) return
     const row = event.target.closest(options.selector)
-    if (row !== null) touchedIn.set(row, options.phase(row))
+    if (row === null) return
+    touchedIn.set(row, options.phase(row))
+    options.onReaderChoice?.(row)
   }, refresh)
   return {
     add,

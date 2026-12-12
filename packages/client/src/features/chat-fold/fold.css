@@ -100,3 +100,14 @@ body[data-dsh-claude-style][data-dsh-claude-chat-fold] [data-step-process] butto
 body[data-dsh-claude-style][data-dsh-claude-chat-fold] [data-step-process] > [data-step-process-body]:not([hidden]) {
   margin-top: 8px;
 }
+
+/* The host measures the tail before mutation observers run. When the last
+   message is an unanswered process, the first fold pass opens it (D3).
+   Include its body in the initial layout, ignoring the error and action rows. */
+body[data-dsh-claude-style][data-dsh-claude-chat-fold] [data-chat-flow]
+  [data-step-process]:not([data-dsh-claude-process-manual], [data-group-expanded-mode], [hidden]):nth-last-child(1 of
+    [data-step-process], [data-chat-flow-kind]:not([data-chat-flow-kind="turn-error"], [data-chat-flow-kind="turn-tail"])) >
+  [data-step-process-body][hidden="until-found"] {
+  content-visibility: visible;
+  margin-top: 8px;
+}
