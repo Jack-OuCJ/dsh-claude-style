@@ -1,6 +1,7 @@
 import { colorAlpha, colorParts } from '@dsh-claude-style/engine/chat-dom'
 import { COMPOSER_SCROLL_SELECTOR } from '@dsh-claude-style/contracts/dom'
 import { inPageBox } from '../../shared/page-zoom'
+import { COMPOSER_LIVE_ATTR, COMPOSER_LIVE_LAYER } from '../../constants'
 
 /** Capture geometry, styles and a clone before React clears the submitted draft. */
 /** Marks the stand-in while it is on the page. A handle for looking things up; no rule hangs off it. */
@@ -60,26 +61,6 @@ export function chatSendOpaque(color: string, behind: string) {
   return 'rgba(' + mix(0) + ', ' + mix(1) + ', ' + mix(2) + ', ' + Math.round(total * 1000) / 1000 + ')'
 }
 
-/** Find the first filled descendant because card.css may paint the scroll box instead of the card. */
-export function chatSendSurface(card: HTMLElement, cardStyle: CSSStyleDeclaration): { element: HTMLElement, path: number[] } {
-  if (colorAlpha(cardStyle.backgroundColor) > 0) return { element: card, path: [] }
-  const queue = Array.from(card.children)
-  while (queue.length > 0) {
-    const node = queue.shift()
-    if (node === undefined) break
-    if (!(node instanceof HTMLElement)) continue
-    if (colorAlpha(window.getComputedStyle(node).backgroundColor) > 0) {
-      const path: number[] = []
-      for (let walk: HTMLElement = node; walk !== card && walk.parentElement !== null; walk = walk.parentElement) {
-        path.unshift(Array.from(walk.parentElement.children).indexOf(walk))
-      }
-      return { element: node, path }
-    }
-    for (const child of node.children) queue.push(child)
-  }
-  return { element: card, path: [] }
-}
-
 /** Turn the border into a halo ring so hairline and shadow shrink together. */
 export function chatSendSurfaceShadow(style: CSSStyleDeclaration) {
   const parts: string[] = []
@@ -105,6 +86,10 @@ export function chatSendPin(element: HTMLElement, declarations: [string, string]
 
 /** Remove identity and focus hooks listed in CHAT_IDENTITY_ATTRIBUTES. */
 export function chatSendScrub(root: Element) {
+  // The live editor's anchors and preview belong to the draft that is about
+  // to be cleared. Keep just the source text throughout take-off (D115).
+  root.removeAttribute(COMPOSER_LIVE_ATTR)
+  root.querySelector('.' + COMPOSER_LIVE_LAYER)?.remove()
   const all = [root, ...root.querySelectorAll('*')]
   for (const element of all) {
     for (const name of CHAT_IDENTITY_ATTRIBUTES) element.removeAttribute(name)
@@ -122,11 +107,23 @@ export function snapshotComposer(input: HTMLElement, card: HTMLElement) {
   // Every box here is in the page's own pixels — the space the stand-in's
   // styles and animations are read in — while the computed styles already are
   // (shared/page-zoom.ts).
-  const box = inPageBox(card.getBoundingClientRect())
-  if (box.width === 0 || box.height === 0) return null
+  const cardBox = inPageBox(card.getBoundingClientRect())
+  if (cardBox.width === 0 || cardBox.height === 0) return null
   const scroll = input.closest(COMPOSER_SCROLL_SELECTOR)
-  if (scroll === null || scroll.parentElement !== card) return null
+  if (!(scroll instanceof HTMLElement) || scroll.parentElement !== card) return null
   const cardStyle = window.getComputedStyle(card)
+  const scrollStyle = window.getComputedStyle(scroll)
+  const scrollBox = inPageBox(scroll.getBoundingClientRect())
+  // The inline card is a transparent frame around both the painted field and the
+  // toolbar on the canvas below it. Only the field (and attachments above it)
+  // takes off; keep the clone's full layout for controls pinned inside the field.
+  const scrollPaints = colorAlpha(cardStyle.backgroundColor) === 0 && colorAlpha(scrollStyle.backgroundColor) > 0
+  const box = scrollPaints
+    ? new DOMRect(cardBox.left, cardBox.top, cardBox.width, Math.min(cardBox.bottom, scrollBox.bottom) - cardBox.top)
+    : cardBox
+  if (box.height <= 0) return null
+  const surfaceStyle = scrollPaints ? scrollStyle : cardStyle
+  const surfaceBox = scrollPaints ? scrollBox : box
   const inputStyle = window.getComputedStyle(input)
   const inputBox = inPageBox(input.getBoundingClientRect())
   const text = {
@@ -135,9 +132,6 @@ export function snapshotComposer(input: HTMLElement, card: HTMLElement) {
     right: box.right - (inputBox.right - chatSendPixel(inputStyle.borderRightWidth) - chatSendPixel(inputStyle.paddingRight)),
     lineHeight: chatSendPixel(inputStyle.lineHeight),
   }
-  const surface = chatSendSurface(card, cardStyle)
-  const surfaceStyle = surface.element === card ? cardStyle : window.getComputedStyle(surface.element)
-  const surfaceBox = inPageBox(surface.element.getBoundingClientRect())
   const surfaceRect = {
     left: surfaceBox.left - box.left,
     top: surfaceBox.top - box.top,
@@ -156,9 +150,10 @@ export function snapshotComposer(input: HTMLElement, card: HTMLElement) {
     const r = inPageBox(element.getBoundingClientRect())
     return [r.left - box.left, r.top - box.top, r.width, r.height]
   }
+  const withinField = ([, top, width, height]: number[]) => width * height > 0 && top < box.height && top + height > 0
   const collect = (element: Element, path: number[]) => {
-    const width = rectOf(element)[2]
-    const height = rectOf(element)[3]
+    const rect = rectOf(element)
+    const [, , width, height] = rect
     if (width * height === 0) {
       if (window.getComputedStyle(element).display !== 'contents') return
       Array.from(element.children).forEach((child, index) => {
@@ -172,12 +167,12 @@ export function snapshotComposer(input: HTMLElement, card: HTMLElement) {
     })
     if (width >= box.width * 0.9 && groups.length >= 2) {
       Array.from(element.children).forEach((child, index) => {
-        const rect = rectOf(child)
-        if (rect[2] * rect[3] > 0) paths.push({ path: [...path, index], rect })
+        const childRect = rectOf(child)
+        if (withinField(childRect)) paths.push({ path: [...path, index], rect: childRect })
       })
       return
     }
-    paths.push({ path, rect: rectOf(element) })
+    if (withinField(rect)) paths.push({ path, rect })
   }
   Array.from(card.children).forEach((child, index) => {
     if (child !== scroll) collect(child, [index])
@@ -241,7 +236,7 @@ export function snapshotComposer(input: HTMLElement, card: HTMLElement) {
     ['margin', '0px'],
     ['width', box.width + 'px'],
     ['max-width', 'none'],
-    ['height', box.height + 'px'],
+    ['height', cardBox.height + 'px'],
     ['box-sizing', 'border-box'],
     ['transform', 'none'],
     ['float', 'none'],
@@ -253,20 +248,16 @@ export function snapshotComposer(input: HTMLElement, card: HTMLElement) {
   // The draft area's height is pinned: the hero state's minimum height hangs
   // off `.hero .input`, so the clone would collapse once it leaves `.hero`
   // and the toolbar would ride up with it.
-  const scrollBox = inPageBox(scroll.getBoundingClientRect())
   draft.style.height = scrollBox.height + 'px'
   draft.style.minHeight = '0px'
   draft.style.maxHeight = 'none'
-  // The shape's plate is the shell's own background (send-morph.ts), so the
-  // clone's copy of the surface must not paint: left as it is, it covers that
-  // plate for the whole flight and the bubble's fill never shows. The card
-  // element's own copy is already stripped by the pin above; this is the
-  // descendant that really carries the surface (chatSendSurface).
-  const clonedSurface = chatSendElementAt(clone, surface.path)
-  if (clonedSurface !== null && clonedSurface !== clone) {
-    clonedSurface.style.setProperty('background-color', 'transparent', 'important')
-    clonedSurface.style.setProperty('border-color', 'transparent', 'important')
-    clonedSurface.style.setProperty('box-shadow', 'none', 'important')
+  // The shell owns the fill and halo; expose it where the inline draft paints.
+  if (scrollPaints) {
+    chatSendPin(draft, [
+      ['background-color', 'transparent'],
+      ['border-color', 'transparent'],
+      ['box-shadow', 'none'],
+    ])
   }
   const chrome: { element: HTMLElement, rect: number[] }[] = []
   for (const { path, rect } of paths) {
@@ -275,8 +266,9 @@ export function snapshotComposer(input: HTMLElement, card: HTMLElement) {
   }
   return {
     box,
+    clipped: box.height < cardBox.height,
     surface: surfaceRect,
-    radius: chatSendPixel(cardStyle.borderTopLeftRadius),
+    radius: surfaceRect.top > 0 ? chatSendPixel(cardStyle.borderTopLeftRadius) : surfaceRect.radius,
     shadow: chatSendSurfaceShadow(surfaceStyle),
     clone,
     draft,

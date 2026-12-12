@@ -33,7 +33,7 @@ export interface TextWindow {
 /** The effect has one switch; duration comes from the token table (D9). */
 export const CHAT_FLIGHT_MS = motionMs('--dsh-claude-duration-flight')
 
-/** Crossfade the stand-in into the real bubble without leaving two visible copies. */
+/** Ease a correction when the destination moves during the flight (D95). */
 export const CHAT_LANDING_MS = motionMs('--dsh-claude-duration-surface')
 
 /* Horizontal displacement and shape share one curve so the right edge stays inside the column. */
@@ -125,7 +125,7 @@ export function chatSendStepOpacity(from: number, until: number) {
 }
 
 /** Clone content with all typesetting properties so line breaks and glyphs match the real bubble. */
-export function chatSendTextLayer(bubble: Element, style: CSSStyleDeclaration) {
+export function chatSendTextLayer(bubble: Element, style: Pick<CSSStyleDeclaration, 'getPropertyValue'>) {
   const layer = document.createElement('div')
   layer.style.cssText = 'position:absolute;left:0;top:0;margin:0;padding:0;border:0;box-sizing:content-box;will-change:transform,opacity'
   for (const name of CHAT_TEXT_PROPERTIES) layer.style.setProperty(name, style.getPropertyValue(name))
@@ -140,7 +140,7 @@ export function chatSendTextLayer(bubble: Element, style: CSSStyleDeclaration) {
 /* Group equal line-box layouts into steps using an isolated probe. Keep each height on the
    composer-to-row floor; reread destinationHeight because early samples may catch a growing row.
    For folded messages, preserve the capped box and clip excess words throughout. */
-export function chatSendTextWindows(bubble: Element, style: CSSStyleDeclaration, samples: ShapeSample[], finalLineHeight: number, bottomPadding: number, fromHeight: number, destinationHeight: number, held = false) {
+export function chatSendTextWindows(bubble: Element, style: Pick<CSSStyleDeclaration, 'getPropertyValue'>, samples: ShapeSample[], finalLineHeight: number, bottomPadding: number, fromHeight: number, destinationHeight: number, held = false) {
   const probeHost = document.createElement('div')
   // Marked quiet: the probe is built, measured and removed inside this call,
   // and the shared scheduler must not read that as a change worth a pass

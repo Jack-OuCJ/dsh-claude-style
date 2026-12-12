@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-12",
+  "group": "fixes",
+  "order": 0,
+  "external": true,
+  "zh": "修复长对话发送时历史记录突然跳动、输入框底栏和气泡文字短暂重叠的问题。上翻后发送消息，气泡也会留在输入框上方",
+  "en": "Keep the conversation gliding when sending in a long chat, prevent the toolbar and message text from appearing twice, and keep the outgoing bubble above the composer after scrolling up"
+}

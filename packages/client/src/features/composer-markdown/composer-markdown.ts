@@ -10,13 +10,12 @@ import { observeSizeGroup, subscribeMutations } from '@dsh-claude-style/engine/b
 import { requestFrame } from '@dsh-claude-style/engine/frame'
 import { findComposerInput, observeComposerCards } from '@dsh-claude-style/engine/host'
 import { mountStylesheet, rewriteStylesheet } from '@dsh-claude-style/engine/stylesheet'
-import { COMPOSER_LIVE_ATTR, COMPOSER_LIVE_PLUGIN_CSS, COMPOSER_LIVE_STYLE_ID, PACKAGE_NAME } from '../../constants'
+import { COMPOSER_LIVE_ATTR, COMPOSER_LIVE_LAYER as LAYER_CLASS, COMPOSER_LIVE_PLUGIN_CSS, COMPOSER_LIVE_STYLE_ID, PACKAGE_NAME } from '../../constants'
 import { renderBlock, splitBlocks } from './blocks'
 import type { DraftBlock, DraftBlocks } from './blocks'
 import { lineAt, readDraftLines } from './lines'
 import type { DraftLine } from './lines'
 
-const LAYER_CLASS = 'dsh-claude-composer-live'
 const BLOCK_CLASS = 'dsh-claude-composer-live-block'
 const GAP_CLASS = 'dsh-claude-composer-live-gap'
 const LAYER_SELECTOR = '.' + LAYER_CLASS
@@ -353,7 +352,10 @@ export function install() {
       read() {
         for (const card of pending) {
           const input = findComposerInput(card)
-          reads.set(card, input === null ? null : readDraft(input))
+          // Inert send snapshots keep the host's styling hooks but have no
+          // editable draft. Rendering them would republish the whole line sheet.
+          const draft = input !== null && (input.isContentEditable || card.closest('[inert]') === null) ? readDraft(input) : null
+          reads.set(card, draft)
         }
       },
       write() {
