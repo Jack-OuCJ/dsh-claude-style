@@ -412,6 +412,9 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
 
   ui.model = {
     sync: syncModelPicker,
+    onComposerMount(card, main) {
+      if (main) labels.reseat(card)
+    },
     // Who the session routes to: the statistics read it to tell the platform's
     // own billing from a provider that settles elsewhere.
     provider() {
