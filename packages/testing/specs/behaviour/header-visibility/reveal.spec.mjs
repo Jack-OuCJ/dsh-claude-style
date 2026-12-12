@@ -141,7 +141,7 @@ export default spec({ page: 'desktop' }, ({ test }) => {
     const rightbarHandle = page.locator(RIGHTBAR_HANDLE)
     const title = header.getByText('Session title', { exact: true })
     const tab = header.getByRole('button', { name: 'View tab' })
-    const moreViews = header.getByRole('button', { name: 'More views' })
+    const moreViews = header.getByRole('button', { name: 'More views', includeHidden: true })
     const action = header.getByRole('button', { name: 'Header action' })
     const corner = header.getByRole('button', { name: 'Right panel' })
     const sessionMenu = header.getByRole('button', { name: 'More actions' })
@@ -154,7 +154,7 @@ export default spec({ page: 'desktop' }, ({ test }) => {
       return Promise.all([title, sessionMenu, tab, moreViews, action, corner].map(locator =>
         locator.evaluate(element => element.checkVisibility({ opacityProperty: true }))))
     }
-    const shown = [true, true, true, true, true, true]
+    const shown = [true, true, true, false, true, true]
     const titleOnly = [true, true, false, false, false, false]
     await header.waitFor()
     const toolbarTabs = header.locator(`[${TAB_STRIP}]`)
@@ -211,14 +211,12 @@ export default spec({ page: 'desktop' }, ({ test }) => {
 
     // The lifted caption controls bridge their 8px horizontal gaps and lower
     // margin down to y = 40 without claiming the top 6px edge or blank drag space.
-    const [tabBox, moreBox, actionBox, cornerBox, menuBox] = await Promise.all([
-      tab.boundingBox(), moreViews.boundingBox(), action.boundingBox(), corner.boundingBox(), sessionMenu.boundingBox(),
+    const [tabBox, actionBox, cornerBox, menuBox] = await Promise.all([
+      tab.boundingBox(), action.boundingBox(), corner.boundingBox(), sessionMenu.boundingBox(),
     ])
     const bandMiddle = actionBox.y + actionBox.height / 2
-    await page.mouse.move((tabBox.x + tabBox.width + moreBox.x) / 2, bandMiddle)
-    t.expectThat.equal(await visibility(), shown, 'the gap between the tablist and More views keeps the controls up')
-    await page.mouse.move((moreBox.x + moreBox.width + actionBox.x) / 2, bandMiddle)
-    t.expectThat.equal(await visibility(), shown, 'the gap between More views and the utilities keeps the controls up')
+    await page.mouse.move((tabBox.x + tabBox.width + actionBox.x) / 2, bandMiddle)
+    t.expectThat.equal(await visibility(), shown, 'the gap between the tablist and the utilities keeps the controls up')
     await page.mouse.move((actionBox.x + actionBox.width + cornerBox.x) / 2, bandMiddle)
     t.expectThat.equal(await visibility(), shown, 'the gap between the utilities and the corner keeps the controls up')
     await page.mouse.move(actionBox.x + actionBox.width / 2, actionBox.y + actionBox.height + 3)
@@ -239,10 +237,10 @@ export default spec({ page: 'desktop' }, ({ test }) => {
 
     // Opening a portaled menu from the header keeps the toolbar visible while
     // the pointer moves outside the conversation and right panel.
-    await moreViews.evaluate(element => element.setAttribute('aria-expanded', 'true'))
+    await sessionMenu.evaluate(element => element.setAttribute('aria-expanded', 'true'))
     await sidebar.hover()
     t.expectThat.equal(await visibility(), shown, 'an open header menu keeps the controls up')
-    await moreViews.evaluate(element => element.setAttribute('aria-expanded', 'false'))
+    await sessionMenu.evaluate(element => element.setAttribute('aria-expanded', 'false'))
     t.expectThat.equal(await visibility(), titleOnly, 'closing the header menu applies the current pointer position')
 
     await sidebar.focus()

@@ -154,14 +154,16 @@
       var rowBox = row.getBoundingClientRect()
       var toolsBox = tools.getBoundingClientRect()
       var listBox = list.getBoundingClientRect()
-      var moreBox = more.getBoundingClientRect()
+      var lastTab = list.lastElementChild
+      var tabBox = lastTab.getBoundingClientRect()
       var justify = getComputedStyle(row).justifyContent
       r.viewTabs = {
         besideTools: row.hasAttribute(stripMark) && Math.abs(rowBox.top + rowBox.height / 2 - toolsBox.top - toolsBox.height / 2) <= 1 &&
           rowBox.right < toolsBox.left,
         rightAligned: (justify === 'flex-end' || justify === 'flow-end' || justify === 'end') &&
-          rowBox.left < listBox.left && listBox.right <= moreBox.left && moreBox.right <= rowBox.right,
-        clickable: more.contains(document.elementFromPoint(moreBox.x + moreBox.width / 2, moreBox.y + moreBox.height / 2)),
+          rowBox.left < listBox.left && listBox.right === rowBox.right,
+        moreHidden: !more.checkVisibility(),
+        clickable: lastTab.contains(document.elementFromPoint(tabBox.x + tabBox.width / 2, tabBox.y + tabBox.height / 2)),
       }
       probe.viewStrip = { row: row, stripMark: stripMark }
     })

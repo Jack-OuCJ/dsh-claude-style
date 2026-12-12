@@ -93,7 +93,7 @@ export default {
     basicChecks(r)
     const tabs = r.viewTabs || {}
     check('the view switch joins the title row before its controls', tabs.besideTools === true, JSON.stringify(tabs))
-    check('the tabs and clickable overflow trigger stand together at the right', tabs.rightAligned === true && tabs.clickable === true, JSON.stringify(tabs))
+    check('the last tab takes clicks at the right edge with no space for More views', tabs.rightAligned === true && tabs.clickable === true && tabs.moreHidden === true, JSON.stringify(tabs))
     check('teardown returns the strip to its host position', tabs.left === false, JSON.stringify(tabs.left))
     commonChecks(r)
   },

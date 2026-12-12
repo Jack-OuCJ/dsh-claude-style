@@ -45,10 +45,10 @@ const centerHit = (control) => control.evaluate(element => {
 })
 
 /** Read the independently registered entry-customization action through the host's More views slot. */
-async function readViewsMenu(page, trigger, open) {
+async function readViewsMenu(page, trigger) {
   const menu = page.getByRole('menu')
   const items = menu.getByRole('menuitem')
-  await open()
+  await trigger.press('Enter', HEADER_WAIT)
   await trigger.and(page.locator('[aria-expanded="true"]')).waitFor(HEADER_WAIT)
   await items.first().waitFor(HEADER_WAIT)
   const contributed = await items.and(page.getByRole('menuitem', { name: /^(Create your plugin|创建你的插件)$/ })).count()
@@ -94,6 +94,7 @@ async function readViewTabsRestoration(page, { header, tabs, chat, trajectory, m
       sameListAndRow: list === originals.list && row === originals.row,
       sameTabs: list.contains(originals.chat) && list.contains(originals.trajectory),
       sameTrigger: row.querySelector(selectors.more) === originals.more,
+      moreVisible: originals.more.checkVisibility(),
       selectedChat: originals.chat.getAttribute('aria-selected') === 'true',
       besideTitle: center >= titleRow.top && center <= titleRow.bottom,
       belowTitle: rowBox.top >= titleRow.bottom,
@@ -107,13 +108,12 @@ async function readViewTabsRestoration(page, { header, tabs, chat, trajectory, m
     let disabledContribution
     try {
       disabled = await read()
-      disabledContribution = await readViewsMenu(page, moreViews, () => moreViews.click(HEADER_WAIT))
+      disabledContribution = await readViewsMenu(page, moreViews)
     } finally {
       await setViewTabs(page, true, tabs)
     }
     const restored = await read()
-    const restoredContribution = await readViewsMenu(page, moreViews, () => moreViews.click(HEADER_WAIT))
-    return { disabled, restored, disabledContribution, restoredContribution }
+    return { disabled, restored, disabledContribution }
   } finally {
     await originals.dispose()
   }
@@ -285,10 +285,10 @@ export function sessionPanelScenario({ check }) {
           menu: visible(sessionMenu),
           besideTitle: titleBox !== undefined && menuBox !== undefined && titleBox.right === menuBox.left &&
             titleBox.top + titleBox.height / 2 === menuBox.top + menuBox.height / 2,
-          controls: [...selectors.tabs.map(selector => element.querySelector(selector)), ...tools].map(visible),
+          controls: [element.querySelector(selectors.tabs), ...tools].map(visible),
         }
       }, { title: HEADER_TITLE_SELECTOR, sessionMenu: HEADER_MORE_TRIGGER_SELECTOR, utilities: HEADER_UTILITIES_SELECTOR,
-        tabs: [CONVERSATION_TABS_SELECTOR, `${MARKS.viewTabsStrip} ${VIEW_MORE_TRIGGER}`] })
+        tabs: CONVERSATION_TABS_SELECTOR })
       const contentBefore = await content.boundingBox()
       await page.locator(SESSION_PANEL_SELECTOR).first().hover()
       const overPanel = await headerPaint()
@@ -299,7 +299,7 @@ export function sessionPanelScenario({ check }) {
       const sessionMenu = header.locator(HEADER_MORE_TRIGGER_SELECTOR)
       notes.centerHits = {
         sessionMenu: await centerHit(sessionMenu),
-        moreViews: await centerHit(moreViews),
+        chat: await centerHit(chat),
         trajectory: await centerHit(trajectory),
       }
       await sessionMenu.click(HEADER_WAIT)
@@ -319,7 +319,7 @@ export function sessionPanelScenario({ check }) {
       const inChat = await page.locator(MARKS.viewTabsStrip).boundingBox()
       notes.viewSwitch = { inTrajectory, inChat }
       await page.mouse.move(0, 0)
-      notes.menuContribution = await readViewsMenu(page, moreViews, () => moreViews.press('Enter', HEADER_WAIT))
+      notes.moreViewsVisible = await moreViews.isVisible()
       notes.viewTabsRestoration = await readViewTabsRestoration(page, { header, tabs, chat, trajectory, moreViews })
       await showPanel(page)
       // The host's toggle closes the panel: the sections unmount, the preset
@@ -423,7 +423,7 @@ export function sessionPanelScenario({ check }) {
     async assert({ notes }) {
       const panel = notes.panel ?? {}
       const skinOrder = (order) => (order ?? []).filter((id) => SKIN_SECTIONS.includes(id))
-      const { disabled, restored, disabledContribution, restoredContribution } = notes.viewTabsRestoration ?? {}
+      const { disabled, restored, disabledContribution } = notes.viewTabsRestoration ?? {}
       const keptNativeControls = (state) => state?.sameListAndRow === true && state.sameTabs && state.sameTrigger && state.selectedChat
       return [
         check('the skin\'s sections stand in the host panel after Environment, in their registered order',
@@ -504,8 +504,8 @@ export function sessionPanelScenario({ check }) {
             paint?.title === true && paint.menu === true && paint.besideTitle === true && paint.controls.every(value => value === true)) &&
             JSON.stringify(notes.headerVisibility.contentBefore) === JSON.stringify(notes.headerVisibility.contentAfter),
           JSON.stringify(notes.headerVisibility ?? null)),
-        check('the centers of the session menu, More views and Trajectory hit their own controls',
-          notes.centerHits?.sessionMenu === true && notes.centerHits.moreViews && notes.centerHits.trajectory,
+        check('the centers of the session menu, Chat and Trajectory hit their own controls',
+          notes.centerHits?.sessionMenu === true && notes.centerHits.chat && notes.centerHits.trajectory,
           JSON.stringify(notes.centerHits ?? null)),
         check('the title bar switch stays available in both views',
           notes.viewSwitch?.inTrajectory != null && notes.viewSwitch.inChat !== null &&
@@ -515,9 +515,10 @@ export function sessionPanelScenario({ check }) {
           keptNativeControls(disabled) && disabled.belowTitle && !disabled.skinned && disabled.nativeUnderline &&
             keptNativeControls(restored) && restored.besideTitle && restored.skinned && !restored.nativeUnderline,
           JSON.stringify({ disabled, restored })),
-        check('Enter opens More views, Escape returns focus, and its contributed action appears once before, during and after handback',
-          [notes.menuContribution, disabledContribution, restoredContribution].every(count => count === 1),
-          JSON.stringify({ enabled: notes.menuContribution, disabled: disabledContribution, restored: restoredContribution })),
+        check('only the native layout exposes More views and its contributed action; aligned tabs fill the strip to its end',
+          notes.moreViewsVisible === false && disabled?.moreVisible && disabledContribution === 1 && restored?.moreVisible === false &&
+            notes.layout?.tablist != null && notes.layout.tablist.right === notes.layout.strip?.right,
+          JSON.stringify({ aligned: notes.moreViewsVisible, disabledContribution, restored, layout: notes.layout })),
         check('the selected tab carries its underline in both themes',
           notes.themes?.every(({ tabs }) => tabs.drawn && tabs.nativeHidden && tabs.activeInk === tabs.ink),
           JSON.stringify(notes.themes?.map(theme => ({ theme: theme.theme, tabs: theme.tabs })))),

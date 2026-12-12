@@ -1,7 +1,7 @@
 /**
  * @capability view-tabs
  * @features view-tabs
- * @risk The single-slot header draws the tabs on a second row or loses the host's overflow menu when right alignment is on.
+ * @risk The single-slot header draws the tabs on a second row or leaves a gap for More views when right alignment is on.
  */
 import { HEADER_PARTS } from '@dsh-claude-style/engine/parts-table'
 import { spec, host, surface } from '../../fixtures/behaviour.mjs'
@@ -124,7 +124,7 @@ function switchSession(t, width, platformName = 'darwin') {
       const heading = next.heading.getBoundingClientRect()
       const headerBox = next.top.getBoundingClientRect()
       const visibleTabs = [...next.list.children].filter(tab => tab.getBoundingClientRect().width > 0)
-      const boxes = [...visibleTabs, next.more, next.utilities, next.corner].map(element => element.getBoundingClientRect())
+      const boxes = [...visibleTabs, next.utilities, next.corner].map(element => element.getBoundingClientRect())
       const centres = boxes.map(box => (box.top + box.bottom) / 2)
       return {
         marked: next.row.hasAttribute(stripMark),
@@ -132,7 +132,7 @@ function switchSession(t, width, platformName = 'darwin') {
         tabsTop: strip.top - titleRow.top,
         inline: Math.max(...centres) - Math.min(...centres) <= 1,
         inOrder: boxes.every((box, index) => index === 0 || boxes[index - 1].right <= box.left) && boxes.at(-1).right <= headerBox.right,
-        moreVisible: next.more.checkVisibility(),
+        moreCollapsed: !next.more.checkVisibility() && next.list.getBoundingClientRect().right === strip.right,
         stripClearsEnd: strip.right <= headerBox.right,
         clearsTitle: visibleTabs[0]?.getBoundingClientRect().left >= heading.right,
         titleTruncated: heading.width > 0 && next.heading.scrollWidth > next.heading.clientWidth,
@@ -183,7 +183,7 @@ export default spec({ page: 'view-tabs', bands: ['wide'] }, ({ test }) => {
   test('a wide Mac header puts its tabs beside the title on the first frame', async (t) => {
     const { painted, settled, inBatchCallback } = await switchSession(t, 960)
     t.expectThat.equal(painted.marked && painted.inline && painted.inOrder, true, 'the first frame places the tabs, utilities, and corner in order on one row')
-    t.expectThat.equal(painted.moreVisible && settled.moreVisible, true, 'the native More menu stays reachable throughout')
+    t.expectThat.equal(painted.moreCollapsed && settled.moreCollapsed, true, 'More views takes no space from the first frame')
     t.expectThat.equal(Math.abs(painted.bodyTop - settled.bodyTop) <= 1, true, 'the conversation body keeps its first-frame top edge')
     t.expectThat.equal(painted.tabsTop, settled.tabsTop, 'the tabs keep their first-frame row')
     t.expectThat.equal(inBatchCallback, 0, 'the mounting batch reads no boxes')
@@ -203,13 +203,13 @@ export default spec({ page: 'view-tabs', bands: ['wide'] }, ({ test }) => {
     const { settled } = await switchSession(t, 350, null)
     t.expectThat.equal(settled.nativeViewBudget, 2, 'the native observer can still keep Chat and Trajectory')
     t.expectThat.equal(settled.inline && settled.inOrder, true, 'the tabs, utilities, and corner share the row in order')
-    t.expectThat.equal(settled.moreVisible, true, 'the aligned header keeps the native More anchor')
+    t.expectThat.equal(settled.moreCollapsed, true, 'the aligned header leaves no gap for More views')
   })
 
   test('a Web header that cannot fit its tools and tabs together still keeps both tabs', async (t) => {
     const { settled } = await switchSession(t, 260, null)
     t.expectThat.equal(settled.inline, false, 'the native row avoids overlapping the tools when it cannot fit')
     t.expectThat.equal(settled.nativeViewBudget, 2, 'falling back keeps the same native tab budget')
-    t.expectThat.equal(settled.stripClearsEnd && settled.moreVisible, true, 'the extra measuring width extends away from the trailing edge')
+    t.expectThat.equal(settled.stripClearsEnd && settled.moreCollapsed, true, 'the extra measuring width extends away from the trailing edge')
   })
 })
