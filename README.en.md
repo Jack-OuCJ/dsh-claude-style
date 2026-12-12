@@ -84,7 +84,7 @@ On DSH builds that provide conversation speed settings, open the restyled model 
 
 On DSH builds with native sidebar sections, collapse Pinned, Projects, Tasks, and Recent separately. Open **View options** beside Projects for the single-list view and archive filters.
 
-Older sidebars retain the theme’s date toggle and workspace view menu.
+In the native “Archived only” view, open an archived conversation’s row menu and choose “Delete conversation.” Older sidebars retain the theme’s date toggle and workspace view menu.
 
 When a collapsed workspace has a running conversation, the spinning ring appears before the workspace name. The breathing dot and title shimmer keep their existing settings.
 

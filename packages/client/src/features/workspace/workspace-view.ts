@@ -9,6 +9,7 @@ import { createViewStoreFollower } from './view-store'
 import { createViewMenu } from './view-menu'
 import { createArchivedActions } from './archived-actions'
 import { createArchivedList } from './archived-list'
+import { installNativeArchiveMenu } from './native-archive-menu'
 import { hostTooltip } from '../../shared/host-tooltip'
 import type { HostSessionsService, HostUiWorkspaceService, HostWorkspacesService } from '@dsh-claude-style/contracts/services'
 import type { FeatureUi } from '../../core/feature'
@@ -60,7 +61,8 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   /** The list's additions, marked before the frame paints; see watchAdditions. */
   let stopAdditions: (() => void) | null = null
   let additionsRoot: Element | null = null
-  const actions = createArchivedActions({ toast, sessions: () => sessions })
+  const actions = createArchivedActions({ toast, sessions: () => hostSessions(ctx) })
+  let stopNativeArchiveMenu: (() => void) | null = null
 
   const list = createArchivedList({
     tooltip: hostTooltip,
@@ -189,6 +191,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
 
   function sync() {
     if (nativeSections.present()) {
+      stopNativeArchiveMenu ??= installNativeArchiveMenu(ctx, actions.removeArchived)
       dropSection()
       stopWatchingAdditions()
       labelWatch?.release()
@@ -196,6 +199,8 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
       sectionLabel = null
       return
     }
+    stopNativeArchiveMenu?.()
+    stopNativeArchiveMenu = null
     const label = findSection()
     // No heading to dress: the sidebar is a rail, and the section keeps its
     // plain look until it is wide again.
@@ -284,6 +289,8 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     follower.dispose()
     list.dispose()
     stopWatchingAdditions()
+    stopNativeArchiveMenu?.()
+    stopNativeArchiveMenu = null
     nativeSections.release()
     dropSection()
     // The heading's list outlives a rail: the section is dropped on every pass
