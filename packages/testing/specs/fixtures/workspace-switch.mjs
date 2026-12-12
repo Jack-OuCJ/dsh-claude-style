@@ -30,6 +30,59 @@ export async function mountSection(t) {
   await t.settle()
 }
 
+/** The new host's list-seat marker stays mounted even without a visible Projects heading. */
+export async function mountNativeSections(t) {
+  await t.page.evaluate(({ sidebarSelector, sectionsAttribute, searchAttribute }) => {
+    const cls = (name) => '_' + name + '_w1_1'
+    const root = document.createElement('div')
+    root.className = cls('root')
+    const search = document.createElement('div')
+    search.setAttribute(searchAttribute, '')
+    search.className = cls('sectionHeader')
+    const slot = document.createElement('div')
+    slot.className = cls('searchSlot')
+    const input = document.createElement('input')
+    input.tabIndex = -1
+    slot.append(input)
+    search.append(slot)
+    const list = document.createElement('div')
+    list.setAttribute(sectionsAttribute, '')
+    list.className = cls('listArea')
+    root.append(search, list)
+    document.querySelector(sidebarSelector).append(root)
+  }, {
+    sidebarSelector: t.host('shell.sidebar-slot'),
+    sectionsAttribute: t.host.attribute('sidebar.native-sections'),
+    searchAttribute: t.host.attribute('sidebar.search-row'),
+  })
+  await t.settle()
+}
+
+export function readNativeView(t) {
+  return t.page.evaluate(() => ({ ...window.__dshSmokeHost.workspaceViewStore.getSnapshot() }))
+}
+
+/** Seed the only legacy record that distinguishes a theme-forced flat view from a reader's flat view. */
+export async function restartWithLegacyDateBackup(t) {
+  await t.page.evaluate(() => {
+    window.__dispose()
+    window.__dshSmokeHost.workspaceViewStore.actions.setGroupBy('flat')
+    localStorage.setItem('dsh-claude-group-before-date-view', 'workspace-tree')
+    window.__skin.apply(window.__ctx)
+  })
+  await t.settle()
+}
+
+export async function setNativeView(t, groupBy, archivedFilter) {
+  await t.page.evaluate(([group, filter]) => {
+    const { actions } = window.__dshSmokeHost.workspaceViewStore
+    actions.setGroupBy(group)
+    actions.setArchivedFilter(filter)
+    window.dispatchEvent(new Event('resize'))
+  }, [groupBy, archivedFilter])
+  await t.settle()
+}
+
 export function readAlignment(t) {
   return t.page.evaluate(() => {
     const trigger = document.querySelector('.dsh-claude-ws-menu-trigger')

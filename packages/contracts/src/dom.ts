@@ -389,8 +389,12 @@ export const SIDEBAR_CHAT_SELECTOR = '[data-sidebar-chat]'
 /** Slot anchors delimit part-walk regions, avoiding document-wide queries (D3). */
 export const SIDEBAR_SLOT_SELECTOR = '[data-slot="sidebar"]'
 
-/** The host's workspace section header in the sidebar: the row the view switch lays over. */
+/** The Projects or Sessions header; on a legacy host it seats the theme's view menu. */
 export const SIDEBAR_WORKSPACE_HEADER_SELECTOR = '[data-sidebar-workspace-header]'
+/** The persistent list seat on hosts that own the sidebar's collapsible sections. */
+export const NATIVE_SIDEBAR_SECTIONS_SELECTOR = '[data-sidebar-sections]'
+/** The independent host search row above the sidebar list. */
+export const SIDEBAR_SEARCH_ROW_SELECTOR = '[data-sidebar-search-row]'
 export const CONVERSATION_HEADER_SLOT_SELECTOR = '[data-slot="conversation.header"]'
 /** The root slot: the shell frame is its own element child, and the three columns are inside. */
 export const ROOT_SLOT_SELECTOR = '[data-slot="root"]'

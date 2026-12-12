@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-12",
+  "group": "improvements",
+  "order": 0,
+  "external": false,
+  "zh": "侧栏接入宿主的可折叠栏目和视图选项。支持原生栏目的版本不再显示主题日期铃铛，已归档、全部和单列表从原生视图选项切换。折叠工作区的运行旋转环显示在名称前。",
+  "en": "The theme follows native sidebar sections and view options where available. These sidebars omit the theme date toggle and use native options for archived, all, and single-list views. A collapsed workspace’s spinning indicator appears before its name."
+}

@@ -11,16 +11,14 @@ html[data-windows-titlebar] body[data-dsh-claude-style] [data-slot="sidebar"] [d
 }
 /* The host's own sidebar search stays mounted while the skin's button stands
    in for it: its shortcut (Ctrl+K) ends by focusing its input and that focus is
-   what opens the palette, so it is only taken out of sight and out of the header's layout.
-   The `icon` style is the exception — there the host's own button is the
-   reader's way in, and the slot keeps everything the host gives it.
-   The header packs its children to the right and relied on that slot's flex to
-   hold the heading at the left, so the heading now takes the free space
-   itself. */
+   what opens the palette, so the native search leaves layout but stays focusable.
+   The `icon` style keeps the native button in view. On a legacy host the
+   search slot stands in the heading, whose label takes its share of space when
+   the slot leaves. The independent row also leaves layout so it reserves no height. */
 body[data-dsh-claude-style] [data-slot="sidebar"] [data-dsh-claude-part~="section-header"] > [data-dsh-claude-part~="section-label"] {
   margin-right: auto;
 }
-body[data-dsh-claude-style]:not([data-dsh-claude-search-style="icon"]) [data-slot="sidebar"] [data-dsh-claude-part~="search-slot"] {
+body[data-dsh-claude-style]:not([data-dsh-claude-search-style="icon"]) [data-slot="sidebar"] :is([data-sidebar-search-row], [data-dsh-claude-part~="search-slot"]) {
   position: absolute;
   width: 1px;
   height: 1px;
