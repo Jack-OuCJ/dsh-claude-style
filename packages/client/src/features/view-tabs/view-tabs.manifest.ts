@@ -7,7 +7,7 @@ export default {
   contracts: [
     'header.conversation-tabs', 'header.conversation-active-tab', 'header.conversation-tab', 'header.tabs-strip',
     'header.views-more', 'header.corner', 'header.element', 'header.row', 'header.utilities',
-    'header.title-cluster', 'header.title-fade', 'shell.header-slot',
+    'header.title-cluster', 'header.title-fade', 'shell.header-slot', 'shell.platform',
   ],
   pref: 'viewTabs',
   stylesheets: [{ file: 'view-tabs.css', rank: 60 }],
