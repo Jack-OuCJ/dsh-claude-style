@@ -22,6 +22,7 @@ import { createModelCards } from './model-cards'
 import { createModelFooter } from './model-footer'
 import { createModelLabel } from './model-label'
 import { createSeatLabels } from './seat-labels'
+import { createDefaultEffort } from './default-effort'
 
 /** What the effort picker and the settings page read off the model picker (ui.model). */
 export interface ModelHandle extends FeatureHandle {
@@ -105,8 +106,20 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
     return true
   }
 
+  /**
+   * The reader's default reasoning level (default-effort.ts): the level a model
+   * switch carries, and the one a blank session starts from.
+   */
+  const defaultEffort = createDefaultEffort({
+    ctx,
+    modelCatalog,
+    commit(selection) { commitSelection(selection) },
+    schedule() { if (ui.schedule) ui.schedule() },
+    ownsSession: mount.directory === undefined,
+  })
+
   function pickModel(provider: string, modelId: string) {
-    if (!commitSelection({ provider, model: modelId })) return
+    if (!commitSelection(defaultEffort.selectionFor(provider, modelId))) return
     cards.closeAll()
   }
 
@@ -373,6 +386,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
       modelLabel.publish()
       return
     }
+    defaultEffort.sync()
     renderModelBody()
     modelLabel.publish()
     modelFooter.refresh()
@@ -527,6 +541,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
       cards.dispose()
       modelFooter.dispose()
       modelLabel.dispose()
+      defaultEffort.dispose()
       if (slotsFiber !== null) slotsFiber.dispose()
     }
   }

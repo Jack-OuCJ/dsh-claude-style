@@ -166,6 +166,28 @@
   host.modelDirectories = {
     directoryFor: function (id) { return id === (host.CASE === 'stats-inline' ? 'smoke-stats' : 'smoke-session') ? directory : undefined },
   }
+  // The effort page's session list lists nothing until a spec asks for the shown
+  // session's summary through `window.__sessionSummary.list(blank)`: a blank one
+  // is a session the host never prompted, which starts on the reader's default
+  // level (features/model/default-effort.ts).
+  if (host.CASE === 'effort' && host.agentTeam !== undefined) {
+    var sessionList = { phase: 'ready', ids: [], byId: {}, projectionsBySession: {} }
+    var sessionListeners = []
+    host.agentTeam.sessions.list = {
+      getSnapshot: function () { return sessionList },
+      subscribe: function (listener) {
+        sessionListeners.push(listener)
+        return function () { sessionListeners = sessionListeners.filter(function (entry) { return entry !== listener }) }
+      },
+    }
+    window.__sessionSummary = {
+      list: function (blank) {
+        var summary = { id: 'smoke-session', displayTitle: 'smoke session', updatedAt: 0, blank: blank }
+        sessionList = { phase: 'ready', ids: ['smoke-session'], byId: { 'smoke-session': summary }, projectionsBySession: {} }
+        for (var i = 0; i < sessionListeners.length; i++) sessionListeners[i]()
+      },
+    }
+  }
   // The effort page's Agent Teams fixture (agent-team.js) serves its own session binding.
   if (host.CASE === 'stats-inline' || host.agentTeam !== undefined) return
   host.sessions = {

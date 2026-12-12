@@ -12,7 +12,7 @@
  */
 import { expect, test } from 'vitest'
 import fc from 'fast-check'
-import { effortSteps, effortTier, effortTint, isRankedEffort, orderEffortIds, sliderEffortSteps, visibleReasoning } from '@dsh-claude-style/client/pure'
+import { effortSteps, effortTier, effortTint, isRankedEffort, nearestEffort, orderEffortIds, sliderEffortSteps, startingEffort, visibleReasoning } from '@dsh-claude-style/client/pure'
 import { ACCOUNT_MODEL_GROUP, OFFICIAL_MODEL_GROUP } from '@dsh-claude-style/contracts/services'
 import type { EffortLadder } from '@dsh-claude-style/client/pure'
 
@@ -181,4 +181,55 @@ test('every reasoning rung resolves to a distinct effort animation tier', () => 
   const unrankedLast = effortSteps(ladder([['max', 'Max'], ['custom', 'Custom']], 'Default'), 'Default').steps
   expect(unrankedLast.at(-1)?.id).toBe('custom')
   expect(effortTier(unrankedLast, unrankedLast.length - 1)).toBe('surge')
+})
+
+/** A model's reasoning descriptor from its level ids. */
+function reasoningOf(ids: readonly string[], defaultEffort?: string) {
+  return { defaultEffort, efforts: ids.map((id) => ({ id, name: id })) }
+}
+
+test('a level the model offers is taken as it is', () => {
+  expect(nearestEffort(reasoningOf(['low', 'high', 'max']), 'high')).toBe('high')
+  expect(nearestEffort(reasoningOf(['banana', 'high']), 'banana')).toBe('banana')
+})
+
+test('a missing level takes the closest ranked level, the stronger on a tie', () => {
+  expect(nearestEffort(reasoningOf(['low', 'medium', 'high']), 'max')).toBe('high')
+  expect(nearestEffort(reasoningOf(['low', 'high']), 'medium')).toBe('high')
+  expect(nearestEffort(reasoningOf(['medium', 'xhigh']), 'high')).toBe('xhigh')
+  expect(nearestEffort(reasoningOf(['high', 'none']), 'xhigh')).toBe('high')
+})
+
+test('asking for thinking never switches it off, and only an off request takes an off level', () => {
+  expect(nearestEffort(reasoningOf(['none', 'medium']), 'minimal')).toBe('medium')
+  expect(nearestEffort(reasoningOf(['none']), 'minimal')).toBe(undefined)
+  expect(nearestEffort(reasoningOf(['off', 'high']), 'none')).toBe('off')
+})
+
+test('nothing to match leaves the model on its own default', () => {
+  expect(nearestEffort(reasoningOf(['low', 'high']), undefined)).toBe(undefined)
+  expect(nearestEffort(reasoningOf(['low', 'high']), 'banana')).toBe(undefined)
+  expect(nearestEffort(reasoningOf(['banana']), 'high')).toBe(undefined)
+})
+
+test('the preference decides the starting level: last carries, model rests, a strength asks', () => {
+  const target = reasoningOf(['low', 'medium', 'high'], 'medium')
+  expect(startingEffort(target, 'last', 'max')).toBe('high')
+  expect(startingEffort(target, 'last', undefined)).toBe(undefined)
+  expect(startingEffort(target, 'model', 'high')).toBe(undefined)
+  expect(startingEffort(target, 'low', 'high')).toBe('low')
+  expect(startingEffort(target, 'xhigh', undefined)).toBe('high')
+  expect(startingEffort(undefined, 'high', 'high')).toBe(undefined)
+})
+
+test('a ranked request always lands on a ranked level the model offers, or on its default', () => {
+  fc.assert(fc.property(
+    fc.subarray(RANKED),
+    fc.constantFrom(...RANKED),
+    (ids, wanted) => {
+      const answer = nearestEffort(reasoningOf(ids), wanted)
+      expect(answer === undefined || ids.includes(answer)).toBe(true)
+      if (ids.includes(wanted)) expect(answer).toBe(wanted)
+    },
+  ))
 })

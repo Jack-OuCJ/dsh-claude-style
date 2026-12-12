@@ -40,6 +40,7 @@ export { estimateScale, recordSettlement, STREAM_UNDERESTIMATE } from './feature
 export { CACHE_HIT_STOPS, RAMP_SPAN_HIGH, RAMP_SPAN_LOW, rampPosition } from './features/context-stats/stats-ramp'
 export { textTokens } from '@dsh-claude-style/contracts/tokens'
 export { effortSteps, effortTier, effortTint, isRankedEffort, orderEffortIds, sliderEffortSteps } from './features/effort/ladder'
+export { nearestEffort, startingEffort } from './shared/effort-strength'
 export type { EffortLadder } from './features/effort/ladder'
 export {
   BAND_H, FLASH_S, FLOW_S, SURFACE_S, arrivalGlow, arrivalPhase, arrivalRise, cellFade, composeBlockColour, flashAt, flashEnvelope, flowAt, flowEnvelope, flowStrength, solveField,

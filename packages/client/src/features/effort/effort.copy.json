@@ -4,5 +4,15 @@
   "effortSmarter": { "zh": "更强", "en": "Smarter" },
   "effortAccentTitle": { "zh": "推理等级强调色", "en": "Effort accent colour" },
   "effortSliderTitle": { "zh": "推理等级滑块", "en": "Reasoning effort slider" },
-  "effortSliderDesc": { "zh": "在输入区工具栏显示推理等级按钮与调节滑块。", "en": "Show the reasoning effort button and slider in the composer toolbar." }
+  "effortSliderDesc": { "zh": "在输入区工具栏显示推理等级按钮与调节滑块。", "en": "Show the reasoning effort button and slider in the composer toolbar." },
+  "defaultEffortTitle": { "zh": "默认推理等级", "en": "Default reasoning effort" },
+  "defaultEffortDesc": { "zh": "新会话和切换模型时使用的推理等级；模型没有这一档时，选用强度最接近的一档。", "en": "The effort a new session and a model switch start from; a model without that level takes the closest one." },
+  "defaultEffortLast": { "zh": "跟随上次", "en": "Last used" },
+  "defaultEffortModel": { "zh": "模型默认", "en": "Model default" },
+  "defaultEffortMinimal": { "zh": "Minimal", "en": "Minimal" },
+  "defaultEffortLow": { "zh": "Low", "en": "Low" },
+  "defaultEffortMedium": { "zh": "Medium", "en": "Medium" },
+  "defaultEffortHigh": { "zh": "High", "en": "High" },
+  "defaultEffortXhigh": { "zh": "XHigh", "en": "XHigh" },
+  "defaultEffortMax": { "zh": "Max", "en": "Max" }
 }
