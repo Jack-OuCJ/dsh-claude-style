@@ -151,11 +151,11 @@ export default spec({ page: 'desktop' }, ({ test }) => {
           animation instanceof CSSTransition && animation.transitionProperty === 'opacity')
         await Promise.all(fades.map(animation => animation.finished))
       })
-      return Promise.all([title, sessionMenu, tab, action, corner].map(locator =>
+      return Promise.all([title, sessionMenu, tab, moreViews, action, corner].map(locator =>
         locator.evaluate(element => element.checkVisibility({ opacityProperty: true }))))
     }
-    const shown = [true, true, true, true, true]
-    const titleOnly = [true, true, false, false, false]
+    const shown = [true, true, true, true, true, true]
+    const titleOnly = [true, true, false, false, false, false]
     await header.waitFor()
     const toolbarTabs = header.locator(`[${TAB_STRIP}]`)
     await toolbarTabs.waitFor()
@@ -211,13 +211,14 @@ export default spec({ page: 'desktop' }, ({ test }) => {
 
     // The lifted caption controls bridge their 8px horizontal gaps and lower
     // margin down to y = 40 without claiming the top 6px edge or blank drag space.
-    const [tabBox, actionBox, cornerBox, menuBox] = await Promise.all([
-      tab.boundingBox(), action.boundingBox(), corner.boundingBox(), sessionMenu.boundingBox(),
+    const [tabBox, moreBox, actionBox, cornerBox, menuBox] = await Promise.all([
+      tab.boundingBox(), moreViews.boundingBox(), action.boundingBox(), corner.boundingBox(), sessionMenu.boundingBox(),
     ])
-    t.expectThat.equal(await moreViews.isVisible(), false, 'the aligned tablist hides the More views button')
     const bandMiddle = actionBox.y + actionBox.height / 2
-    await page.mouse.move((tabBox.x + tabBox.width + actionBox.x) / 2, bandMiddle)
-    t.expectThat.equal(await visibility(), shown, 'the gap between the tablist and the utilities keeps the controls up')
+    await page.mouse.move((tabBox.x + tabBox.width + moreBox.x) / 2, bandMiddle)
+    t.expectThat.equal(await visibility(), shown, 'the gap between the tablist and More views keeps the controls up')
+    await page.mouse.move((moreBox.x + moreBox.width + actionBox.x) / 2, bandMiddle)
+    t.expectThat.equal(await visibility(), shown, 'the gap between More views and the utilities keeps the controls up')
     await page.mouse.move((actionBox.x + actionBox.width + cornerBox.x) / 2, bandMiddle)
     t.expectThat.equal(await visibility(), shown, 'the gap between the utilities and the corner keeps the controls up')
     await page.mouse.move(actionBox.x + actionBox.width / 2, actionBox.y + actionBox.height + 3)
@@ -238,10 +239,10 @@ export default spec({ page: 'desktop' }, ({ test }) => {
 
     // Opening a portaled menu from the header keeps the toolbar visible while
     // the pointer moves outside the conversation and right panel.
-    await sessionMenu.evaluate(element => element.setAttribute('aria-expanded', 'true'))
+    await moreViews.evaluate(element => element.setAttribute('aria-expanded', 'true'))
     await sidebar.hover()
     t.expectThat.equal(await visibility(), shown, 'an open header menu keeps the controls up')
-    await sessionMenu.evaluate(element => element.setAttribute('aria-expanded', 'false'))
+    await moreViews.evaluate(element => element.setAttribute('aria-expanded', 'false'))
     t.expectThat.equal(await visibility(), titleOnly, 'closing the header menu applies the current pointer position')
 
     await sidebar.focus()
@@ -266,7 +267,6 @@ export default spec({ page: 'desktop' }, ({ test }) => {
     t.expectThat.equal(await visibility(), titleOnly, 'turning automatic hiding back on applies at the current pointer')
     await t.prefs({ viewTabs: false })
     await toolbarTabs.waitFor({ state: 'detached' })
-    t.expectThat.equal(await visibility(), [true, true, true, false, false], 'the native tabs stay visible while the right-hand tools hide')
-    t.expectThat.equal(await moreViews.isVisible(), true, 'turning off right alignment restores the native More views button')
+    t.expectThat.equal(await visibility(), [true, true, true, true, false, false], 'the native tabs stay visible while the right-hand tools hide')
   })
 })

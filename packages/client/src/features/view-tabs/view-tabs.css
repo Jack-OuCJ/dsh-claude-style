@@ -115,10 +115,19 @@ body[data-dsh-claude-style] [data-dsh-header-band~="tabs"] [data-dsh-view-tabs] 
   z-index: var(--dsh-claude-layer-chrome);
 }
 
-/* Keep the native menu and its pin state for the unaligned layout. Hide its
-   anchor as well as the icon so the aligned strip reserves no gap (D43). */
+/* The native menu also owns contributed actions and pinning, even when
+   every tab fits. Leave its hit area intact and trim the tab padding (D43). */
+body[data-dsh-claude-style] [data-dsh-view-tabs][data-dsh-claude-holds~="view-tabs-more"] {
+  --dsh-view-tab-inline-padding: 3px;
+}
+
 body[data-dsh-claude-style] [data-dsh-view-tabs] > [data-dsh-claude-part~="view-tabs-more-anchor"] {
-  display: none;
+  display: inline-flex;
+  flex: none;
+}
+
+body[data-dsh-claude-style] [data-dsh-view-tabs] [data-dsh-claude-part~="view-tabs-more"] {
+  margin-top: 0;
 }
 
 /* Only the tab controls take clicks in the drag region. */
@@ -195,6 +204,19 @@ body[data-dsh-claude-style] [data-dsh-header-band~="tabs"] [data-dsh-view-tabs] 
   content: "";
   position: absolute;
   inset: -1px -8px calc(11px - var(--dsh-header-band-height) / 2) 0;
+  z-index: -1;
+  -webkit-app-region: no-drag;
+}
+
+body[data-dsh-claude-style] [data-dsh-header-band~="tabs"] [data-dsh-view-tabs] [data-dsh-claude-part~="view-tabs-more"] {
+  position: relative;
+  overflow: visible;
+}
+
+body[data-dsh-claude-style] [data-dsh-header-band~="tabs"] [data-dsh-view-tabs] [data-dsh-claude-part~="view-tabs-more"]::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 calc(12px - var(--dsh-header-band-height) / 2) 0;
   z-index: -1;
   -webkit-app-region: no-drag;
 }
