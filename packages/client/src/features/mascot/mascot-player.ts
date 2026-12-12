@@ -43,6 +43,8 @@ export interface MascotCharacter {
   frameMs: number
   gutter?: number
   extras: string[]
+  /** A once animation played on the way to sleep (mascot-stage.ts StageSurroundings.doze). */
+  doze?: string
   createSheets(onReady: () => void): MascotSheets
 }
 
@@ -63,13 +65,14 @@ export interface MascotCharacter {
  * placement slot or activity service retires the host reads here.
  *
  * @param ui - shared handle table (`ui.composer`).
- * @param character - `{ name, sheets, frameMs, gutter, extras, createSheets }`:
+ * @param character - `{ name, sheets, frameMs, gutter, extras, doze, createSheets }`:
  *     `name` prefixes its class names and its anchor mark
  *     (`dsh-claude-<name>`, `data-dsh-claude-<name>-anchor`); `sheets` is the
  *     animation table (`{ frames, box, still, durs?, columns? }` per key, every
  *     key the signals, moments, sleep, extras and reactions name); `gutter` the
  *     transparent margin each frame cell carries in the character's sheets, in
  *     logical pixels (absent when they carry none); `extras` the idle extras;
+ *     `doze` the once animation before sleep, when it draws one;
  *     `createSheets(onReady)` returns `{ ready, failed, paint, dispose }`.
  * @returns `{ sync, release, onActivity, dispose }`.
  */
@@ -105,14 +108,23 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
    */
   let stage = freshStage(Date.now())
 
-  /** What the stage's decisions read off the page: an idle extra starts only in motion, on a visible page. */
-  const surroundings = () => ({ extras: character.extras, extrasAllowed: !motionReduced() && !document.hidden, random: Math.random })
-
   /** How long one round of an animation lasts: its own per-frame durations, or its frame count at the character's pace. */
   const playMs = (key: string) => {
     const sheet = SHEETS[key]
     return sheet.durs === undefined ? sheet.frames * FRAME_MS : sheet.durs.reduce((sum, ms) => sum + ms, 0)
   }
+
+  /** One idle round and its resting first frame: extras wait for that frame (mascot-stage.ts restWait). */
+  const idleRound = { ms: playMs('idle'), restMs: SHEETS.idle.durs?.[0] ?? FRAME_MS }
+
+  /** What the stage's decisions read off the page: an idle extra starts only in motion, on a visible page. */
+  const surroundings = () => ({
+    extras: character.extras,
+    extrasAllowed: !motionReduced() && !document.hidden,
+    random: Math.random,
+    doze: character.doze,
+    idleRound,
+  })
 
   const sheets = character.createSheets(onSheetReady)
   const bubble = createMascotBubble(ctx, ui)
