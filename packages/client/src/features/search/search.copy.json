@@ -25,6 +25,6 @@
   "searchTitle": { "zh": "重绘搜索面板", "en": "Search command palette" },
   "searchDesc": { "zh": "搜索会话、项目、插件、技能与快捷键。", "en": "Search sessions, projects, plugins, skills and shortcuts." },
   "searchStyleTitle": { "zh": "侧栏搜索入口", "en": "Sidebar search entry" },
-  "searchStyleIcon": { "zh": "标题栏图标", "en": "Header icon" },
+  "searchStyleIcon": { "zh": "原生搜索图标", "en": "Native search icon" },
   "searchStyleStandalone": { "zh": "独立成行", "en": "Standalone row" }
 }

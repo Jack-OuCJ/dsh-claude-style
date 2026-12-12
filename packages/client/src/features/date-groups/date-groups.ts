@@ -4,7 +4,7 @@ import { buildElement } from '@dsh-claude-style/engine/dom'
 import { DATE_VIEW_TOGGLE_EVENT, QUIET_ATTR } from '../../constants'
 import { moveElementsIntoOrder, sessionSeatSegments } from '../../shared/element-order'
 import { watchSidebar } from '../../shared/sidebar-watch'
-import { hostSessions, hostWorkspaces, hostWorkspaceView } from '@dsh-claude-style/engine/host'
+import { hostSessions, hostWorkspaces, hostWorkspaceView, watchNativeSidebarSections } from '@dsh-claude-style/engine/host'
 import type { HostContext } from '@dsh-claude-style/engine/host'
 import type { FeatureUi } from '../../core/feature'
 import type { HostSessionGroupBy, HostSessionsService, HostWorkspacesService } from '@dsh-claude-style/contracts/services'
@@ -13,10 +13,10 @@ import type { CopyKey } from './copy'
 import type manifest from './date-groups.manifest'
 
 /**
- * 侧栏的会话列表按日期排列：今天、昨天、星期几，一周以前收进「更早」，
- * 每一段里最近的排在最上面，行右手标出它属于哪个工作区。
+ * 旧版宿主的侧栏日期视图：今天、昨天、星期几，一周以前收进「更早」，
+ * 每一段里最近的排在最上面，行右手标出它属于哪个工作区。新版栏目和日期分段由宿主处理（D43）。
  *
- * 宿主自己没有「按日期」这一档 — 它的视图 store 只认按工作区、工作区树和扁平
+ * 旧版宿主没有「按日期」这一档 — 它的视图 store 只认按工作区、工作区树和扁平
  * 三种分组 — 而工作区分组里每一段各是一张列表，日期没法跨过去。所以这里做两件事：
  * 一是把宿主的视图 store 切到扁平，让所有会话落在同一张列表上；二是在这张列表里
  * 按更新时间重排座位、并在每段开头插一条自己的标题。
@@ -147,7 +147,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   let previousGroup: HostSessionGroupBy | null = null
   /** 扁平这一档是我们写进去的：store 里再读到别的值，就是读者的选择。 */
   let flattening = false
-  /** 日期视图开着吗：默认开着，读者按下铃铛才换回宿主的分组。 */
+  /** 旧版日期视图默认关闭。 */
   let dateMode = false
   let disposed = false
 
@@ -299,6 +299,11 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     // 读者自己的分组只剩这份备份。反过来做会把刚压平的列表又展开。
     healLeftover()
     if (!dateMode) return
+    if (nativeSections.present()) {
+      const group = viewNow()?.getSnapshot().groupBy
+      disable(group === 'flat' ? undefined : group)
+      return
+    }
     // 已归档的会话不按日期分：那是读者回头翻旧账的地方，日期段落只属于进行中。
     if (archivedView()) {
       calm()
@@ -377,7 +382,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
    * 排版的活留给下一帧：按下铃铛的那一刻宿主可能正在重画列表，等这一帧画完再读。
    */
   function enable() {
-    if (dateMode || disposed) return
+    if (dateMode || disposed || nativeSections.present()) return
     dateMode = true
     flattening = false
     document.body.setAttribute(MODE_ATTRIBUTE, '')
@@ -455,11 +460,11 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   const rows = observeMatches<HTMLElement>(SESSION_ROW_SELECTOR, schedule)
   /** 行被换掉、列表被重画、段落被宿主挤掉：都只算侧栏里的变化，跟着重排一遍。 */
   const stopWatch = watchSidebar(schedule)
+  const nativeSections = watchNativeSidebarSections(schedule)
 
   /**
-   * 自愈：上次若是在日期视图里关掉应用的，宿主记下的是扁平，这里还成读者原来的分组，
-   * 铃铛换回宿主视图时才有正确的目标可还。视图 store 晚于安装出现，所以在每一遍里等
-   * 它出现后做一次，并且排在压平之前。
+   * 旧版日期覆盖可能把宿主分组留在扁平。新旧宿主都在 store 首次出现时消费这份备份；
+   * 只有有效备份对应的扁平状态需要恢复，读者主动选的单列表照常保留。
    */
   let healed = false
   function healLeftover() {
@@ -474,7 +479,6 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     forgetGroup()
   }
 
-  followLists()
   healLeftover()
 
   /** 关掉视图再拆：分组还回去，我们插的节点收走。两处调用（调度器摘掉本特性、页面卸载）共用这一份。 */
@@ -485,6 +489,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     globalThis.removeEventListener('pagehide', onPageHide)
     disposed = true
     stopWatch()
+    nativeSections.release()
     rows.release()
     if (unsubscribe !== null) unsubscribe()
     if (unsubscribeWorkspaces !== null) unsubscribeWorkspaces()

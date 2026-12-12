@@ -26,7 +26,8 @@
  * leaves nothing to guard.
  */
 import { bound } from '../bounds.mjs'
-import { surfaceAttribute } from '../surface.mjs'
+import { surfaceAttribute, surfaceSelector } from '../surface.mjs'
+import { host } from '../specs/fixtures/behaviour.mjs'
 
 /** The skin's part mark, read off the surface table rather than spelled here (D92). */
 const PART = surfaceAttribute('skin.part')
@@ -45,6 +46,8 @@ const RAIL = {
   newSession: 'button[data-dsh-claude-part~="new-session"]',
   seat: '[data-dsh-claude-part~="new-session-mask"]',
   viewMenu: '.dsh-claude-ws-menu-trigger',
+  dateToggle: surfaceSelector('active-shelf.date-toggle'),
+  nativeSections: host('sidebar.native-sections'),
 }
 
 /** How far a control's centre may stand from the column's own line and still read as on it. */
@@ -213,18 +216,21 @@ function onTheLine(rail) {
 
 function sidebarRailScenario({ check }) {
   /**
-   * How many of the skin's workspace controls stand in the sidebar while it is
-   * still wide. The rail's reading means something only beside it: a check that
-   * finds no control passes on a page where none was ever built.
+   * The native list keeps its own views, while the legacy wide sidebar seats
+   * a theme menu that must leave when the rail collapses.
    */
-  let wideMenu = 0
+  let wideControls = null
   let wide = null
   const hoveredPlates = []
   return {
     script: 'greeting',
     prompt: 'hello there',
     async beforeSend({ page }) {
-      wideMenu = await page.evaluate((rail) => document.querySelectorAll(rail.viewMenu).length, RAIL)
+      wideControls = await page.evaluate((rail) => ({
+        native: document.querySelector(rail.nativeSections) !== null,
+        menus: document.querySelectorAll(rail.viewMenu).length,
+        dates: document.querySelectorAll(rail.dateToggle).length,
+      }), RAIL)
       const original = await page.evaluate((rail) => ({
         dark: document.body.hasAttribute('data-ds-dark-theme'),
         layout: document.body.getAttribute(rail.layoutAttribute),
@@ -282,8 +288,10 @@ function sidebarRailScenario({ check }) {
             rail.chipCentre - rail.chipWidth / 2 >= rail.column.left &&
             rail.chipCentre + rail.chipWidth / 2 <= rail.column.right,
           JSON.stringify(rail === null ? null : { column: rail.column, chipCentre: rail.chipCentre, chipWidth: rail.chipWidth })),
-        check('展开时侧栏里有一件皮肤自己的视图菜单',
-          wideMenu > 0, JSON.stringify({ wide: wideMenu })),
+        check('展开时仅旧版侧栏使用主题视图菜单和日期铃铛',
+          wideControls !== null && (wideControls.native
+            ? wideControls.menus === 0 && wideControls.dates === 0
+            : wideControls.menus > 0 && wideControls.dates > 0), JSON.stringify(wideControls)),
         check('展开时面板行之间等距，首行与新建会话之间的间隔就是这个行距',
           rhythm !== null && rhythm.evenSteps &&
             Math.abs(rhythm.gap - rhythm.gapUnderPlate) <= LINE_TOLERANCE_PX,
