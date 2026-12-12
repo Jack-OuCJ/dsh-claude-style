@@ -182,6 +182,9 @@ export const MODEL_OPTIONS_SLOT_KEY = 'conversation.input.model.options'
 /** The host model menu's keyed detail panes, when declared by the composer (D3). */
 export const MODEL_PANE_SLOT_KEY = 'conversation.input.model.pane'
 
+/** The host's speed option and its keyed pane share this registration (D43). */
+export const MODEL_SPEED_PANE = 'model-speed'
+
 /** Controls supplied to the host's model option rows and detail panes (D3). */
 export interface HostModelMenuControls {
   locked: boolean
