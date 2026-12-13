@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-13",
+  "group": "fixes",
+  "order": 0,
+  "external": false,
+  "zh": "指针停在思考或工具行上时，切换到单列布局会立即显示左侧图标。展开和收起时图标保持可见，右侧箭头指示开合状态。",
+  "en": "Switching to the single-column layout while hovering over a thought or tool row now shows its icon immediately. The icon stays visible as the row opens and closes, with the arrow on the right showing its state."
+}

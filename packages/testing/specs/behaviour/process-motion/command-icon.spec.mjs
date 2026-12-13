@@ -9,6 +9,7 @@ import { partClass } from '../../fixtures/parts.mjs'
 
 const command = (id) => `[data-test-command="${id}"]`
 const iconId = 'dsw-icon-api-outline-regular'
+const questionId = 'dsw-icon-question-outline-regular'
 const timeout = { timeout: 5000 }
 
 /** Supply host transcript output to the real build on the composer stand-in (D92). */
@@ -30,6 +31,10 @@ async function mountCommands(t, calls, processRows = 'flat') {
       .${m.rowClass} { display:flex; align-items:center; position:relative; overflow:hidden; height:24px }
       .${m.leadingClass} { position:relative; display:inline-flex; flex:none; align-items:center; justify-content:center; width:16px; height:16px; margin-right:6px }
       .${m.leadingClass} svg { width:14px; height:14px }
+      .${m.leadingClass} > span { display:inline-flex; transition:opacity 100ms ease }
+      .${m.leadingClass} > svg[${m.icon}] { position:absolute; opacity:0 }
+      .${m.rowClass}:hover .${m.leadingClass} > span { opacity:0 }
+      .${m.rowClass}:hover .${m.leadingClass} > svg[${m.icon}] { opacity:1 }
     `
     document.head.append(styles)
 
@@ -40,6 +45,9 @@ async function mountCommands(t, calls, processRows = 'flat') {
       <symbol id="${iconId}" viewBox="0 0 16 16" fill="none" stroke-width="1">
         <path vector-effect="non-scaling-stroke" d="M2 3L7 8L2 13" stroke="currentColor"/>
         <path vector-effect="non-scaling-stroke" d="M9 13H14" stroke="currentColor"/>
+      </symbol>
+      <symbol id="${m.questionId}" viewBox="0 0 16 16" fill="none" stroke="currentColor">
+        <path d="M5 6a3 3 0 1 1 4 3L8 10v1M8 12v1"/>
       </symbol>
       <symbol id="${chevron}" viewBox="1 1 14 14" fill="none" stroke-width="1">
         <path vector-effect="non-scaling-stroke" d="M4 6L7.29289 9.29289C7.68342 9.68342 8.31658 9.68342 8.70711 9.29289L12 6" stroke="currentColor"/>
@@ -57,19 +65,37 @@ async function mountCommands(t, calls, processRows = 'flat') {
       return content
     }
     const cards = new Map()
-    function call(content, [id, state, reasoning], parent = content) {
+    function call(content, [id, state, reasoning, button = false], parent = content) {
       const rowAttrs = reasoning ? [[m.kind, m.stepKind], [m.groupPart, m.reasoning]] : [[m.kind, m.toolKind]]
       const item = make('div', parent === content ? rowAttrs : [])
-      const card = make('div', [[m.variant, 'bash'], ['data-test-command', id]])
+      const card = make('div', [[m.variant, button ? 'others' : 'bash'], ['data-test-command', id]])
+      if (button) card.setAttribute(m.tool, 'ask_user_question')
+      const glyph = button ? m.questionId : iconId
       if (state !== undefined) card.setAttribute(m.phase, state === 'quick' ? m.running : state)
       const root = make('div')
       const header = make('div', m.header)
-      const row = make('div', [...m.disclosure, ...m.expandable, ['role', 'button'], ['tabindex', '0'], ['aria-expanded', 'false'], ['class', m.rowClass]])
-      const leading = make('span', [['class', m.leadingClass]])
-      leading.innerHTML = `<span><svg width="14" height="14" ${m.icon}="${iconId}" aria-hidden="true"><use href="#${iconId}"/></svg></span>
-        <svg width="14" height="14" ${m.icon}="${chevron}" aria-hidden="true" style="position:absolute;opacity:0"><use href="#${chevron}"/></svg>`
+      const row = make('div', [...m.disclosure, ...(button ? [] : m.expandable), ['class', m.rowClass]])
+      const leading = make(button ? 'button' : 'span', [['class', m.leadingClass]])
+      const toggle = button ? leading : row
+      if (!button) {
+        row.setAttribute('role', 'button')
+        row.tabIndex = 0
+      }
+      toggle.setAttribute('aria-expanded', 'false')
+      leading.innerHTML = `<span><svg width="14" height="14" ${m.icon}="${glyph}" aria-hidden="true"><use href="#${glyph}"/></svg></span>
+        <svg width="14" height="14" ${m.icon}="${chevron}" aria-hidden="true"><use href="#${chevron}"/></svg>`
+      const idle = leading.firstElementChild
+      const arrow = leading.lastElementChild
+      toggle.onclick = () => {
+        const open = toggle.getAttribute('aria-expanded') === 'false'
+        toggle.setAttribute('aria-expanded', String(open))
+        arrow.setAttribute(m.icon, open ? chevron.replace('down', 'up') : chevron)
+        if (open) idle.remove()
+        else leading.prepend(idle)
+      }
       const words = make('span')
-      words.textContent = `Run command · ${id}`
+      words.textContent = button ? 'Review answers' : `Run command · ${id}`
+      if (button === 'open') toggle.click()
       row.append(leading, words)
       header.append(row)
       root.append(header)
@@ -180,6 +206,8 @@ async function mountCommands(t, calls, processRows = 'flat') {
       reasoning: host('chat.group-part-reasoning'),
       userKind: host('chat.user-kind'),
       variant: host('chat.row-variant'),
+      tool: host('chat.call-tool-attribute'),
+      questionId,
       phase: host('chat.phase'),
       running: host('chat.think-running'),
       icon: iconAttribute,
@@ -196,7 +224,7 @@ async function mountCommands(t, calls, processRows = 'flat') {
   const copy = (id) => `${leading(id)} ${copySelector}`
   return {
     copy,
-    native: (id) => `${leading(id)} svg[${iconAttribute}="${iconId}"]`,
+    native: (id, glyph = iconId) => `${leading(id)} svg[${iconAttribute}="${glyph}"]`,
     copies: copySelector,
     motion: async (id, previous) => (await t.page.waitForFunction(commandInk, [copy(id), previous], timeout)).jsonValue(),
     glyph: (id) => t.page.locator(copy(id)).elementHandle(timeout),
@@ -245,6 +273,61 @@ export default spec({ page: 'composer' }, ({ test }) => {
       t.expectThat.absent(await t.read.attribute(command('past'), 'data-test-motion-starts'), 'the previous turn never acquired a motion copy')
     }, { frames: true })
   }
+
+  for (const button of [false, true]) {
+    test(`a hovered ${button ? 'leading button' : 'row'} keeps its glyph from the first column frame through disclosure`, async (t) => {
+      const scene = await mountCommands(t, [['target', 'ok', false, button], ['latest']])
+      const row = t.page.locator(`${command('target')} ${t.host('fold.disclosure')}`)
+      const toggle = button ? row.locator('button') : row
+      await scene.act('remove', 'past')
+      const glyph = button ? questionId : iconId
+      const native = scene.native('target', glyph)
+      await row.hover()
+      await t.page.waitForFunction(selector => getComputedStyle(document.querySelector(selector).parentElement).opacity === '0', native, timeout)
+      const icon = t.page.locator(native)
+      await icon.evaluate(node => node.parentElement.addEventListener('transitionrun', event => {
+        if (event.propertyName === 'opacity') node.dataset.testFaded = 'true'
+      }))
+      await t.prefs({ processRows: 'column' })
+      await t.settle()
+      t.expectThat.equal(await row.evaluate(node => node.matches(':hover')), true, 'the pointer still rests on the row after the layout change')
+      const visible = () => icon.evaluate(node => node.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+      t.expectThat.equal(await visible(), true, 'the native icon is visible while hovered')
+      t.expectThat.absent(await icon.getAttribute('data-test-faded'), 'the native icon never fades in from transparent in column mode')
+      const arrow = await toggle.evaluate(node => {
+        const style = getComputedStyle(node, '::after')
+        return style.content === 'none' ? null : parseFloat(style.width)
+      })
+      t.expectThat.equal(arrow > 0, true, 'the toggle carries the trailing arrow')
+      const clickArrow = async () => {
+        const position = await row.evaluate((node, [button, width]) => {
+          const box = node.getBoundingClientRect()
+          const right = button ? box.right : node.lastElementChild.getBoundingClientRect().right
+          return { x: right - box.left + (button ? -width / 2 : width), y: box.height / 2 }
+        }, [button, arrow])
+        await row.click({ position, ...timeout })
+      }
+      await clickArrow()
+      const copy = t.page.locator(scene.copy('target'))
+      await copy.waitFor({ state: 'visible', ...timeout })
+      t.expectThat.equal(await copy.locator('use').getAttribute('href'), `#${glyph}`, 'the open row keeps its original glyph')
+      await clickArrow()
+      await copy.waitFor({ state: 'detached', ...timeout })
+      t.expectThat.equal(await visible(), true, 'the native icon takes over on collapse')
+    })
+  }
+
+  test('an already open question button keeps its native chevron in flat mode', async (t) => {
+    const scene = await mountCommands(t, [['question', 'ok', false, 'open']], 'column')
+    const copy = t.page.locator(scene.copy('question'))
+    await copy.waitFor({ state: 'visible', ...timeout })
+    t.expectThat.equal(await copy.locator('use').getAttribute('href'), `#${questionId}`, 'an open question starts with its question mark')
+    await t.prefs({ processRows: 'flat' })
+    await copy.waitFor({ state: 'detached', ...timeout })
+    const button = t.page.locator(`${command('question')} button`)
+    await button.hover()
+    t.expectThat.visible(await t.read.box(`${command('question')} button > svg`), 'flat mode restores the native button arrow')
+  })
 
   test('inline recall and generic tool icons take over without a running tool card', async (t) => {
     const scene = await mountCommands(t, [])
