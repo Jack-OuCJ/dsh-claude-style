@@ -2,7 +2,7 @@ import { subscribeMutations } from '@dsh-claude-style/engine/bus'
 import { CHAT_FLYING_ATTR, MESSAGE_ENTER_ATTR, MESSAGE_ENTER_GROW } from '../../constants'
 import { motionReduced, readPrefs } from '../../core/prefs'
 import { motionMs } from '../../shared/motion'
-import { currentRow, lastUserRow, takeFreshEcho, touchesUserRow } from './send-rows'
+import { currentRow, lastUserRow, takeFreshEcho, touchesUserRow } from '../../shared/send-rows'
 import { conversationColumn } from '@dsh-claude-style/engine/chat-dom'
 import { SUBMISSION_ECHO_SELECTOR } from '@dsh-claude-style/contracts/dom'
 
