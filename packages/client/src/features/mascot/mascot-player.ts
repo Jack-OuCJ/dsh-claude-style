@@ -1,6 +1,7 @@
 import { COMPOSER_STACK, conversationSessionId, findComposerCard, findComposerSeat, findConversationSession, findHeroRoot } from '@dsh-claude-style/engine/host'
 import { motionReduced } from '../../core/prefs'
 import { MASCOT_STANDING_ATTR } from '../../constants'
+import { beginMascotExit, createMascotDrag, mascotDragTarget, pokeSeekMs } from './claude-girl-motion'
 import { createMascotBubble } from './mascot-bubble'
 import { createMascotSignals } from './mascot-signals'
 import type { MascotMoment } from './mascot-signals'
@@ -26,6 +27,7 @@ export interface MascotSheet {
 export interface MascotSheets {
   ready(key: string): boolean
   failed(key: string): boolean
+  forgetFailure?(key: string): void
   paint(style: CSSStyleDeclaration, key: string): void
   dispose(): void
 }
@@ -45,11 +47,11 @@ export interface MascotCharacter {
   extras: string[]
   /** A once animation played on the way to sleep (mascot-stage.ts StageSurroundings.doze). */
   doze?: string
-  createSheets(onReady: () => void): MascotSheets
+  createSheets(onReady: () => void, onFailure?: () => void): MascotSheets
 }
 
 /**
- * One mascot on the composer — the crab or Deepy — played from its sheets
+ * One mascot on the composer, played from its sheets
  * by the state the agent is in (packages/client/src/features/mascot/mascot-signals.ts).
  *
  * It stands on the composer card, or on the approval panel that takes the
@@ -61,7 +63,7 @@ export interface MascotCharacter {
  *
  * Frames are a WAAPI `steps()` translation of the sheet strip, so playing
  * needs no timer and no DOM mutation and never wakes a pass; the old sheet
- * keeps playing until the new one is ready, so a switch never blinks. A host
+ * stays visible until the new one is ready, so a switch never blinks. A host
  * placement slot or activity service retires the host reads here.
  *
  * @param ui - shared handle table (`ui.composer`).
@@ -92,6 +94,10 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
   let standingStack: HTMLElement | null = null
   const SHEETS = character.sheets
   const FRAME_MS = character.frameMs
+  const claudeGirl = character.name === 'claudegirl'
+  const enhanced = () => claudeGirl && !motionReduced()
+  let drag: ReturnType<typeof createMascotDrag> | null = null
+  let requested: string | null = null
 
   let root: HTMLElement | null = null
   let sprite: HTMLElement | null = null
@@ -123,10 +129,11 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
     extrasAllowed: !motionReduced() && !document.hidden,
     random: Math.random,
     doze: character.doze,
-    idleRound,
+    // A bounded exit already carries idle to rest, including before a yawn.
+    idleRound: enhanced() ? undefined : idleRound,
   })
 
-  const sheets = character.createSheets(onSheetReady)
+  const sheets = character.createSheets(onSheetReady, claudeGirl ? onSheetReady : undefined)
   const bubble = createMascotBubble(ctx, ui)
 
   function onSheetReady() {
@@ -146,6 +153,10 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
     hit.addEventListener('pointermove', onPressMove)
     hit.addEventListener('pointerup', onPressEnd)
     hit.addEventListener('pointercancel', onPressCancel)
+    if (claudeGirl) {
+      drag = createMascotDrag(built)
+      hit.addEventListener('lostpointercapture', onPressCancel)
+    }
     // The card a mascot stands on can be a button of its own (the home
     // page's "choose a workspace" card): a click on the mascot stays here.
     hit.addEventListener('click', event => { event.stopPropagation() })
@@ -223,7 +234,17 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
 
   function placeOn(element: Element, place: string) {
     if (root === null) return
-    if (root.parentNode !== element) element.appendChild(root)
+    if (root.parentNode !== element) {
+      // Reparenting can send lostpointercapture to the document rather than the hit area.
+      if (claudeGirl && stage.press !== null) {
+        if (stage.press.lifted) {
+          drag?.reset()
+          stage.reaction = null
+        }
+        stage.press = null
+      }
+      element.appendChild(root)
+    }
     anchorStamp.mark(element, place)
     // The home context row uses this mark to leave room for the character.
     const stack = element.closest<HTMLElement>(COMPOSER_STACK)
@@ -320,6 +341,30 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
     })
   }
 
+  /** Read the frame actually on screen, even after a background tab was throttled. */
+  function exitLoop(strip: HTMLElement, current: NonNullable<typeof stage.current>, next: MascotPick, now: number) {
+    const frames = beginMascotExit(current, next, now, Number(stage.animation?.currentTime ?? 0))
+    if (frames === null) return
+    const sheet = SHEETS[current.key]
+    const last = frames[frames.length - 1]
+    stage.animation?.cancel()
+    strip.style.transform = frameOffset(sheet, last.frame)
+    stage.animation = last.at === 0 ? null : strip.animate(frames.map(({ frame, at }) => ({
+      offset: at / last.at, transform: frameOffset(sheet, frame), easing: 'steps(1)',
+    })), { duration: last.at, fill: 'both' })
+  }
+
+  function reduceMotion(strip: HTMLElement) {
+    drag?.reset()
+    if (stage.reaction?.key === 'drag-lift') stage.reaction = { key: 'drag', mode: 'loop', fresh: true }
+    if (stage.reaction?.key === 'drag-land') stage.reaction = null
+    if (stage.reaction !== null) delete stage.reaction.seekMs
+    const current = stage.current
+    if (current === null) return
+    if (stage.reaction === null && (stage.animation !== null || current.exitAt !== undefined)) play(strip, current.key, current.mode)
+    delete current.exitAt
+  }
+
   /**
    * Advance the mascot: settle what is on screen, then arm the one timer
    * at the next moment a time-based decision can flip. Runs on state
@@ -329,28 +374,53 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
   function step() {
     if (root === null || strip === null || stage.level === null) return
     const now = Date.now()
+    const moving = enhanced()
+    if (claudeGirl && !moving) reduceMotion(strip)
     if (stage.current !== null && stage.current.mode === 'once' && stage.current.done !== true && now - stage.current.start >= playMs(stage.current.key)) {
       stage.current.done = true
       finish(stage.current.key, now)
     }
-    const next = decideStage(stage, now, stage.level, surroundings())
-    const switching = stage.current === null || next.key !== stage.current.key || (stage.reaction !== null && stage.reaction.fresh)
+    let next = decideStage(stage, now, stage.level, surroundings())
+    if (claudeGirl) {
+      // A new request can recover a failed load. Repeated reads of the same
+      // signal must not start a retry loop on a missing route.
+      if (requested !== next.key) {
+        requested = next.key
+        sheets.forgetFailure?.(requested)
+      }
+      if (next.mode === 'loop' && sheets.failed(next.key)) {
+        if (stage.reaction?.key === 'drag') stage.reaction = null
+        next = { key: 'idle', mode: 'loop', priority: 1 }
+      }
+    }
+    const switching = stage.current === null || next.key !== stage.current.key || stage.reaction?.fresh === true
+    if (moving && switching && stage.current !== null) exitLoop(strip, stage.current, next, now)
     const settled = switchSettles(stage, next, now)
+    // Decode in parallel with a short exit. The old strip holds its final pose if the network is slower.
+    const ready = switching && (moving || settled) && sheets.ready(next.key)
     if (switching && settled) {
-      if (sheets.ready(next.key)) show(root, strip, next, now)
+      if (ready) show(root, strip, next, now)
       // A once animation whose sheet never came counts as played, so the
       // mascot does not wait on it for good.
       else if (next.mode === 'once' && sheets.failed(next.key)) {
         if (stage.reaction !== null) stage.reaction.fresh = false
         finish(next.key, now)
+        if (claudeGirl) {
+          step()
+          return
+        }
       }
     } else if (!switching && stage.current !== null) {
-      // The motion choice flipped under the animation on stage: pin its
-      // still frame, or set it playing again from where it stands.
-      if (still() && stage.animation !== null) {
-        stage.animation.cancel()
-        stage.animation = null
-        strip.style.transform = frameOffset(SHEETS[stage.current.key], SHEETS[stage.current.key].still)
+      // If the signal changed back, let the short exit reach rest and resume
+      // the original loop there, without waiting on another status update.
+      if (stage.current.exitAt !== undefined) {
+        if (now >= stage.current.exitAt) {
+          delete stage.current.exitAt
+          stage.current.start = now
+          play(strip, stage.current.key, stage.current.mode)
+        }
+      } else if (still() && stage.animation !== null) {
+        play(strip, stage.current.key, stage.current.mode)
       } else if (!still() && stage.animation === null) {
         play(strip, stage.current.key, stage.current.mode)
         const playing = stage.animation as Animation | null
@@ -365,7 +435,8 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
   function show(root: HTMLElement, strip: HTMLElement, next: MascotPick, now: number) {
     const sheet = SHEETS[next.key]
     const [cellWidth, cellHeight] = cellSize(sheet)
-    stage.current = { key: next.key, mode: next.mode, priority: next.priority, start: now }
+    const seek = stage.reaction?.seekMs ?? 0
+    stage.current = { ...next, start: now - seek }
     if (stage.reaction !== null && stage.reaction.key === next.key) stage.reaction.fresh = false
     const style = root.style
     sheets.paint(style, next.key)
@@ -380,6 +451,7 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
     style.setProperty('--dsh-claude-mascot-strip-h', String(cellHeight * Math.ceil(sheet.frames / (sheet.columns ?? 8))))
     setAttributeIfChanged(root, 'data-animation', next.key)
     play(strip, next.key, next.mode)
+    if (seek > 0 && stage.animation !== null) stage.animation.currentTime = seek
     if (!root.hasAttribute('data-ready')) root.setAttribute('data-ready', '')
   }
 
@@ -398,30 +470,41 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
     }, Math.max(at - now, 0))
   }
 
-  /**
-   * The reader's hand on the mascot. A reaction always starts from its
-   * first frame (`fresh` until it is shown, even over the same reaction
-   * still on screen); until its sheet is ready, what is on screen keeps
-   * playing.
-   */
+  /** Capture the repeat at contact: the previous poke may finish during decode. */
   function react(key: string, mode: PlayMode) {
-    stage.reaction = { key, mode, fresh: true }
+    const seekMs = enhanced() ? pokeSeekMs(stage, key, Date.now()) : 0
+    stage.reaction = { key, mode, fresh: true, seekMs }
     step()
   }
 
   function onPressStart(event: PointerEvent) {
-    if (event.button !== 0) return
+    if (event.button !== 0 || (claudeGirl && stage.press !== null)) return
     bubble.leave()
+    if (enhanced()) {
+      sheets.ready('poke-left')
+      sheets.ready('poke-right')
+      sheets.ready('drag-lift')
+    }
     stage.press = { id: event.pointerId, x: event.clientX, y: event.clientY, lifted: false }
     ;(event.currentTarget as Element).setPointerCapture(event.pointerId)
   }
 
   function onPressMove(event: PointerEvent) {
-    if (stage.press === null || stage.press.lifted || event.pointerId !== stage.press.id) return
-    if (Math.hypot(event.clientX - stage.press.x, event.clientY - stage.press.y) < LIFT_PX) return
-    stage.press.lifted = true
-    stage.clicks = []
-    react('drag', 'loop')
+    const press = stage.press
+    if (press === null || event.pointerId !== press.id) return
+    const dx = event.clientX - press.x
+    const dy = event.clientY - press.y
+    if (!press.lifted) {
+      if (Math.hypot(dx, dy) < LIFT_PX) return
+      press.lifted = true
+      stage.clicks = []
+      if (enhanced()) {
+        react('drag-lift', 'once')
+        sheets.ready('drag')
+        sheets.ready('drag-land')
+      } else react('drag', 'loop')
+    }
+    if (enhanced()) drag?.move(mascotDragTarget(dx, dy))
   }
 
   /**
@@ -433,7 +516,10 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
     if (stage.press === null || event.pointerId !== stage.press.id) return null
     const lifted = stage.press.lifted
     stage.press = null
-    if (lifted) {
+    if (lifted && enhanced()) {
+      drag?.move()
+      react('drag-land', 'once')
+    } else if (lifted) {
       stage.reaction = null
       step()
     }
@@ -478,6 +564,8 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
   function release() {
     if (stage.timer !== null) clearTimeout(stage.timer)
     if (stage.animation !== null) stage.animation.cancel()
+    drag?.reset()
+    requested = null
     bubble.leave()
     if (root !== null && root.parentNode !== null) root.parentNode.removeChild(root)
     anchorStamp.release()
@@ -492,6 +580,7 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
     release()
     sheets.dispose()
     bubble.dispose()
+    drag = null
     root = null
     sprite = null
     strip = null

@@ -14,9 +14,9 @@ import { DEPLOY_ROOT, assetUrlUnder } from '@dsh-claude-style/contracts/routes'
  * @param name - the character's name, for the one warning a failed sheet prints.
  * @param onReady - `onReady(key)`: a sheet became playable; the caller reads the
  *     state again and plays what it asks for.
- * @returns `{ ready, failed, url, dispose }`.
+ * @param onFailure - wake a player waiting for a sheet at a resting frame.
  */
-export function createRoutedSheets(urls: Record<string, string>, name: string, onReady: (key: string) => void) {
+export function createRoutedSheets(urls: Record<string, string>, name: string, onReady: (key: string) => void, onFailure?: () => void) {
   const sheets = new Map<string, 'loading' | 'ready' | 'failed'>()
   /** False once disposed: a load landing after the character left is dropped. */
   let alive = true
@@ -40,16 +40,22 @@ export function createRoutedSheets(urls: Record<string, string>, name: string, o
     const settle = (ok: boolean) => {
       if (sheets.get(key) !== 'loading') return
       sheets.set(key, ok ? 'ready' : 'failed')
-      if (ok && alive) onReady(key)
+      if (alive) {
+        if (ok) onReady(key)
+        else onFailure?.()
+      }
       if (!ok) console.warn(`[dsh-claude-style] ${name}'s "${key}" sheet did not load from ${address}; the host half serves it, so restart the host after an update.`)
     }
     image.decode().then(() => settle(true), () => settle(false))
     return false
   }
 
-  /** Whether a sheet's load already failed: an animation that will never come. */
   function failed(key: string) {
     return sheets.get(key) === 'failed'
+  }
+
+  function forgetFailure(key: string) {
+    if (failed(key)) sheets.delete(key)
   }
 
   function url(key: string) {
@@ -61,7 +67,7 @@ export function createRoutedSheets(urls: Record<string, string>, name: string, o
     sheets.clear()
   }
 
-  return { ready, failed, url, dispose }
+  return { ready, failed, forgetFailure, url, dispose }
 }
 
 /**
@@ -73,11 +79,12 @@ export function createRoutedSheets(urls: Record<string, string>, name: string, o
  * @param name - the character's name, for the failed-load warning.
  */
 export function createRoutedSheetAdapter(urls: Record<string, string>, name: string) {
-  return (onReady: () => void) => {
-    const sheets = createRoutedSheets(urls, name, onReady)
+  return (onReady: () => void, onFailure?: () => void) => {
+    const sheets = createRoutedSheets(urls, name, onReady, onFailure)
     return {
       ready: sheets.ready,
       failed: sheets.failed,
+      forgetFailure: sheets.forgetFailure,
       paint(style: CSSStyleDeclaration, key: string) {
         style.setProperty('--dsh-claude-mascot-sheet', `url("${sheets.url(key)}")`)
       },

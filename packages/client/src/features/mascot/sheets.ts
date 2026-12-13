@@ -153,20 +153,20 @@ export const WHALE_GIRL_SHEETS: Record<string, { frames: number, box: number[], 
  * slips while she reads, and Claude's star spun like a pinwheel until she is
  * dizzy; `idle-yawn` is her doze, a yawn behind the fan on the way to sleep.
  *
- * Her action strips pace their frames at 60–120ms (a held pose repeats or
- * lasts at most 400ms), and idle opens and closes on the same resting frame,
- * which is where an extra may start (mascot-stage.ts restWait).
+ * Thinking, happy, error, music, conducting and the three drag strips share
+ * idle's opening and closing pose. `still` selects the expressive middle
+ * pose for reduced motion, independently of the transition back to idle.
  */
 export const CLAUDE_GIRL_FRAME_MS = 100
 const CLAUDE_GIRL_DRAWN: Record<string, { frames: number, box: number[], still: number, columns: number, durs: number[] }> = {
   'idle': { frames: 13, box: [0, 0, 69, 66], still: 0, columns: 13, durs: [400, 80, 320, 80, 380, 80, 160, 60, 70, 60, 160, 80, 400] },
-  'thinking': { frames: 8, box: [0, 0, 69, 66], still: 0, columns: 8, durs: [320, 320, 320, 320, 320, 110, 320, 320] },
-  'happy': { frames: 10, box: [0, 0, 69, 66], still: 9, columns: 10, durs: [110, 110, 110, 110, 110, 110, 110, 110, 110, 400] },
+  'thinking': { frames: 16, box: [0, 0, 69, 66], still: 6, columns: 16, durs: [82, 80, 76, 72, 70, 74, 320, 78, 72, 220, 76, 70, 72, 76, 80, 82] },
+  'happy': { frames: 16, box: [0, 0, 69, 66], still: 7, columns: 16, durs: [80, 78, 72, 70, 68, 70, 74, 220, 78, 72, 70, 68, 70, 74, 78, 80] },
   'sleeping': { frames: 12, box: [0, 0, 69, 66], still: 0, columns: 12, durs: [150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150] },
-  'error': { frames: 10, box: [0, 0, 69, 66], still: 9, columns: 10, durs: [80, 70, 70, 70, 70, 160, 200, 200, 220, 400] },
+  'error': { frames: 17, box: [0, 0, 69, 66], still: 6, columns: 17, durs: [80, 74, 70, 68, 68, 72, 220, 70, 70, 70, 80, 76, 72, 72, 76, 80, 82] },
   'typing': { frames: 10, box: [0, 0, 69, 66], still: 0, columns: 10, durs: [170, 170, 170, 170, 170, 170, 170, 260, 560, 200] },
-  'music': { frames: 8, box: [0, 0, 69, 66], still: 0, columns: 8, durs: [190, 190, 190, 190, 190, 190, 190, 190] },
-  'conducting': { frames: 6, box: [0, 0, 69, 66], still: 0, columns: 6, durs: [210, 150, 170, 210, 150, 170] },
+  'music': { frames: 15, box: [0, 0, 69, 66], still: 5, columns: 15, durs: [82, 78, 74, 70, 68, 80, 76, 70, 68, 80, 76, 70, 72, 78, 82] },
+  'conducting': { frames: 18, box: [0, 0, 69, 66], still: 7, columns: 18, durs: [82, 80, 76, 72, 70, 68, 74, 82, 74, 68, 68, 72, 80, 74, 70, 74, 78, 82] },
   'building': { frames: 9, box: [0, 0, 69, 66], still: 0, columns: 9, durs: [520, 160, 420, 160, 110, 140, 140, 120, 420] },
   'compacting': { frames: 11, box: [0, 0, 69, 66], still: 0, columns: 11, durs: [240, 120, 120, 160, 260, 160, 110, 140, 140, 140, 520] },
   'notification': { frames: 7, box: [0, 0, 69, 66], still: 0, columns: 7, durs: [120, 120, 120, 120, 120, 120, 520] },
@@ -174,7 +174,9 @@ const CLAUDE_GIRL_DRAWN: Record<string, { frames: number, box: number[], still: 
   'poke-left': { frames: 11, box: [0, 0, 69, 66], still: 4, columns: 11, durs: [110, 110, 90, 90, 220, 140, 160, 260, 220, 90, 400] },
   'poke-right': { frames: 11, box: [0, 0, 69, 66], still: 4, columns: 11, durs: [110, 110, 90, 90, 220, 140, 160, 260, 220, 90, 400] },
   'tickle': { frames: 14, box: [0, 0, 69, 66], still: 12, columns: 14, durs: [90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 200, 400] },
-  'drag': { frames: 8, box: [0, 0, 69, 66], still: 0, columns: 8, durs: [110, 110, 110, 110, 110, 110, 110, 110] },
+  'drag-lift': { frames: 9, box: [0, 0, 69, 66], still: 4, columns: 9, durs: [72, 70, 68, 68, 76, 68, 68, 70, 72] },
+  'drag': { frames: 16, box: [0, 0, 69, 66], still: 7, columns: 16, durs: [80, 76, 72, 70, 68, 74, 80, 72, 70, 78, 72, 68, 70, 74, 78, 80] },
+  'drag-land': { frames: 9, box: [0, 0, 69, 66], still: 4, columns: 9, durs: [68, 68, 68, 72, 80, 72, 70, 74, 80] },
   'idle-tea': { frames: 29, box: [0, 0, 69, 66], still: 0, columns: 29, durs: [240, 80, 200, 80, 80, 80, 120, 110, 110, 110, 110, 110, 110, 80, 80, 140, 100, 110, 110, 110, 200, 80, 160, 80, 160, 60, 70, 60, 300] },
   'idle-fan': { frames: 32, box: [0, 0, 69, 66], still: 0, columns: 32, durs: [240, 80, 200, 70, 70, 120, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 160, 200, 70, 260, 70, 70, 90, 220, 80, 200, 60, 70, 60, 300] },
   'idle-hair': { frames: 22, box: [0, 0, 69, 66], still: 0, columns: 22, durs: [240, 80, 80, 80, 80, 160, 90, 100, 100, 100, 200, 80, 80, 80, 200, 60, 120, 120, 120, 200, 60, 300] },
@@ -187,9 +189,7 @@ const CLAUDE_GIRL_DRAWN: Record<string, { frames: number, box: number[], still: 
 }
 /** Animation key → the drawn strip it plays from. */
 export const CLAUDE_GIRL_SOURCES: Record<string, string> = Object.fromEntries(
-  ['idle', 'idle-tea', 'idle-fan', 'idle-hair', 'idle-butterfly', 'idle-macaron', 'idle-curtsy', 'idle-monocle',
-    'idle-pinwheel', 'idle-yawn', 'thinking', 'typing', 'music', 'conducting', 'building', 'compacting',
-    'error', 'happy', 'notification', 'sleeping', 'waking', 'poke-left', 'poke-right', 'tickle', 'drag'].map((key) => [key, key]),
+  Object.keys(CLAUDE_GIRL_DRAWN).map((key) => [key, key]),
 )
 export const CLAUDE_GIRL_SHEETS: Record<string, { frames: number, box: number[], still: number, columns: number, durs: number[] }> =
   Object.fromEntries(Object.entries(CLAUDE_GIRL_SOURCES).map(([key, source]) => [key, CLAUDE_GIRL_DRAWN[source]]))

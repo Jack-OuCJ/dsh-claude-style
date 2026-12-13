@@ -19,14 +19,14 @@ export interface MascotStage {
   level: MascotLevel | null
   moment: (MascotLevel & { until: number }) | null
   queued: MascotMoment | null
-  reaction: { key: string, mode: PlayMode, fresh: boolean } | null
+  reaction: { key: string, mode: PlayMode, fresh: boolean, seekMs?: number } | null
   extra: string | null
   waking: boolean
   asleep: boolean
   dozing: boolean
   quietSince: number
   nextExtraAt: number
-  current: (MascotPick & { start: number, done?: boolean }) | null
+  current: (MascotPick & { start: number, done?: boolean, exitAt?: number }) | null
   animation: Animation | null
   timer: ReturnType<typeof setTimeout> | null
   clicks: number[]
@@ -186,7 +186,9 @@ function restWait(stage: MascotStage, now: number, around: StageSurroundings) {
 
 export function finishStage(stage: MascotStage, key: string, now: number, random: () => number) {
   // A fresh reaction has not played yet: the one ending is its predecessor.
-  if (stage.reaction !== null && stage.reaction.key === key && !stage.reaction.fresh) stage.reaction = null
+  if (stage.reaction !== null && stage.reaction.key === key && !stage.reaction.fresh) {
+    stage.reaction = key === 'drag-lift' && stage.press?.lifted ? { key: 'drag', mode: 'loop', fresh: true } : null
+  }
   if (stage.extra === key) {
     stage.extra = null
     stage.nextExtraAt = now + EXTRA_MIN_MS + random() * EXTRA_SPAN_MS
@@ -207,8 +209,9 @@ export function finishStage(stage: MascotStage, key: string, now: number, random
  */
 export function switchSettles(stage: MascotStage, next: MascotPick, now: number) {
   const current = stage.current
-  return current === null || current.mode !== 'loop' || current.priority === REACTION_PRIORITY ||
-    next.priority > current.priority || now - current.start >= MIN_SHOW_MS
+  if (current === null || current.mode !== 'loop' || current.priority === REACTION_PRIORITY || next.priority === REACTION_PRIORITY) return true
+  if (current.exitAt !== undefined) return now >= current.exitAt
+  return next.priority > current.priority || now - current.start >= MIN_SHOW_MS
 }
 
 /**
@@ -222,7 +225,10 @@ export function switchSettles(stage: MascotStage, next: MascotPick, now: number)
 export function nextDecisionAt(stage: MascotStage, now: number, waitSettle: boolean, playMs: (key: string) => number) {
   let at = Infinity
   if (stage.moment !== null) at = Math.min(at, stage.moment.until)
-  if (waitSettle && stage.current !== null) at = Math.min(at, stage.current.start + MIN_SHOW_MS)
+  // An exit still has to resume its loop if the requested state changed back.
+  if (stage.current?.exitAt !== undefined) {
+    if (stage.current.exitAt > now) at = Math.min(at, stage.current.exitAt)
+  } else if (waitSettle && stage.current !== null) at = Math.min(at, stage.current.start + MIN_SHOW_MS)
   if (stage.current !== null && stage.current.mode === 'once' && stage.current.done !== true) {
     at = Math.min(at, stage.current.start + playMs(stage.current.key))
   }
