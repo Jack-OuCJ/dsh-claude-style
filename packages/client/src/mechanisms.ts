@@ -49,6 +49,7 @@ export { install as installSidebarStatus } from './features/sidebar-status/sideb
 export { install as installSidebarPeek } from './features/sidebar-peek/sidebar-peek'
 export { default as SIDEBAR_STATUS_SHEET } from './features/sidebar-status/sidebar-status.css?raw'
 export { default as SIDEBAR_BASE_SHEET } from './theme/sidebar.css?raw'
+export { default as CHROME_SHEET } from './theme/chrome.css?raw'
 export { installSessionContextMenu } from './features/session-actions/context-menu'
 export { createComposerResponsive } from './features/composer/responsive'
 export { chatSendScrub } from './features/chat-send/send-snapshot'

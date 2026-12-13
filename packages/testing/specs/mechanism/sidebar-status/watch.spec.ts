@@ -93,7 +93,56 @@ test('a native running attribute alone schedules the shared sidebar pass', async
   }
 })
 
-test('one root watch covers every row without observing each session row', async () => {
+test('only a project toggle settles the row effects in its tree before paint', async () => {
+  const { root } = sidebar([])
+  const tree = document.createElement('div')
+  tree.setAttribute(PART, 'tree-body')
+  const project = document.createElement('div')
+  project.setAttribute(PART, 'project-row')
+  project.setAttribute(SESSION_ROW_KEY_ATTRIBUTE, 'workspace:project')
+  project.setAttribute(WORKSPACE_ROW_EXPANDED_ATTRIBUTE, 'true')
+  const next = document.createElement('div')
+  next.setAttribute(SESSION_ROW_KEY_ATTRIBUTE, 'workspace:next')
+  const session = document.createElement('div')
+  session.setAttribute(SESSION_ROW_KEY_ATTRIBUTE, 'session:one')
+  const more = document.createElement('button')
+  more.setAttribute(SESSION_ROW_KEY_ATTRIBUTE, 'overflow:project')
+  const exit = document.createElement('div')
+  exit.inert = true
+  const overlay = document.createElement('div')
+  overlay.append(exit)
+  const title = document.createElement('span')
+  title.inert = true
+  next.append(title)
+  const list = document.createElement('div')
+  list.append(project, session, more, next)
+  tree.append(list, overlay)
+  root.append(tree)
+  installed()
+  const timing = { duration: 1000, easing: 'ease-out' }
+  const fade = (element: Element) => element.animate([{ opacity: 0 }, { opacity: 1 }], timing)
+  const fadeOut = (element: Element) => element.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, fill: 'forwards' })
+  const other = fadeOut(title)
+  const shift = next.animate([{ transform: 'translateY(20px)', opacity: 1 }, { transform: 'translateY(0)', opacity: 1 }], timing)
+  const leaving = fadeOut(exit)
+  project.setAttribute(WORKSPACE_ROW_EXPANDED_ATTRIBUTE, 'false')
+  await Promise.resolve()
+  expect(shift.playState).toBe('finished')
+  expect(getComputedStyle(exit).opacity).toBe('0')
+  expect(other.playState).toBe('running')
+
+  const arriving = fade(session)
+  project.setAttribute(WORKSPACE_ROW_EXPANDED_ATTRIBUTE, 'true')
+  await Promise.resolve()
+  expect(arriving.playState).toBe('finished')
+  const overflow = fade(session)
+  more.setAttribute(WORKSPACE_ROW_EXPANDED_ATTRIBUTE, 'true')
+  await Promise.resolve()
+  expect(overflow.playState).toBe('running')
+  for (const effect of [other, leaving, overflow]) effect.cancel()
+})
+
+test('root watches cover every row without observing each session row', async () => {
   const current = sidebar(Array.from({ length: 12 }, () => 'ongoing'))
   // cost: D40 — observed row targets measure the subscription growth this watch must avoid.
   const observe = vi.spyOn(MutationObserver.prototype, 'observe')

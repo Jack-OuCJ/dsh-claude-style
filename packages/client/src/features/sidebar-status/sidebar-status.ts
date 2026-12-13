@@ -4,7 +4,7 @@ import { findSidebarRoot } from '@dsh-claude-style/engine/host'
 import type { HostContext } from '@dsh-claude-style/engine/host'
 import type { FeatureUi } from '../../core/feature'
 import { RightSessionStatus } from './row-status'
-import { WorkspaceGroupStatus } from './group-status'
+import { watchWorkspaceExpansion, WorkspaceGroupStatus } from './group-status'
 import { PART_ATTR } from '../../constants'
 import type manifest from './sidebar-status.manifest'
 
@@ -25,9 +25,9 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   const heldTitles = new Set<HTMLElement>()
   let watchedRoot: HTMLElement | null = null
   let stopWatch: (() => void) | null = null
+  let stopExpansion: (() => void) | null = null
   function measure() {
-    // One root subscription covers every row; title mutations still invalidate
-    // the next read phase without adding subscriptions as the session list grows.
+    // Both watches stay on the root so their number is independent of the row count.
     const root = findSidebarRoot()
     if (root !== watchedRoot) {
       stopWatch?.()
@@ -46,6 +46,8 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
           || record.target instanceof HTMLElement && !marqueeAttributes.has(record.attributeName ?? '')
             && (heldTitles.has(record.target) || record.target.parentElement !== null && heldTitles.has(record.target.parentElement)))) schedule()
       })
+      stopExpansion?.()
+      stopExpansion = root === null ? null : watchWorkspaceExpansion(root)
     }
     present = new Set(rows.all())
     for (const row of present) {
@@ -74,6 +76,8 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   function teardown() {
     stopWatch?.()
     stopWatch = null
+    stopExpansion?.()
+    stopExpansion = null
     watchedRoot = null
     rows.release()
     groups.dispose()

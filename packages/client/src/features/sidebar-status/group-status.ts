@@ -1,5 +1,6 @@
-import { SESSION_ROW_KEY_ATTRIBUTE, WORKSPACE_ROW_EXPANDED_ATTRIBUTE, WORKSPACE_ROW_RUNNING_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
+import { SESSION_ROW_KEY_ATTRIBUTE, WORKSPACE_ROW_EXPANDED_ATTRIBUTE, WORKSPACE_ROW_RUNNING_ATTRIBUTE, WORKSPACE_ROW_SELECTOR } from '@dsh-claude-style/contracts/dom'
 import { isNonPrimarySessionOrigin } from '@dsh-claude-style/contracts/services'
+import { subscribeMutations } from '@dsh-claude-style/engine/bus'
 import { hostSessionStatus, hostSessions, hostSnapshot, hostWorkspaceView, hostWorkspaces } from '@dsh-claude-style/engine/host'
 import type { HostContext } from '@dsh-claude-style/engine/host'
 import { PART_ATTR } from '../../constants'
@@ -12,6 +13,44 @@ import { runningWorkspaces } from './running-groups'
 /** The host keys a workspace row `workspace:` and the Workspace id. */
 const KEY_PREFIX = 'workspace:'
 const PROJECT_ROW_SELECTOR = `[${PART_ATTR}~="project-row"]`
+const TREE_BODY_SELECTOR = `[${PART_ATTR}~="tree-body"]`
+
+function isRowMotion(animation: Animation, tree: Element): boolean {
+  if (!animation.pending || animation.playState !== 'running') return false
+  if (animation instanceof CSSAnimation || animation instanceof CSSTransition) return false
+  const effect = animation.effect
+  if (!(effect instanceof KeyframeEffect) || !(effect.target instanceof HTMLElement)) return false
+  const row = effect.target
+  const timing = effect.getTiming()
+  if (timing.iterations !== 1 || timing.easing !== 'ease-out') return false
+  const exit = row.inert && row.parentElement?.parentElement === tree && timing.fill === 'forwards'
+  if (!exit && !row.hasAttribute(SESSION_ROW_KEY_ATTRIBUTE)) return false
+  const frames = effect.getKeyframes()
+  return frames.length === 2 && frames[0].opacity !== undefined && frames[1].opacity === (exit ? '0' : '1')
+}
+
+/**
+ * AnimatedRows starts row fades and shifts in the same commit as aria-expanded.
+ * Finish them before paint so the host still runs its exit-clone cleanup (D3, D40).
+ */
+export function watchWorkspaceExpansion(root: HTMLElement) {
+  return subscribeMutations(root, {
+    attributes: true, attributeFilter: [WORKSPACE_ROW_EXPANDED_ATTRIBUTE], subtree: true, beforePaint: true,
+  }, records => {
+    // 按界面：deduplicate nested project toggles within this mutation batch only.
+    const trees = new Set<Element>()
+    for (const { target } of records) {
+      if (!(target instanceof HTMLElement) || !target.matches(PROJECT_ROW_SELECTOR + WORKSPACE_ROW_SELECTOR)) continue
+      const tree = target.closest(TREE_BODY_SELECTOR)
+      if (tree !== null) trees.add(tree)
+    }
+    for (const tree of trees) {
+      for (const animation of tree.getAnimations({ subtree: true })) {
+        if (isRowMotion(animation, tree)) animation.finish()
+      }
+    }
+  })
+}
 
 /**
  * The mark a closed workspace row carries while a session under it runs.

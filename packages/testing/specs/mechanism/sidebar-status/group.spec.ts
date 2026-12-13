@@ -8,7 +8,7 @@
  * @risk A collapsed workspace gains no visible running mark, the mark covers the group's own actions or title, or it survives the session stopping and a preference change.
  */
 import { expect, test } from 'vitest'
-import { SIDEBAR_STATUS_SHEET, WorkspaceRunningMark } from '@dsh-claude-style/client/mechanisms'
+import { CHROME_SHEET, SIDEBAR_STATUS_SHEET, WorkspaceRunningMark } from '@dsh-claude-style/client/mechanisms'
 import { SESSION_TITLE_MARQUEE_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
 import { surfaceAttribute, surfaceClass } from '../../fixtures/surface'
 import { bodyAttribute, PART, removeAfterTest, sheetRules } from './fixture'
@@ -50,8 +50,24 @@ function mountRow(expanded = 'false') {
   document.body.append(row)
   removeAfterTest(row)
   const mark = new WorkspaceRunningMark(row)
-  return { row, title, actions, button, mark }
+  return { row, title, actions, button, mark, chevron }
 }
+
+test('the project chevron follows expansion without a transition', () => {
+  const chrome = document.createElement('style')
+  chrome.textContent = CHROME_SHEET
+  document.head.append(chrome)
+  removeAfterTest(chrome)
+  const { row, chevron } = mountRow()
+  chevron.style.display = 'inline-flex'
+  const arrow = () => getComputedStyle(chevron, '::after')
+  expect(arrow().transitionDuration).toBe('0s')
+  const closed = arrow().transform
+  row.setAttribute('aria-expanded', 'true')
+  expect(arrow().transform).not.toBe(closed)
+  row.setAttribute('aria-expanded', 'false')
+  expect(arrow().transform).toBe(closed)
+})
 
 test('a running closed workspace takes the mark and gives it back when the session stops', () => {
   const view = mountRow()
