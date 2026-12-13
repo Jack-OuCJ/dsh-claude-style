@@ -263,6 +263,8 @@ export const DISCLOSURE_ROW_SELECTOR = '[data-disclosure-row]'
 export const ROW_VARIANT_ATTRIBUTE = 'data-variant'
 /** The product icon's local sprite symbol id, including the glyph and weight. */
 export const ICON_ATTRIBUTE = 'data-icon'
+/** Context recall embeds the session reference artwork without a sprite id. */
+export const CONTEXT_RECALL_ICON_SELECTOR = '[data-context-recall-icon]'
 /** Optional DisclosureRow wrapper; when present, the body is its sibling rather than the row's. */
 export const DISCLOSURE_HEADER_SELECTOR = '[data-disclosure-header]'
 /** A DisclosureRow that has a body to open; a row without one draws no chevron. */

@@ -1,8 +1,9 @@
 import { motionMs, motionValue } from '../../shared/motion'
 
 // The order is the host's regular symbol artwork (D3). A replacement with a
-// different structure keeps its own <use> and native activity feedback.
+// different structure keeps its own <use> and moves as one glyph.
 const shapes = {
+  sparkle: 'path path path', queue: 'path path path',
   think: 'path path path', search: 'path path', browse: 'path path path', api: 'path path',
   edit: 'path path', checklist: 'path path path path', 'context-injection': 'path path path path',
   globe: 'path path path path', agents: 'rect path circle circle path path path', terminal: 'rect path path',
@@ -13,7 +14,7 @@ export function artwork(id: string) {
   if (!id.startsWith('dsw-icon-')) return null
   const symbol = document.getElementById(id)
   if (!(symbol instanceof SVGSymbolElement)) return null
-  const glyph = /^dsw-icon-(.+)-outline-regular$/.exec(id)?.[1]
+  const glyph = id === 'dsw-icon-sparkle-regular' ? 'sparkle' : /^dsw-icon-(.+)-outline-regular$/.exec(id)?.[1]
   const parts = Array.from(symbol.children)
   const known = glyph && Object.hasOwn(shapes, glyph)
     && parts.every(part => !part.id && !part.childElementCount)
@@ -71,20 +72,17 @@ const periods = {
   'process-output': motionMs('--dsh-claude-period-process-output'),
   'process-globe': motionMs('--dsh-claude-period-process-globe'),
   'process-agent': motionMs('--dsh-claude-period-process-agent'),
-  'host-sweep': motionMs('--dsh-claude-period-host-sweep'),
-  pulse: motionMs('--dsh-claude-period-pulse'),
-  blink: motionMs('--dsh-claude-period-blink'),
-  breathe: motionMs('--dsh-claude-period-breathe'),
+  'process-sweep': motionMs('--dsh-claude-period-process-sweep'),
 }
 
-export function playStrokes(svg: SVGSVGElement, glyph: Glyph, operation: string, phase: number, breathe: boolean) {
+export function playStrokes(svg: SVGSVGElement, glyph: Glyph | null, operation: string) {
   const animations: Animation[] = []
   const parts = Array.from(svg.children) as SVGElement[]
   function loop(part: SVGElement, period: keyof typeof periods, sample: (t: number) => Keyframe, origin = 'center') {
     const duration = periods[period]
     part.style.transformOrigin = origin
     const frames = Array.from({ length: 41 }, (_, i) => sample(i / 40))
-    animations.push(part.animate(frames, { duration, iterations: Infinity, delay: -phase * duration }))
+    animations.push(part.animate(frames, { duration, iterations: Infinity }))
   }
   function draw(index: number, period: keyof typeof periods, start: number, end: number, depth: number, fade: number, pen = false) {
     const part = parts[index]
@@ -94,30 +92,33 @@ export function playStrokes(svg: SVGSVGElement, glyph: Glyph, operation: string,
       return { transform: `${pen ? 'scale' : 'scaleX'}(${dim(rest * depth)})`, opacity: dim(rest * fade) }
     }, pen ? 'left bottom' : 'left center')
   }
-  if (breathe) {
-    loop(svg, 'breathe', t => ({ opacity: dim(0.3 * wave(t)) }))
-    return animations
-  }
   switch (glyph) {
+    case null:
+      loop(svg, 'process-sweep', t => ({ transform: translate(0, -wave(t)), opacity: dim(0.4 * wave(t)) }))
+      break
+    case 'sparkle':
+      parts.forEach((part, i) => loop(part, 'process-sweep', t => ({ opacity: dim(0.65 * wave(t - i / 3)) })))
+      break
     case 'think':
-      loop(parts[0], 'process-think', t => ({ transform: rotate(16 * Math.sin(turn * t)) }))
-      loop(parts[1], 'process-think', t => ({ transform: rotate(-12 * Math.cos(turn * t)) }))
+      loop(parts[0], 'process-think', t => ({ transform: rotate(21 * Math.sin(turn * t)) }))
+      loop(parts[1], 'process-think', t => ({ transform: rotate(-16 * Math.cos(turn * t)) }))
       loop(parts[2], 'process-think', t => ({ opacity: dim(0.25 * wave(t)) }))
       break
     case 'search': {
       const radius = travel('search')
-      for (const part of parts) loop(part, 'pulse', t => {
+      for (const part of parts) loop(part, 'process-sweep', t => {
         const x = Math.sin(turn * t)
         return { transform: `${translate(radius * x, -1.1 * radius * wave(t))} ${rotate(6 * x)}` }
       })
       break
     }
+    case 'queue':
     case 'browse':
-      draw(0, 'host-sweep', 0, 0.36, 0.6, 0.5)
-      draw(1, 'host-sweep', 0.2, 0.58, 0.6, 0.5)
+      draw(0, 'process-sweep', 0, 0.36, 0.6, 0.5)
+      draw(1, 'process-sweep', 0.2, 0.58, 0.6, 0.5)
       break
     case 'api':
-      draw(1, 'blink', 0, 0.42, 0.65, 0.8)
+      draw(1, 'process-output', 0, 0.42, 0.75, 0.85)
       break
     case 'edit': {
       if (operation === 'write') {
@@ -125,7 +126,7 @@ export function playStrokes(svg: SVGSVGElement, glyph: Glyph, operation: string,
         break
       }
       const distance = travel('edit')
-      loop(parts[1], 'host-sweep', t => {
+      loop(parts[1], 'process-sweep', t => {
         const x = 0.6 * distance * Math.sin(2 * turn * t)
         return { transform: translate(x, -x + 0.3 * distance * Math.sin(3 * turn * t)) }
       })

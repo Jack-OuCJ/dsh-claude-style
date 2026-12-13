@@ -1,21 +1,51 @@
-import { CHAT_CALL_TOOL_ATTRIBUTE, DISCLOSURE_ROW_SELECTOR, ICON_ATTRIBUTE, PROCESS_CONTENT_SELECTOR, PROGRAM_CALL_ATTRIBUTE, ROW_PHASE_ATTRIBUTE, ROW_VARIANT_ATTRIBUTE, RUNNING_STATE } from '@dsh-claude-style/contracts/dom'
-import { observeMarker, subscribeMutations } from '@dsh-claude-style/engine/bus'
-import { setAttributeIfChanged } from '@dsh-claude-style/engine/dom'
+import { CHAT_CALL_TOOL_ATTRIBUTE, CHAT_FLOW_SELECTOR, CHAT_FLOW_SLOT_SELECTOR, CHAT_GROUP_PART_ATTRIBUTE, CHAT_GROUP_PART_REASONING, CHAT_RUNNING_HOLDING_ATTRIBUTE, CHAT_RUNNING_SELECTOR, CHAT_TURN_ATTRIBUTE, CONTEXT_RECALL_ICON_SELECTOR, DISCLOSURE_ROW_SELECTOR, ICON_ATTRIBUTE, PROCESS_BODY_SELECTOR, PROCESS_CONTENT_SELECTOR, PROCESS_GROUP_SELECTOR, PROGRAM_CALL_ATTRIBUTE, ROW_VARIANT_ATTRIBUTE, TURN_ERROR_SELECTOR, TURN_TAIL_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { observeMarker, observeMatches, subscribeMutations } from '@dsh-claude-style/engine/bus'
+import { findConversationSession, observeSession } from '@dsh-claude-style/engine/host'
 import { PROCESS_ROWS_COLUMN, QUIET_ATTR } from '../../constants'
 import { pageHidden, subscribePageHidden } from '../../core/page-visibility'
 import { motionReduced, readPrefs, subscribePrefs } from '../../core/prefs'
+import { CHAT_FILE_MERGE_ATTR, CHAT_FILE_MERGE_GONE } from '../../shared/file-tool'
 import { motionMs } from '../../shared/motion'
 import { artwork, copyIcon, playStrokes } from './strokes'
 
-const START = motionMs('--dsh-claude-duration-process-delay')
 const SETTLE = motionMs('--dsh-claude-duration-move')
 const ICON = 'data-dsh-claude-process-icon'
 const SEAT = 'data-dsh-claude-process-seat'
 const MOTION = 'data-dsh-claude-process-motion'
 const VIEW = `[${ROW_VARIANT_ATTRIBUTE}], [${CHAT_CALL_TOOL_ATTRIBUTE}], [${PROGRAM_CALL_ATTRIBUTE}]`
 const OPEN = `${DISCLOSURE_ROW_SELECTOR}[aria-expanded="true"]`
-const RUNNING = `[${ROW_PHASE_ATTRIBUTE}="${RUNNING_STATE}"]`
 const PRODUCT_ICON = `svg[${ICON_ATTRIBUTE}]`
+const END = `${TURN_TAIL_SELECTOR}, ${TURN_ERROR_SELECTOR}`
+
+// ChatFlow places the status after the running turn. Every turn/end emits
+// a tail, even on cancellation. Stop there while the next input is pending;
+// a hidden, scrolled-out or folded latest group never promotes history (D3).
+function latestDisclosure(status: Element) {
+  let turn: string | null = null
+  for (let block = status.previousElementSibling; block; block = block.previousElementSibling) {
+    if (block.matches(END)) break
+    const id = block.getAttribute(CHAT_TURN_ATTRIBUTE)
+    if (id === null) continue
+    turn ??= id
+    if (turn !== id) break
+    if (!block.matches(PROCESS_GROUP_SELECTOR)) continue
+    const content = block.querySelector(PROCESS_CONTENT_SELECTOR)
+    if (!content) return null
+    for (let item = content.lastElementChild; item; item = item.previousElementSibling) {
+      if (item.getAttribute(CHAT_FILE_MERGE_ATTR) === CHAT_FILE_MERGE_GONE) continue
+      // A reasoning item can contain multiple thoughts. A program's expanded
+      // subcalls belong to its details, not to the group's sequence of rows.
+      if (item.getAttribute(CHAT_GROUP_PART_ATTRIBUTE) === CHAT_GROUP_PART_REASONING) {
+        const thoughts = item.querySelectorAll(DISCLOSURE_ROW_SELECTOR)
+        if (thoughts.length) return thoughts[thoughts.length - 1]
+      } else {
+        const disclosure = item.querySelector(DISCLOSURE_ROW_SELECTOR)
+        if (disclosure) return disclosure
+      }
+    }
+  }
+  return null
+}
 
 // An already-open DisclosureRow mounts only its chevron. The dedicated
 // command card publishes a variant but no tool name (D3, DSH 0.3.0-rc.1).
@@ -43,27 +73,27 @@ function productIcon(leading: Element) {
     const id = icons[i].getAttribute(ICON_ATTRIBUTE)
     if (id && !id.startsWith('dsw-icon-chevron-')) return id
   }
-  return null
+  return leading.querySelector(CONTEXT_RECALL_ICON_SELECTOR) ? 'dsw-icon-queue-outline-regular' : null
 }
 
 type Row = {
-  view: Element
   leading: Element
-  art: NonNullable<ReturnType<typeof artwork>>
+  iconId: string
   operation: string
   svg: SVGSVGElement
   loops: Animation[]
   visible: boolean
-  state: 'waiting' | 'live' | 'settling' | 'still'
-  breathing: boolean
   timer: number
 }
 
 export function install() {
-  // Per row (D40): only running, settling and open disclosures hold a copy.
+  // Per row (D40): only the latest row, settling rows and open disclosures hold a copy.
   const rows = new Map<Element, Row>()
   const remembered = new WeakMap<Element, string>()
-  const candidates = observeMarker(`${RUNNING}, ${OPEN}`, sync)
+  const running = observeMarker(`${CHAT_RUNNING_SELECTOR}:not([${CHAT_RUNNING_HOLDING_ATTRIBUTE}])`, sync)
+  const opened = observeMarker(OPEN, sync)
+  // More reasoning blocks can mount inside an existing flow item (D3).
+  const disclosures = observeMatches(DISCLOSURE_ROW_SELECTOR, sync)
   const visibility = new IntersectionObserver(entries => {
     for (const entry of entries) {
       const row = rows.get(entry.target)
@@ -72,38 +102,15 @@ export function install() {
     balance()
   })
 
-  function show(row: Row) {
-    if (row.svg.parentElement === row.leading) return
-    row.leading.setAttribute(SEAT, '')
-    row.leading.append(row.svg)
-  }
-
   function balance() {
-    // Insertion order keeps the oldest visible call primary across renders.
-    const active: Row[] = []
-    for (const row of rows.values()) {
-      if (!row.visible || pageHidden()) {
-        for (const loop of row.loops) if (loop.playState === 'running') loop.pause()
-      } else if (row.state === 'live') {
-        for (const loop of row.loops) if (loop.playState === 'paused') loop.play()
-        active.push(row)
+    for (const [disclosure, row] of rows) {
+      if (!row.loops.length) continue
+      const paused = row.timer !== 0 || !row.visible || pageHidden() || !!disclosure.closest('[hidden]')
+      for (const loop of row.loops) {
+        if (paused && loop.playState === 'running') loop.pause()
+        if (!paused && loop.playState === 'paused') loop.play()
       }
     }
-    active.forEach((row, index) => {
-      if (!row.art.name) return
-      show(row)
-      const breathe = active.length >= 4 && index !== 0
-      if (row.loops.length === 0 || row.breathing !== breathe) {
-        for (const loop of row.loops) loop.cancel()
-        row.breathing = breathe
-        // Stagger from the primary's current position: a later call may
-        // itself arrive a third of a cycle after the first one.
-        const primary = active[0].loops[0]?.effect?.getComputedTiming().progress ?? 0
-        const phase = (primary + index / Math.max(active.length, 3)) % 1
-        row.loops = playStrokes(row.svg, row.art.name, row.operation, phase, breathe)
-      }
-      setAttributeIfChanged(row.svg, ICON, active.length === 2 || active.length === 3 ? 'soft' : 'full')
-    })
   }
 
   function clear(disclosure: Element, row: Row) {
@@ -115,91 +122,90 @@ export function install() {
     rows.delete(disclosure)
   }
 
-  function update(disclosure: Element, view: Element, animate: boolean, keepOpen: boolean) {
+  function update(disclosure: Element, animate: boolean) {
     const leading = disclosure.firstElementChild
     if (!leading) return
-    const variant = view.getAttribute(ROW_VARIANT_ATTRIBUTE) ?? ''
-    const operation = view.getAttribute(CHAT_CALL_TOOL_ATTRIBUTE) ?? variant
+    const view = disclosure.closest(VIEW)
+    const variant = view?.getAttribute(ROW_VARIANT_ATTRIBUTE) ?? ''
+    const operation = view?.getAttribute(CHAT_CALL_TOOL_ATTRIBUTE) ?? variant
     const native = productIcon(leading)
     if (native) remembered.set(disclosure, native)
     const glyph = openGlyph(operation, variant)
     const fallback = disclosure.matches(OPEN) && glyph ? `dsw-icon-${glyph}-outline-regular` : null
     const id = native ?? fallback ?? remembered.get(disclosure)
-    const art = id ? artwork(id) : null
-    const running = animate && !!art?.name
     const previous = rows.get(disclosure)
     if (previous) {
-      const same = previous.leading === leading && previous.art.symbol === art?.symbol && previous.operation === operation
-      if (same && running === (previous.state === 'waiting' || previous.state === 'live')) {
-        if (keepOpen) show(previous)
+      if (previous.leading === leading && previous.iconId === id && previous.operation === operation
+        && animate === (previous.loops.length > 0) && previous.svg.parentElement === leading) {
+        if (animate && previous.timer) {
+          window.clearTimeout(previous.timer)
+          previous.timer = 0
+          previous.svg.setAttribute(ICON, 'full')
+        }
         return
       }
       clear(disclosure, previous)
     }
-    if (!art || (!running && !keepOpen)) return
-    const svg = copyIcon(art.symbol, running)
-    svg.setAttribute(ICON, 'still')
+    const art = id ? artwork(id) : null
+    if (!art) return
+    const svg = copyIcon(art.symbol, animate && !!art.name)
+    svg.setAttribute(ICON, animate ? 'full' : 'still')
     svg.setAttribute(QUIET_ATTR, '')
-    const row: Row = { view, leading, art, svg, operation, loops: [], visible: false, state: running ? 'waiting' : 'still', breathing: false, timer: 0 }
-    rows.set(disclosure, row)
-    if (keepOpen) show(row)
-    if (!running) return
-    visibility.observe(disclosure)
-    row.timer = window.setTimeout(() => {
-      if (!disclosure.isConnected || !view.matches(RUNNING) || motionReduced()) return
-      row.state = 'live'
-      balance()
-    }, START + 1)
+    leading.setAttribute(SEAT, '')
+    leading.append(svg)
+    const loops = animate ? playStrokes(svg, art.name, operation) : []
+    rows.set(disclosure, { leading, iconId: art.symbol.id, svg, operation, loops, visible: true, timer: 0 })
+    if (animate) visibility.observe(disclosure)
   }
 
   function sync() {
     const { processRows, chatAnimations } = readPrefs()
-    const column = processRows === PROCESS_ROWS_COLUMN
-    const reduced = motionReduced() || !chatAnimations
+    const enabled = chatAnimations && !motionReduced()
     document.body.toggleAttribute(MOTION, chatAnimations)
+    const session = enabled ? findConversationSession() : null
+    const status = session && running.all().find(node => session.contains(node))
+    const latest = status && latestDisclosure(status)
+    const column = processRows === PROCESS_ROWS_COLUMN
     for (const [disclosure, row] of rows) {
-      if (!disclosure.isConnected || disclosure.firstElementChild !== row.leading || (reduced && row.state !== 'still')) {
+      if (!disclosure.isConnected || disclosure.firstElementChild !== row.leading || (!enabled && row.loops.length)) {
         clear(disclosure, row)
-      } else if (row.state === 'live' && !row.view.matches(RUNNING) && row.loops.length) {
-        row.state = 'settling'
+      } else if (disclosure !== latest && row.loops.length && !row.timer) {
+        // Hold the current stroke while the shared envelope returns it to rest.
         row.svg.setAttribute(ICON, 'still')
         row.timer = window.setTimeout(() => {
           clear(disclosure, row)
-          if (disclosure.matches(OPEN)) sync()
+          if (disclosure.isConnected && disclosure.matches(OPEN)) sync()
         }, SETTLE)
+      } else if (!row.loops.length && !(column && disclosure.matches(OPEN))) {
+        clear(disclosure, row)
       }
     }
-    // Per batch (D40): a running view and its open disclosure can both match.
-    const current = new Set<Element>()
-    for (const candidate of candidates.all()) {
-      const open = candidate.matches(OPEN)
-      if (!candidate.closest(PROCESS_CONTENT_SELECTOR) || (!open && !candidate.matches(VIEW))) continue
-      const disclosure = open ? candidate : candidate.querySelector(DISCLOSURE_ROW_SELECTOR)
-      if (!disclosure || current.has(disclosure)) continue
-      const view = open ? candidate.closest(VIEW) ?? candidate : candidate
-      const running = !reduced && view.matches(RUNNING)
-      const keepOpen = column && disclosure.matches(OPEN)
-      if (!running && !keepOpen) continue
-      current.add(disclosure)
-      if (running || rows.get(disclosure)?.state !== 'settling') update(disclosure, view, running, keepOpen)
-    }
-    for (const [disclosure, row] of rows) {
-      if (!current.has(disclosure) && row.state !== 'settling') clear(disclosure, row)
+    if (latest) update(latest, true)
+    if (column) {
+      for (const disclosure of opened.all()) {
+        if (disclosure === latest || rows.get(disclosure)?.timer || !disclosure.closest(PROCESS_CONTENT_SELECTOR)) continue
+        update(disclosure, false)
+      }
     }
     balance()
   }
 
-  // DisclosureRow swaps its children on open; a program header can also
-  // change its activity glyph while the outer call remains running (D3).
+  // Only changes to the flow, membership or leading slot affect selection.
+  // Streaming prose and tool output never need a transcript scan (D40).
   const stopChildren = subscribeMutations(document.body, {
     subtree: true, childList: true, attributes: true,
-    attributeFilter: [ICON_ATTRIBUTE, CHAT_CALL_TOOL_ATTRIBUTE, ROW_VARIANT_ATTRIBUTE],
+    attributeFilter: [ICON_ATTRIBUTE, CHAT_CALL_TOOL_ATTRIBUTE, ROW_VARIANT_ATTRIBUTE, CHAT_TURN_ATTRIBUTE, CHAT_FILE_MERGE_ATTR, 'hidden'],
   }, records => {
     let changed = false
     for (const { target, removedNodes, attributeName } of records) {
       if (!(target instanceof Element)) continue
       if (attributeName !== null) {
-        if (target.closest(PROCESS_CONTENT_SELECTOR)) changed = true
+        if (attributeName === 'hidden' ? target.matches(PROCESS_BODY_SELECTOR)
+          : attributeName === CHAT_TURN_ATTRIBUTE || target.closest(PROCESS_CONTENT_SELECTOR)) changed = true
+        continue
+      }
+      if (target.matches(`${CHAT_FLOW_SLOT_SELECTOR}, ${CHAT_FLOW_SELECTOR}, ${PROCESS_CONTENT_SELECTOR}, ${DISCLOSURE_ROW_SELECTOR}`)) {
+        changed = true
         continue
       }
       if (target.localName !== 'span' && target.localName !== 'button') continue
@@ -216,6 +222,7 @@ export function install() {
     }
     if (changed) sync()
   })
+  const stopSession = observeSession(sync)
   const stopPrefs = subscribePrefs(sync)
   const stopVisibility = subscribePageHidden(balance)
   sync()
@@ -223,8 +230,11 @@ export function install() {
     document.body.removeAttribute(MOTION)
     stopVisibility()
     stopPrefs()
+    stopSession()
     stopChildren()
-    candidates.release()
+    disclosures.release()
+    opened.release()
+    running.release()
     visibility.disconnect()
     for (const [disclosure, row] of rows) clear(disclosure, row)
   }

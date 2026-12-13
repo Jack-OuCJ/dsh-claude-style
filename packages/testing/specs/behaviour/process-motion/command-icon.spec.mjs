@@ -1,35 +1,30 @@
 /**
  * @capability process-motion
  * @features process-motion,process-column
- * @risk A live command looks finished in either layout, past or short calls flash, reduced motion leaves the glyph moving, or background calls compete with the main call.
+ * @risk The latest tool looks finished while a turn is working, several icons move at once, or an ended turn or another session replays tool motion.
  */
 import { CONVERSATION_PARTS } from '@dsh-claude-style/engine/parts-table'
 import { spec } from '../../fixtures/behaviour.mjs'
 import { partClass } from '../../fixtures/parts.mjs'
 
-const command = (index) => `[data-test-command="${index}"]`
+const command = (id) => `[data-test-command="${id}"]`
 const iconId = 'dsw-icon-api-outline-regular'
 const timeout = { timeout: 5000 }
 
-/** Mount host output at the composer stand-in boundary (D92). */
-async function mountCommands(t, states, processRows = 'flat') {
+/** Supply host transcript output to the real build on the composer stand-in (D92). */
+async function mountCommands(t, calls, processRows = 'flat') {
   await t.prefs({ chatAnimations: true, motion: 'full', processRows })
   const { host, surface } = t
   const copySelector = surface('chat.process-icon')
   const iconAttribute = host('chat.icon')
-  await t.page.evaluate(({ m, states, iconId }) => {
+  const fixture = await t.page.evaluateHandle(({ m, calls, iconId }) => {
     const make = (tag, pairs = []) => {
       const node = document.createElement(tag)
       for (const [key, value] of pairs) node.setAttribute(key, value)
       return node
     }
-    const group = make('div', m.group)
-    const body = make('div', m.body)
-    const content = make('div', m.content)
-    body.append(content)
-    group.append(body)
 
-    // Supply the host's leading geometry with its original specificity so the built column layout can override it.
+    // Match the host's leading geometry without overriding the built column layout.
     const styles = make('style')
     styles.textContent = `
       .${m.rowClass} { display:flex; align-items:center; position:relative; overflow:hidden; height:24px }
@@ -52,10 +47,21 @@ async function mountCommands(t, states, processRows = 'flat') {
     </svg>`
     document.body.append(sprite.firstElementChild)
 
-    states.forEach((state, index) => {
-      const item = make('div', [[m.kind, m.toolKind]])
-      const card = make('div', [[m.variant, 'bash'], [m.phase, state === 'quick' ? m.running : state]])
-      card.dataset.testCommand = String(index)
+    function process(turn, before) {
+      const group = make('div', [...m.group, [m.turn, turn], [m.expandedMode, 'true']])
+      const body = make('div', m.body)
+      const content = make('div', [...m.content, ...m.flow])
+      body.append(content)
+      group.append(body)
+      before.before(group)
+      return content
+    }
+    const cards = new Map()
+    function call(content, [id, state, reasoning], parent = content) {
+      const rowAttrs = reasoning ? [[m.kind, m.stepKind], [m.groupPart, m.reasoning]] : [[m.kind, m.toolKind]]
+      const item = make('div', parent === content ? rowAttrs : [])
+      const card = make('div', [[m.variant, 'bash'], ['data-test-command', id]])
+      if (state !== undefined) card.setAttribute(m.phase, state === 'quick' ? m.running : state)
       const root = make('div')
       const header = make('div', m.header)
       const row = make('div', [...m.disclosure, ...m.expandable, ['role', 'button'], ['tabindex', '0'], ['aria-expanded', 'false'], ['class', m.rowClass]])
@@ -63,36 +69,116 @@ async function mountCommands(t, states, processRows = 'flat') {
       leading.innerHTML = `<span><svg width="14" height="14" ${m.icon}="${iconId}" aria-hidden="true"><use href="#${iconId}"/></svg></span>
         <svg width="14" height="14" ${m.icon}="${chevron}" aria-hidden="true" style="position:absolute;opacity:0"><use href="#${chevron}"/></svg>`
       const words = make('span')
-      words.textContent = `Run command · echo ${index}`
+      words.textContent = `Run command · ${id}`
       row.append(leading, words)
       header.append(row)
       root.append(header)
       card.append(root)
       item.append(card)
-      content.append(item)
 
-      // Observe insertions so a brief flash cannot pass a final absence check.
-      const firstMotion = new MutationObserver((records) => {
-        if (!records.some(({ addedNodes }) => [...addedNodes].some((node) =>
-          node instanceof Element && (node.matches(m.copy) || node.querySelector(m.copy))))) return
-        card.dataset.testMotionStart = String(performance.now() - insertedAt)
-        firstMotion.disconnect()
-      })
-      firstMotion.observe(leading, { childList: true, subtree: true })
-      if (state === 'quick') setTimeout(() => card.setAttribute(m.phase, 'ok'), 60)
-    })
-    const insertedAt = performance.now()
-    document.querySelector(m.scroller).prepend(group)
+      // Record even a transient replay, and time removal against the host event.
+      const matchesCopy = (node) => node instanceof Element && node.matches(m.copy)
+      new MutationObserver((records) => {
+        for (const { addedNodes, removedNodes } of records) {
+          if ([...addedNodes].some(matchesCopy)) {
+            card.dataset.testMotionStarts = String(Number(card.dataset.testMotionStarts ?? 0) + 1)
+            card.dataset.testMotionStart = String(performance.now() - insertedAt)
+          }
+          if ([...removedNodes].some(matchesCopy)) card.dataset.testMotionRemovedAt = String(performance.now())
+        }
+      }).observe(leading, { childList: true, subtree: true })
+      const nested = reasoning ? make('div') : null
+      if (nested) item.append(nested)
+      cards.set(id, { item, nested })
+      const insertedAt = performance.now()
+      parent.append(item)
+      if (state === 'quick') queueMicrotask(() => card.setAttribute(m.phase, 'ok'))
+    }
+
+    const outlet = make('div', m.outlet)
+    outlet.style.display = 'contents'
+    const phase = make('div', [[m.shellPhase, 'active']])
+    const session = make('div', [...m.sessionContent, [m.sessionAttribute, 'motion-session']])
+    const scroller = document.querySelector(m.scroller)
+    outlet.append(phase)
+    phase.append(session)
+    scroller.before(outlet)
+    session.append(scroller)
+    let flow = make('div', m.flow)
+    scroller.prepend(flow)
+    let status
+    let current
+    let turn = 0
+    const append = (rows) => {
+      current ??= process(turn, status)
+      for (const row of rows) call(current, row)
+    }
+    const begin = () => {
+      if (status?.isConnected) status.replaceWith(make('div', [...m.tail, [m.turn, turn]]))
+      turn += 1
+      current = null
+      const prompt = make('div', [[m.kind, m.userKind], [m.turn, turn]])
+      prompt.textContent = 'Run commands'
+      status = make('div', m.status)
+      flow.append(prompt, status)
+    }
+    const pastTail = make('div', [...m.tail, [m.turn, turn]])
+    flow.append(pastTail)
+    call(process(turn, pastTail), ['past', 'ok'])
+    begin()
+    append(calls)
+    return {
+      append,
+      begin,
+      nest(owner, row) {
+        call(current, row, cards.get(owner).nested)
+      },
+      remove(id) {
+        cards.get(id).item.remove()
+        cards.delete(id)
+      },
+      finish(result) {
+        if (result === 'completed') {
+          status.setAttribute(m.holding, '')
+        } else {
+          const terminal = make('div', [...(result === 'failed' ? m.error : m.tail), [m.turn, turn]])
+          status.replaceWith(terminal)
+        }
+      },
+      switchSession() {
+        session.setAttribute(m.sessionAttribute, 'other-motion-session')
+        const next = make('div', m.flow)
+        flow.replaceWith(next)
+        flow = next
+        turn = 0
+        begin()
+      },
+    }
   }, {
-    states,
+    calls,
     iconId,
     m: {
+      outlet: host.attributes('chat.main-slot'),
+      shellPhase: host('shell.phase'),
+      sessionContent: host.attributes('chat.content'),
+      sessionAttribute: host('conversation.session-attribute'),
       scroller: host('chat.scroller'),
+      flow: host.attributes('chat.flow'),
       group: host.attributes('process.group'),
+      expandedMode: host('process.expanded-mode'),
       body: host.attributes('process.body'),
       content: host.attributes('process.content'),
+      status: host.attributes('chat.running'),
+      holding: host('chat.running-holding'),
+      tail: host.attributes('chat.turn-tail'),
+      error: host.attributes('chat.turn-error'),
+      turn: host('chat.turn-attribute'),
       kind: host('chat.user-row'),
       toolKind: host('chat.tool-call-kind'),
+      stepKind: host('chat.assistant-step-kind'),
+      groupPart: host('chat.group-part'),
+      reasoning: host('chat.group-part-reasoning'),
+      userKind: host('chat.user-kind'),
       variant: host('chat.row-variant'),
       phase: host('chat.phase'),
       running: host('chat.think-running'),
@@ -105,10 +191,20 @@ async function mountCommands(t, states, processRows = 'flat') {
       copy: copySelector,
     },
   })
-  const leading = (index) => `${command(index)} ${host('fold.disclosure')} > :first-child`
+  const disclosure = host('fold.disclosure')
+  const leading = (id) => `${command(id)} ${disclosure} > :first-child`
+  const copy = (id) => `${leading(id)} ${copySelector}`
   return {
-    copy: (index) => `${leading(index)} ${copySelector}`,
-    native: (index) => `${leading(index)} svg[${iconAttribute}="${iconId}"]`,
+    copy,
+    native: (id) => `${leading(id)} svg[${iconAttribute}="${iconId}"]`,
+    copies: copySelector,
+    motion: async (id, previous) => (await t.page.waitForFunction(commandInk, [copy(id), previous], timeout)).jsonValue(),
+    glyph: (id) => t.page.locator(copy(id)).elementHandle(timeout),
+    act: (action, ...args) => fixture.evaluate((scene, { action, args }) => {
+      const at = performance.now()
+      scene[action](...args)
+      return at
+    }, { action, args }),
   }
 }
 
@@ -116,97 +212,177 @@ async function mountCommands(t, states, processRows = 'flat') {
 function commandInk([selector, previous]) {
   const svg = document.querySelector(selector)
   const [prompt, cursor] = svg?.querySelectorAll('path') ?? []
-  if (!cursor?.getAnimations().some((animation) => animation.playState === 'running' && animation.effect?.getTiming().iterations === Infinity)) return null
+  const loop = cursor?.getAnimations().find((animation) => animation.playState === 'running' && animation.effect?.getTiming().iterations === Infinity)
+  if (!loop) return null
   const ink = (path) => ['opacity', 'stroke-dasharray', 'stroke-dashoffset', 'transform', 'd'].map((property) => getComputedStyle(path).getPropertyValue(property)).join('|')
-  const next = { prompt: ink(prompt), cursor: ink(cursor) }
+  const next = { prompt: ink(prompt), cursor: ink(cursor), period: loop.effect.getTiming().duration, time: Number(loop.currentTime) }
   return next.cursor !== previous ? next : null
+}
+
+async function removed(t, scene, id, glyph, at) {
+  await t.page.locator(scene.copy(id)).waitFor({ state: 'detached', ...timeout })
+  t.expectThat.absent(await glyph.evaluate((node) => node.getAnimations({ subtree: true }).length), 'the removed copy has no remaining animations')
+  t.expectThat.visible(await t.read.box(scene.native(id)), 'the native glyph is painted again')
+  if (at !== undefined) {
+    const end = Number(await t.read.attribute(command(id), 'data-test-motion-removed-at'))
+    const duration = Math.round(end - at)
+    t.expectThat.equal(duration >= 200, true, `the previous glyph has 200 ms to return to rest (${duration} ms)`)
+  }
+  await glyph.dispose()
 }
 
 export default spec({ page: 'composer' }, ({ test }) => {
   for (const layout of ['flat', 'column']) {
-    test(`the command cursor animates while the prompt stays fixed in the ${layout} layout`, async (t) => {
-      const { copy } = await mountCommands(t, [t.host('chat.think-running')], layout)
-      const selector = copy(0)
-      const before = await (await t.page.waitForFunction(commandInk, [selector], timeout)).jsonValue()
-      const after = await (await t.page.waitForFunction(commandInk, [selector, before.cursor], timeout)).jsonValue()
-      const start = Number(await t.read.attribute(command(0), 'data-test-motion-start'))
-      t.expectThat.equal(start >= 180, true, `the glyph waits through the 180 ms start gate (${start} ms)`)
-      t.expectThat.visible(await t.read.box(selector), 'the changing glyph is painted in the leading slot')
+    test(`the latest command runs its cursor without a tool phase in the ${layout} layout`, async (t) => {
+      const scene = await mountCommands(t, [['current']], layout)
+      const before = await scene.motion('current')
+      const after = await scene.motion('current', before.cursor)
+      const start = Number((await t.read.attribute(command('current'), 'data-test-motion-start')) ?? 'NaN')
+      t.expectThat.equal(start < 180, true, `the glyph starts without a dwell gate (${start} ms)`)
+      t.expectThat.equal(before.period, 900, 'the command cursor plays a 900 ms cycle')
+      t.expectThat.visible(await t.read.box(scene.copy('current')), 'the changing glyph is painted in the leading slot')
       t.expectThat.equal(after.prompt, before.prompt, 'the command prompt stays fixed as the cursor changes')
+      t.expectThat.absent(await t.read.attribute(command('past'), 'data-test-motion-starts'), 'the previous turn never acquired a motion copy')
     }, { frames: true })
   }
 
-  test('past and fast commands stay static, and reduced motion and completion restore the native glyph', async (t) => {
-    const { copy, native } = await mountCommands(t, ['ok', 'quick', t.host('chat.think-running')])
-    const live = copy(2)
-    const clone = t.page.locator(live)
-    await t.page.waitForFunction(commandInk, [live], timeout)
-    for (const index of [0, 1]) {
-      t.expectThat.absent(await t.read.attribute(command(index), 'data-test-motion-start'), 'the command never acquired a motion copy')
-      t.expectThat.visible(await t.read.box(native(index)), 'the static command keeps its native glyph')
+  test('inline recall and generic tool icons take over without a running tool card', async (t) => {
+    const scene = await mountCommands(t, [])
+    const recall = 'dsw-icon-queue-outline-regular'
+    const sparkle = 'dsw-icon-sparkle-regular'
+    await t.page.evaluate(([recall, sparkle]) => {
+      const sprite = document.createElement('div')
+      sprite.innerHTML = `<svg width="0" height="0" style="position:absolute">
+        <symbol id="${recall}" viewBox="0 0 16 16"><path d="M5 6H11"/><path d="M5 9H8"/><path d="M2 12V2H14V12Z"/></symbol>
+        <symbol id="${sparkle}" viewBox="0 0 16 16"><path d="M1 8H11"/><path d="M10 4H15"/><path d="M10 12H14"/></symbol>
+      </svg>`
+      document.body.append(sprite.firstElementChild)
+    }, [recall, sparkle])
+    for (const [id, count] of [[recall, 2], [sparkle, 3]]) {
+      await scene.act('append', [[id]])
+      await t.page.locator(command(id)).evaluate((card, m) => {
+        card.removeAttribute(m.variant)
+        const slot = card.querySelector(m.disclosure).firstElementChild.firstElementChild
+        if (m.id === m.recall) {
+          for (const [name, value] of m.attrs) slot.setAttribute(name, value)
+          slot.firstElementChild.removeAttribute(m.icon)
+        } else slot.firstElementChild.setAttribute(m.icon, m.id)
+        slot.querySelector('use').setAttribute('href', `#${m.id}`)
+      }, { id, recall, attrs: t.host.attributes('chat.recall-icon'), icon: t.host('chat.icon'), variant: t.host('chat.row-variant'), disclosure: t.host('fold.disclosure') })
+      await t.page.waitForFunction(([selector, count]) => {
+        const paths = document.querySelectorAll(`${selector} > path`)
+        return Array.from(paths).filter(path => path.getAnimations().some(animation =>
+          animation.playState === 'running' && animation.effect.getTiming().duration === 1100)).length === count
+      }, [scene.copy(id), count], timeout)
     }
+  })
 
-    const expectRestored = async (glyph) => {
-      await clone.waitFor({ state: 'detached', ...timeout })
-      t.expectThat.absent(await glyph.evaluate((node) => node.getAnimations({ subtree: true }).length), 'the removed copy has no remaining animations')
-      t.expectThat.visible(await t.read.box(native(2)), 'the native glyph is painted again')
-      await glyph.dispose()
-    }
-    const reducedGlyph = await clone.elementHandle(timeout)
-    await t.prefs({ motion: 'reduced' })
-    await expectRestored(reducedGlyph)
-    await t.prefs({ motion: 'full' })
-    await t.page.waitForFunction(commandInk, [live], timeout)
-    const completedGlyph = await clone.elementHandle(timeout)
-    await completedGlyph.evaluate((node, [selector, phase]) => {
-      const card = node.closest(selector)
-      const observer = new MutationObserver(() => {
-        if (node.isConnected) return
-        observer.disconnect()
-        card.dataset.testMotionTail = String(performance.now() - started)
-      })
-      observer.observe(card, { childList: true, subtree: true })
-      const started = performance.now()
-      card.setAttribute(phase, 'ok')
-    }, [command(2), t.host('chat.phase')])
-    await expectRestored(completedGlyph)
-    const tail = Math.round(Number(await t.read.attribute(command(2), 'data-test-motion-tail')))
-    t.expectThat.equal(tail >= 200, true, `completion keeps the 200 ms return to the native pose (${tail} ms)`)
+  test('a fast command keeps looping through the gap before the next tool', async (t) => {
+    const scene = await mountCommands(t, [['quick', 'quick']])
+    const before = await scene.motion('quick')
+    t.expectThat.equal(await t.read.attribute(command('quick'), t.host('chat.phase')), 'ok', 'the tool completed before the first frame of its loop')
+    const glyph = await scene.glyph('quick')
+    const loop = await glyph.evaluateHandle((node) => node.querySelector('path:last-child').getAnimations().find((animation) => animation.effect.getTiming().iterations === Infinity))
+    await t.page.waitForFunction(([animation, through]) => animation?.playState === 'running' && animation.currentTime >= through, [loop, before.time + before.period], timeout)
+    t.expectThat.equal(await glyph.evaluate((node) => node.isConnected), true, 'the same glyph still moves one cycle into the tool gap')
+    await loop.dispose()
+    await glyph.dispose()
   }, { frames: true })
 
-  test('a later command staggers its cursor from the current stroke of the first command', async (t) => {
+  test('new parallel rows move only the last glyph and let the old one come to rest', async (t) => {
     const running = t.host('chat.think-running')
-    const { copy } = await mountCommands(t, [running, 'preparing'])
-    await t.page.waitForFunction(commandInk, [copy(0)], timeout)
-    await t.page.evaluate(([first, card, phase, running]) => {
-      const primary = document.querySelector(first).lastElementChild.getAnimations()[0]
-      primary.currentTime = primary.effect.getComputedTiming().duration * 0.15
-      document.querySelector(card).setAttribute(phase, running)
-    }, [copy(0), command(1), t.host('chat.phase'), running])
-    await t.page.waitForFunction(commandInk, [copy(1)], timeout)
-    const spacing = await t.page.evaluate(([first, second]) => {
-      const progress = selector => document.querySelector(selector).lastElementChild.getAnimations()[0].effect.getComputedTiming().progress
-      return (progress(second) - progress(first) + 1) % 1
-    }, [copy(0), copy(1)])
-    t.expectThat.equal(Math.round(spacing * 3), 1, 'the second cursor starts a third of a cycle ahead of the first')
+    const scene = await mountCommands(t, [['first', running]])
+    await scene.motion('first')
+    const old = await scene.glyph('first')
+    const at = await scene.act('append', [['middle', running], ['latest', running]])
+    await scene.motion('latest')
+    t.expectThat.equal(await old.evaluate((node) => node.getAnimations({ subtree: true }).some((animation) =>
+      animation.playState === 'running' && animation.effect?.getTiming().iterations === Infinity)), false, 'the previous loop stops when the latest starts')
+    await removed(t, scene, 'first', old, at)
+    t.expectThat.absent(await t.read.attribute(command('middle'), 'data-test-motion-starts'), 'an earlier parallel call never starts a loop')
+    t.expectThat.equal(await t.read.count(scene.copies), 1, 'one motion glyph remains in the turn')
   }, { frames: true })
 
-  test('only the earliest of four parallel commands plays the path animation', async (t) => {
-    const running = t.host('chat.think-running')
-    const { copy } = await mountCommands(t, ['preparing', 'preparing', 'preparing', running])
-    await t.page.locator(copy(3)).waitFor(timeout)
-    await t.page.evaluate(([selectors, phase, running]) => {
-      for (const selector of selectors) document.querySelector(selector).setAttribute(phase, running)
-    }, [[0, 1, 2].map(command), t.host('chat.phase'), running])
-    const seats = await (await t.page.waitForFunction((selectors) => {
-      const effects = selectors.map((selector) => {
-        const svg = document.querySelector(selector)
-        return [...new Set((svg?.getAnimations({ subtree: true }) ?? [])
-          .filter((animation) => animation.playState === 'running' && animation.effect?.getTiming().iterations === Infinity)
-          .map((animation) => animation.effect.target.localName))].sort()
-      })
-      return effects.every((targets) => targets.length > 0) ? effects : null
-    }, [0, 1, 2, 3].map(copy), timeout)).jsonValue()
-    t.expectThat.equal(seats, [['svg'], ['svg'], ['svg'], ['path']], 'followers breathe only on their SVG; the earliest command animates a path')
+  test('scrolling away and folding the latest row pause its loop without promoting an earlier row', async (t) => {
+    const scene = await mountCommands(t, [['older', 'ok'], ['latest', 'ok']])
+    await scene.motion('latest')
+    const glyph = await scene.glyph('latest')
+    const loop = await glyph.evaluateHandle((node) => node.lastElementChild.getAnimations()[0])
+    const body = await glyph.evaluateHandle((node, selector) => node.closest(selector), t.host('process.body'))
+    const waitFor = (state) => t.page.waitForFunction(([effect, expected]) => effect.playState === expected, [loop, state], timeout)
+    await body.evaluate(node => {
+      node.style.maxHeight = '18px'
+      node.style.overflow = 'auto'
+      node.scrollTop = 0
+    })
+    await waitFor('paused')
+    await body.evaluate(node => { node.scrollTop = node.scrollHeight })
+    await waitFor('running')
+    await body.evaluate(node => node.setAttribute('hidden', 'until-found'))
+    await waitFor('paused')
+    await body.evaluate(node => node.removeAttribute('hidden'))
+    await waitFor('running')
+    t.expectThat.absent(await t.read.attribute(command('older'), 'data-test-motion-starts'), 'history stayed static')
+    t.expectThat.equal(await t.read.attribute(command('latest'), 'data-test-motion-starts'), '1', 'the same loop resumes')
+    await Promise.all([body.dispose(), loop.dispose(), glyph.dispose()])
+  }, { frames: true })
+
+  test('a nested disclosure takes and returns motion within the same reasoning item', async (t) => {
+    const scene = await mountCommands(t, [['original', undefined, true]])
+    await scene.motion('original')
+    const original = await scene.glyph('original')
+    await scene.act('nest', 'original', ['nested'])
+    await scene.motion('nested')
+    await removed(t, scene, 'original', original)
+
+    const nested = await scene.glyph('nested')
+    await scene.act('remove', 'nested')
+    await scene.motion('original')
+    t.expectThat.absent(await nested.evaluate((node) => node.getAnimations({ subtree: true }).length), 'removing the deeper disclosure clears its loop')
+    t.expectThat.equal(await t.read.count(scene.copies), 1, 'the original disclosure is the only motion glyph again')
+    await nested.dispose()
+  })
+
+  for (const result of ['completed', 'cancelled', 'failed']) {
+    test(`a ${result} turn restores the native glyph even if the tool still says running`, async (t) => {
+      const scene = await mountCommands(t, [['current', t.host('chat.think-running')]])
+      await scene.motion('current')
+      const glyph = await scene.glyph('current')
+      await scene.act('finish', result)
+      await removed(t, scene, 'current', glyph)
+    })
+  }
+
+  test('the next empty turn and the next session cannot replay earlier work', async (t) => {
+    const scene = await mountCommands(t, [['first']])
+    await scene.motion('first')
+    const first = await scene.glyph('first')
+    await scene.act('finish', 'completed')
+    await removed(t, scene, 'first', first)
+    const starts = await t.read.attribute(command('first'), 'data-test-motion-starts')
+    await scene.act('begin')
+    await t.settle()
+    t.expectThat.equal(await t.read.attribute(command('first'), 'data-test-motion-starts'), starts, 'a running turn without process rows cannot replay the previous turn')
+    await scene.act('append', [['next']])
+    await scene.motion('next')
+    t.expectThat.equal(await t.read.attribute(command('first'), 'data-test-motion-starts'), starts, 'the new tool starts without replaying the previous turn')
+    const next = await scene.glyph('next')
+    await scene.act('switchSession')
+    await t.settle()
+    t.expectThat.absent(await t.read.count(scene.copies), 'the other session starts without a motion glyph')
+    t.expectThat.absent(await next.evaluate((node) => node.getAnimations({ subtree: true }).length), 'the replaced session releases its loop')
+    await next.dispose()
+  })
+
+  test('reduced motion and the chat-animation switch both restore the native glyph', async (t) => {
+    const scene = await mountCommands(t, [['current']])
+    for (const [off, on] of [[{ motion: 'reduced' }, { motion: 'full' }], [{ chatAnimations: false }, { chatAnimations: true }]]) {
+      await scene.motion('current')
+      const glyph = await scene.glyph('current')
+      await t.prefs(off)
+      await removed(t, scene, 'current', glyph)
+      await t.prefs(on)
+    }
+    await scene.motion('current')
   })
 })

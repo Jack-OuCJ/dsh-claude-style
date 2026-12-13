@@ -118,10 +118,9 @@ export const CHAT_FILE_ROLL_IN_CLASS = 'dsh-claude-file-roll-in'
  * stands for the file, `member` on the rows it stands for, `gone` on a merged
  * row's carrier — the host's own call row — whose box comes off the page.
  */
-export const CHAT_FILE_MERGE_ATTR = 'data-dsh-claude-file-merge'
+export { CHAT_FILE_MERGE_ATTR, CHAT_FILE_MERGE_GONE } from '../../shared/file-tool'
 export const CHAT_FILE_MERGE_HEAD = 'head'
 export const CHAT_FILE_MERGE_MEMBER = 'member'
-export const CHAT_FILE_MERGE_GONE = 'gone'
 /** The merged row's screen-reader sentence: the calls its file's other rows held. */
 export const CHAT_FILE_MERGED_COPY: CopyKey = 'fileRowMergedOperations'
 export const CHAT_FILE_BODY_CLASS = 'dsh-claude-file-body'
