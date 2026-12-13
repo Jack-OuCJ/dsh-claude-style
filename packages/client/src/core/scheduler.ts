@@ -43,7 +43,7 @@ export interface Handles {
   sessionActions: FeatureHandle
   sidebarEntries: FeatureHandle
   turnNav: FeatureHandle
-  chatFollow: FeatureHandle
+  chatFollow: FeatureHandle & { isMoving(): boolean }
   chatFold: ChatFoldHandle
   processColumn: FeatureHandle
   processMotion: FeatureHandle

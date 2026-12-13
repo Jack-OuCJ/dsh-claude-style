@@ -3,7 +3,8 @@ import type { FeatureManifest } from '../../core/feature'
 export default {
   id: 'chatWait',
   order: 205,
-  contracts: ['chat.flow', 'chat.following-tail-attribute', 'chat.running', 'chat.running-holding', 'chat.running-icon', 'chat.running-text', 'chat.scroller', 'conversation.session', 'conversation.session-attribute'],
+  reads: ['chatFollow', 'chatSend'],
+  contracts: ['composer.card', 'composer.input', 'composer.trailing', 'composer.echo', 'chat.user-kind', 'chat.user-row', 'chat.turn-attribute', 'chat.turn-error', 'chat.turn-tail', 'chat.following-tail', 'chat.flow', 'chat.following-tail-attribute', 'chat.running', 'chat.running-holding', 'chat.running-icon', 'chat.running-text', 'chat.scroller', 'conversation.session', 'conversation.session-attribute'],
   pref: 'chatWait',
   yieldsTo: 'dsh-chat-ux',
   stylesheets: [{ file: 'chat-wait.css', rank: 175 }],
@@ -35,5 +36,5 @@ export default {
     stillWhenReduced: true,
   }],
   cases: ['chat-wait'],
-  scenarios: ['waitLine', 'washLine'],
+  scenarios: ['waitLine', 'washLine', 'sendGlide', 'sendGlideGrow', 'sendGlideOff'],
 } satisfies FeatureManifest

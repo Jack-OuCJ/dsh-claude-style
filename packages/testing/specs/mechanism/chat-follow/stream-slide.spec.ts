@@ -54,7 +54,7 @@ function conversation(options: { entering: () => boolean, running?: boolean }) {
     pin()
     return row
   }
-  return { scroller, column, composer, pin, commit }
+  return { scroller, column, composer, pin, commit, slide }
 }
 
 /** The running slide's starting offset and duration, or null while none runs. */
@@ -78,6 +78,27 @@ test('the reader\'s own message arriving slides its growth before any text strea
   await frames(1)
   expect(slideOf(page.column)?.duration).toBe(SLIDE_MS)
   expect(slideOf(page.column)?.from).toBeGreaterThan(130)
+})
+
+test('an equal-height status replacement joins the current arrival and its cancellation', async () => {
+  const page = conversation({ entering: () => true })
+  page.pin()
+  await frames(3)
+  const seat = page.commit(44)
+  expect(page.slide.isMoving()).toBe(true)
+  await frames(1)
+  const arrival = page.column.getAnimations()[0]!
+  await arrival.ready
+  const status = hostElement(CHAT_RUNNING_SELECTOR)
+  status.style.height = seat.style.height
+  seat.replaceWith(status)
+  await frames(1)
+  expect(page.column.getAnimations()[0]).toBe(arrival)
+  expect(status.getAnimations()[0]?.startTime).toBe(arrival.startTime)
+  arrival.cancel()
+  expect(page.slide.isMoving()).toBe(false)
+  await frames(2)
+  expect(status.getAnimations()).toHaveLength(0)
 })
 
 test('fractional reflow leaving the pin unchanged preserves the arrival and its clock', async () => {

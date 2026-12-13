@@ -394,5 +394,5 @@ export function startMorph(snapshot: ComposerSnapshot, bubble: HTMLElement, end:
     })))
     run(layer, chatSendStepOpacity(window.from, window.until))
   }
-  return { wrapper, shell, compact, progress, animations }
+  return { wrapper, shell, compact, progress, travel, animations }
 }
