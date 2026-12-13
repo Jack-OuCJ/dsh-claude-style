@@ -78,6 +78,8 @@ export const HOST_DOM: HostDomEntry[] = [
   { id: 'chat.call-attribute', value: dom.CHAT_CALL_ID_ATTRIBUTE, probe: { state: 'conversation', kind: 'attribute' }, use: 'the host\'s stable identity for a call row, which survives a view switch remount' },
   { id: 'chat.call-tool', value: dom.CHAT_CALL_TOOL_SELECTOR, probe: { state: 'conversation', kind: 'selector' }, use: 'the host’s tool view inside a call row, which names the tool the call runs' },
   { id: 'chat.call-tool-attribute', value: dom.CHAT_CALL_TOOL_ATTRIBUTE, probe: { state: 'conversation', kind: 'attribute' }, use: 'the same contract as an attribute name: the tool a call row runs' },
+  { id: 'chat.row-variant', value: dom.ROW_VARIANT_ATTRIBUTE, probe: { state: 'conversation', kind: 'attribute' }, use: 'the process row kind when DisclosureRow replaces its icon with the open chevron' },
+  { id: 'chat.icon', value: dom.ICON_ATTRIBUTE, probe: { state: 'conversation', kind: 'attribute' }, use: 'the leading SVG names its sprite symbol on DSH 0.3.0-rc.1', overlay: { kind: 'structure', failure: 'unrecognised artwork keeps the native icon and text feedback', exit: 'use a host icon animation slot when available' } },
   { id: 'chat.think-row', value: dom.THINK_ROW_SELECTOR, probe: { state: 'conversation', kind: 'selector' }, use: 'one thinking row, folded and quoted by its phase' },
   { id: 'chat.reasoning-text', value: dom.REASONING_TEXT_SELECTOR, probe: { state: 'streaming', kind: 'selector' }, use: 'the Markdown the host renders, which a thinking row\'s reasoning body wraps and the window slides' },
   { id: 'chat.think-running', value: dom.RUNNING_STATE, probe: { state: 'streaming', kind: 'value' }, use: 'the phase value while the model is still thinking' },

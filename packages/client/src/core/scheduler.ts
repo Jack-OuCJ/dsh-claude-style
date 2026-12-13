@@ -46,6 +46,7 @@ export interface Handles {
   chatFollow: FeatureHandle
   chatFold: ChatFoldHandle
   processColumn: FeatureHandle
+  processMotion: FeatureHandle
   chatWait: FeatureHandle
   chatReveal: FeatureHandle
   chatAnchor: FeatureHandle

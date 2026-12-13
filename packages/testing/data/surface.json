@@ -161,6 +161,7 @@
     { "id": "model.search-field", "selector": ".dsh-claude-model-search-input", "feature": "model", "sees": "the search field at the top of the second level: the reader types a model's name into it and the list under it narrows" },
     { "id": "model.search-clear", "selector": ".dsh-claude-model-search-clear", "feature": "model", "sees": "the control that clears the search field, drawn while the field holds words" },
     { "id": "model.sub-row", "selector": ".dsh-claude-model-popover-sub .dsh-claude-model-option", "feature": "model", "sees": "one model row of the second level, under its provider's label" },
+    { "id": "chat.process-icon", "selector": "svg[data-dsh-claude-process-icon]", "feature": "process-motion", "sees": "the motion copy of a running process row's leading glyph, removed when it returns to the native icon" },
     { "id": "chat.reason-window", "selector": "[data-dsh-claude-reason-window]", "feature": "chat-fold", "sees": "the optional two-line reasoning window while the stepped display is active" },
     { "id": "chat.reason-capped", "attribute": "data-dsh-claude-reason-capped", "feature": "chat-fold", "sees": "the stepped reasoning window once its text reaches the cap and its edge masks appear" },
     { "id": "chat.reason-window-height", "selector": "[data-dsh-claude-reason-window]", "property": "--dsh-claude-reason-window-height", "feature": "chat-fold", "sees": "the fixed cap written on a stepped reasoning window, absent below the cap" },

@@ -259,6 +259,10 @@ export const TURN_RAIL_INSET = 6
 export const PROCESS_ACTIVITY_SELECTOR = 'button[data-process-activity]'
 /** A fold: the host's DisclosureRow, and every other control that opens and closes something. */
 export const DISCLOSURE_ROW_SELECTOR = '[data-disclosure-row]'
+/** DisclosureRow's view kind, also on the dedicated command view which omits data-tool. */
+export const ROW_VARIANT_ATTRIBUTE = 'data-variant'
+/** The product icon's local sprite symbol id, including the glyph and weight. */
+export const ICON_ATTRIBUTE = 'data-icon'
 /** Optional DisclosureRow wrapper; when present, the body is its sibling rather than the row's. */
 export const DISCLOSURE_HEADER_SELECTOR = '[data-disclosure-header]'
 /** A DisclosureRow that has a body to open; a row without one draws no chevron. */
