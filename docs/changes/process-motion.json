@@ -3,6 +3,6 @@
   "group": "new",
   "order": 0,
   "external": false,
-  "zh": "平铺和单列布局都用图标显示思考和工具执行进度。搜索时放大镜轻移，读取时文字逐行显现，运行命令时光标闪动。快速完成的调用和历史记录保持静止。",
-  "en": "Show thinking and tool activity in both flat and single-column layouts. The magnifier moves during searches, lines appear as files are read, and the command cursor pulses. Short calls and past activity stay still."
+  "zh": "平铺和单列布局中，本轮最后一条过程记录的图标会立即动起来。上下文注入和快速调用后等待下一步时，图标仍会循环播放。出现新记录时动效随之转移，本轮结束后平滑停止。",
+  "en": "In both flat and single-column layouts, the latest process icon moves immediately and keeps moving between steps, even after context injections and quick calls. Motion follows new entries and fades out when the turn ends."
 }

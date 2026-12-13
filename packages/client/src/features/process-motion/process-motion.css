@@ -16,14 +16,9 @@ body[data-dsh-claude-style] [data-dsh-claude-process-icon] {
   transition: --dsh-claude-process-strength var(--dsh-claude-duration-move) var(--dsh-claude-ease-glide);
 }
 
-body[data-dsh-claude-style] [data-dsh-claude-process-icon="full"],
-body[data-dsh-claude-style] [data-dsh-claude-process-icon="soft"] {
+body[data-dsh-claude-style] [data-dsh-claude-process-icon="full"] {
   --dsh-claude-process-strength: 1;
-  transition-duration: var(--dsh-claude-duration-surface);
-}
-
-body[data-dsh-claude-style] [data-dsh-claude-process-icon="soft"] {
-  --dsh-claude-process-strength: 0.6;
+  transition-duration: var(--dsh-claude-duration-instant);
 }
 
 @starting-style {

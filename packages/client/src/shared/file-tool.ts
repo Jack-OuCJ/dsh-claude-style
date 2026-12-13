@@ -1,7 +1,9 @@
 import { callArgsOf, callString } from './call-args'
 import type { HostChatBlock } from '@dsh-claude-style/contracts/services'
 
-
+/** The carrier of a merged file call leaves the list; its first row stays. */
+export const CHAT_FILE_MERGE_ATTR = 'data-dsh-claude-file-merge'
+export const CHAT_FILE_MERGE_GONE = 'gone'
 
 /** The three file operations the host gives a file row. */
 export type FileToolOperation = 'read' | 'edit' | 'write'

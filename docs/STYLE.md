@@ -214,16 +214,16 @@ Every duration, easing curve, travel distance, blur and scale reads a token from
 | `--dsh-claude-duration-dot-handover-gap` | `2500ms` | the least stretch the waiting line's loader hand-over must stand before an output-end may lay down the next motion: the model outputting holds the motion, and only an output ending past this gap switches it, so quick outputs cannot flip the motion faster than this |
 | `--dsh-claude-duration-dot-morph` | `680ms` | how long a loader dot takes, once the motion it leaves has it standing still, to swirl in polar coordinates from that pose into the path of the motion taking over |
 | `--dsh-claude-duration-dot-settle` | `80ms` | the brief level-line hold after a synchronised swirl lands at the top of the wave before the dots ripple downward |
-| `--dsh-claude-duration-process-delay` | `180ms` | the running time a process row must exceed before its icon starts moving |
-| `--dsh-claude-period-process-think` | `2800ms` | one swing of the two thinking orbits |
-| `--dsh-claude-period-process-draw` | `1700ms` | one file stroke or context insertion |
-| `--dsh-claude-period-process-check` | `2000ms` | one pass over the two checklist marks |
-| `--dsh-claude-period-process-output` | `1800ms` | one scan of the task output |
-| `--dsh-claude-period-process-agent` | `2100ms` | one sequence of the agent icon's three highlights |
-| `--dsh-claude-period-process-globe` | `2600ms` | one turn and return of the search globe's meridians |
+| `--dsh-claude-period-process-think` | `1200ms` | one swing of the two thinking orbits |
+| `--dsh-claude-period-process-draw` | `800ms` | one file stroke or context insertion |
+| `--dsh-claude-period-process-check` | `1000ms` | one pass over the two checklist marks |
+| `--dsh-claude-period-process-output` | `900ms` | one command cursor pulse or task output scan |
+| `--dsh-claude-period-process-agent` | `1000ms` | one sequence of the agent icon's three highlights |
+| `--dsh-claude-period-process-sweep` | `1100ms` | one search, read or edit gesture, or a pulse of a tool's own icon |
+| `--dsh-claude-period-process-globe` | `1200ms` | one turn and return of the search globe's meridians |
 | `--dsh-claude-distance-process-search` | `1.1px` | the magnifier's horizontal reach at the default icon size |
 | `--dsh-claude-distance-process-edit` | `0.85px` | the pen's travel at the default icon size |
-| `--dsh-claude-distance-process-inject` | `1.6px` | the context arrow's drop at the default icon size |
+| `--dsh-claude-distance-process-inject` | `2px` | the context arrow's drop at the default icon size |
 | `--dsh-claude-duration-reduced` | `0.01ms` | every skin animation and transition under the Reduced animation choice (D40) |
 | `--dsh-claude-period-status-title` | `3000ms` | the running title's strong shimmer: 15 percent rest, 70 percent travel, 15 percent rest |
 | `--dsh-claude-period-status-breathe` | `1200ms` | one opacity cycle of the sidebar's running dot, matching Claude Desktop's status-dot cadence |
