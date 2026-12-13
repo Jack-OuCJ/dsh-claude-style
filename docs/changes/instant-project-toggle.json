@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-13",
+  "group": "improvements",
+  "order": 0,
+  "external": false,
+  "zh": "点击侧边栏的项目名称或箭头时，会话列表立即展开或收起，箭头同步切换方向。",
+  "en": "Clicking a project name or its chevron in the sidebar instantly shows or hides the session list and changes the chevron’s direction."
+}
