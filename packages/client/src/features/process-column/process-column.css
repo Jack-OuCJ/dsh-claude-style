@@ -69,14 +69,30 @@ body[data-dsh-claude-style][data-dsh-claude-process-column] [data-step-process-c
   padding-bottom: 10px;
 }
 
-/* The chevron already trails the words. Keep the host icon in its slot
-   on hover and suppress the second chevron that would replace it. */
-body[data-dsh-claude-style][data-dsh-claude-process-column] [data-step-process-content] [data-disclosure-row][data-expandable="true"] > [data-dsh-claude-part~="row-leading"] > span {
+/* DisclosureRow's first child holds the glyph (D3). Its hover cross-fade
+   can already be at zero when the column hides the native chevron. */
+body[data-dsh-claude-style][data-dsh-claude-process-column] [data-step-process-content] [data-disclosure-row] > :first-child > span {
   opacity: 1;
+  transition: none;
 }
 
-body[data-dsh-claude-style][data-dsh-claude-process-column] [data-step-process-content] [data-disclosure-row][data-expandable="true"] > [data-dsh-claude-part~="row-leading"] > svg[data-icon^="dsw-icon-chevron-down-"] {
+body[data-dsh-claude-style][data-dsh-claude-process-column] [data-step-process-content] [data-disclosure-row] > :first-child > svg[data-icon^="dsw-icon-chevron-down-"] {
   display: none;
+}
+
+/* With a separate panel action the leading button owns disclosure. Keep
+   its trailing arrow clickable by positioning it against the row (D3). */
+body[data-dsh-claude-style][data-dsh-claude-process-column] [data-step-process-content] [data-disclosure-row] > button[aria-expanded] {
+  position: static;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-process-column] [data-step-process-content] [data-disclosure-row] > button[aria-expanded] + span {
+  margin-inline-end: 18px;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-process-column] [data-step-process-content] [data-disclosure-row] > button[aria-expanded]::after {
+  position: absolute;
+  inset-inline-end: 0;
 }
 
 /* A thought reads as the thought, and a generic call as its tool and what it
@@ -89,6 +105,7 @@ body[data-dsh-claude-style] .dsh-claude-process-sample[data-layout="column"] .ds
   display: none;
 }
 
+body[data-dsh-claude-style][data-dsh-claude-process-column] [data-step-process-content] [data-disclosure-row] > button[aria-expanded]::after,
 body[data-dsh-claude-style][data-dsh-claude-process-column] [data-step-process-content] [data-disclosure-row][data-expandable="true"]::after,
 body[data-dsh-claude-style] .dsh-claude-process-sample[data-layout="column"] .dsh-claude-process-sample-row::after {
   content: "";
@@ -102,6 +119,7 @@ body[data-dsh-claude-style] .dsh-claude-process-sample[data-layout="column"] .ds
   transition: transform var(--dsh-claude-timing-feedback);
 }
 
+body[data-dsh-claude-style][data-dsh-claude-process-column] [data-step-process-content] [data-disclosure-row] > button[aria-expanded="true"]::after,
 body[data-dsh-claude-style][data-dsh-claude-process-column] [data-step-process-content] [data-disclosure-row][data-expandable="true"][aria-expanded="true"]::after {
   transform: rotate(90deg);
 }

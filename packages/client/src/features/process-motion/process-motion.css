@@ -16,6 +16,12 @@ body[data-dsh-claude-style] [data-dsh-claude-process-icon] {
   transition: --dsh-claude-process-strength var(--dsh-claude-duration-move) var(--dsh-claude-ease-glide);
 }
 
+/* A leading disclosure button positions its arrow and glyph against the
+   row. The 14px glyph sits 1px inside the host's 16px slot at every zoom. */
+body[data-dsh-claude-style][data-dsh-claude-process-column] [data-step-process-content] button[data-dsh-claude-process-seat] > [data-dsh-claude-process-icon] {
+  inset-inline: 1px auto;
+}
+
 body[data-dsh-claude-style] [data-dsh-claude-process-icon="full"] {
   --dsh-claude-process-strength: 1;
   transition-duration: var(--dsh-claude-duration-instant);

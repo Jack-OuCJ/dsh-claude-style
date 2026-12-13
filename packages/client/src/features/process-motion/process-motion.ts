@@ -13,7 +13,7 @@ const ICON = 'data-dsh-claude-process-icon'
 const SEAT = 'data-dsh-claude-process-seat'
 const MOTION = 'data-dsh-claude-process-motion'
 const VIEW = `[${ROW_VARIANT_ATTRIBUTE}], [${CHAT_CALL_TOOL_ATTRIBUTE}], [${PROGRAM_CALL_ATTRIBUTE}]`
-const OPEN = `${DISCLOSURE_ROW_SELECTOR}[aria-expanded="true"]`
+const OPEN = `${DISCLOSURE_ROW_SELECTOR}[aria-expanded="true"], ${DISCLOSURE_ROW_SELECTOR} > button[aria-expanded="true"]`
 const PRODUCT_ICON = `svg[${ICON_ATTRIBUTE}]`
 const END = `${TURN_TAIL_SELECTOR}, ${TURN_ERROR_SELECTOR}`
 
@@ -47,6 +47,11 @@ function latestDisclosure(status: Element) {
   return null
 }
 
+// A row with its own panel action delegates disclosure to its leading button (D3).
+function isOpen(disclosure: Element) {
+  return disclosure.ariaExpanded === 'true' || disclosure.firstElementChild?.ariaExpanded === 'true'
+}
+
 // An already-open DisclosureRow mounts only its chevron. The dedicated
 // command card publishes a variant but no tool name (D3, DSH 0.3.0-rc.1).
 function openGlyph(operation: string, variant: string) {
@@ -54,6 +59,7 @@ function openGlyph(operation: string, variant: string) {
     case 'web_search': return 'globe'
     case 'web_fetch': return 'browse'
     case 'todo_write': return 'checklist'
+    case 'ask_user_question': return 'question'
     case 'job_output': return 'terminal'
     case 'subagent': case 'send_message': case 'list_agents': case 'interrupt_agent': return 'agents'
   }
@@ -131,8 +137,10 @@ export function install() {
     const native = productIcon(leading)
     if (native) remembered.set(disclosure, native)
     const glyph = openGlyph(operation, variant)
-    const fallback = disclosure.matches(OPEN) && glyph ? `dsw-icon-${glyph}-outline-regular` : null
-    const id = native ?? fallback ?? remembered.get(disclosure)
+    const fallback = isOpen(disclosure) && glyph ? `dsw-icon-${glyph}-outline-regular` : null
+    // An open button in flat mode has no trailing arrow; its native chevron is the toggle.
+    const flatButton = leading.ariaExpanded === 'true' && readPrefs().processRows !== PROCESS_ROWS_COLUMN
+    const id = flatButton ? null : native ?? fallback ?? remembered.get(disclosure)
     const previous = rows.get(disclosure)
     if (previous) {
       if (previous.leading === leading && previous.iconId === id && previous.operation === operation
@@ -174,16 +182,17 @@ export function install() {
         row.svg.setAttribute(ICON, 'still')
         row.timer = window.setTimeout(() => {
           clear(disclosure, row)
-          if (disclosure.isConnected && disclosure.matches(OPEN)) sync()
+          if (disclosure.isConnected && isOpen(disclosure)) sync()
         }, SETTLE)
-      } else if (!row.loops.length && !(column && disclosure.matches(OPEN))) {
+      } else if (!row.loops.length && !(column && isOpen(disclosure))) {
         clear(disclosure, row)
       }
     }
     if (latest) update(latest, true)
     if (column) {
-      for (const disclosure of opened.all()) {
-        if (disclosure === latest || rows.get(disclosure)?.timer || !disclosure.closest(PROCESS_CONTENT_SELECTOR)) continue
+      for (const toggle of opened.all()) {
+        const disclosure = toggle.closest(DISCLOSURE_ROW_SELECTOR)
+        if (!disclosure || disclosure === latest || rows.get(disclosure)?.timer || !disclosure.closest(PROCESS_CONTENT_SELECTOR)) continue
         update(disclosure, false)
       }
     }
@@ -211,7 +220,7 @@ export function install() {
       if (target.localName !== 'span' && target.localName !== 'button') continue
       const disclosure = target.closest(DISCLOSURE_ROW_SELECTOR)
       if (!disclosure?.firstElementChild?.contains(target)) continue
-      if (disclosure.matches(OPEN)) {
+      if (isOpen(disclosure)) {
         for (const removed of removedNodes) {
           if (!(removed instanceof Element) || removed.hasAttribute(ICON)) continue
           const id = productIcon(removed)
