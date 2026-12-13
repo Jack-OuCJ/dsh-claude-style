@@ -1,0 +1,62 @@
+/* A single envelope scales every stroke back to its resting pose, even
+   when the host ends a call halfway through a cycle. */
+@property --dsh-claude-process-strength {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+body[data-dsh-claude-style] [data-dsh-claude-process-icon] {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  overflow: visible;
+  pointer-events: none;
+  --dsh-claude-process-strength: 0;
+  transition: --dsh-claude-process-strength var(--dsh-claude-duration-move) var(--dsh-claude-ease-glide);
+}
+
+body[data-dsh-claude-style] [data-dsh-claude-process-icon="full"],
+body[data-dsh-claude-style] [data-dsh-claude-process-icon="soft"] {
+  --dsh-claude-process-strength: 1;
+  transition-duration: var(--dsh-claude-duration-surface);
+}
+
+body[data-dsh-claude-style] [data-dsh-claude-process-icon="soft"] {
+  --dsh-claude-process-strength: 0.6;
+}
+
+@starting-style {
+  body[data-dsh-claude-style] [data-dsh-claude-process-icon] {
+    --dsh-claude-process-strength: 0;
+  }
+}
+
+/* The native leading slot still owns its size and click target. In flat
+   mode the host chevron takes over on hover or keyboard focus. */
+body[data-dsh-claude-style] [data-dsh-claude-process-seat] > span,
+body[data-dsh-claude-style] [data-dsh-claude-process-seat] > svg[data-icon] {
+  visibility: hidden;
+}
+
+body[data-dsh-claude-style]:not([data-dsh-claude-process-column]) [data-disclosure-row][aria-expanded]:is(:hover, :focus-visible) > [data-dsh-claude-process-seat] > svg[data-icon] {
+  visibility: visible;
+  opacity: 1;
+}
+
+body[data-dsh-claude-style]:not([data-dsh-claude-process-column]) [data-disclosure-row][aria-expanded]:is(:hover, :focus-visible) [data-dsh-claude-process-icon] {
+  visibility: hidden;
+}
+
+/* TextShimmer's inert copy carries only the highlight, never status text. */
+body[data-dsh-claude-style][data-dsh-claude-process-motion] [data-step-process-content] [data-disclosure-row] > [data-shimmer] > span[aria-hidden="true"] {
+  opacity: 0.25;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-process-motion][data-dsh-claude-motion="reduced"] [data-step-process-content] [data-disclosure-row] > [data-shimmer] {
+  color: var(--dsw-alias-label-secondary);
+}
+
+body[data-dsh-claude-style][data-dsh-claude-process-motion][data-dsh-claude-motion="reduced"] [data-step-process-content] [data-disclosure-row] > [data-shimmer] > span[aria-hidden="true"] {
+  display: none;
+}

@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-13",
+  "group": "new",
+  "order": 0,
+  "external": false,
+  "zh": "平铺和单列布局都用图标显示思考和工具执行进度。搜索时放大镜轻移，读取时文字逐行显现，运行命令时光标闪动。快速完成的调用和历史记录保持静止。",
+  "en": "Show thinking and tool activity in both flat and single-column layouts. The magnifier moves during searches, lines appear as files are read, and the command cursor pulses. Short calls and past activity stay still."
+}

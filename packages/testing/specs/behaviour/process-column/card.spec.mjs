@@ -1,6 +1,6 @@
 /**
  * Under the column layout an open process group's rows stand in one bordered
- * card: a line a row, a separator between them, no icon leading a row and a
+ * card: a line a row, a separator between them, an icon leading each row and a
  * chevron trailing every row that opens. The card keeps the host's own window on
  * the group, and the flat layout is the host's list untouched.
  *
@@ -119,7 +119,7 @@ export default spec({ page: 'composer' }, ({ test }) => {
     const column = await readGroup(t)
     t.expectThat.equal(column.border, '1px', 'the column layout draws the body as a card')
     t.expectThat.equal(column.rows.map((row) => row.words), ['先看清工作区里有哪些文件', '查找文件*.md', '思考'], 'a thought reads as itself, a call keeps its verb, and a lone title stays')
-    t.expectThat.equal(column.rows.map((row) => [row.leads, row.trails]), [[false, true], [false, true], [false, true]], 'no icon leads a row and a chevron trails each')
+    t.expectThat.equal(column.rows.map((row) => [row.leads, row.trails]), [[true, true], [true, true], [true, true]], 'each row keeps its icon and has one trailing disclosure')
     t.expectThat.equal(column.rows.map((row) => row.separator), [false, true, true], 'a separator stands between rows and none above the first')
     t.expectThat.equal(column.rows.map((row) => row.bottomPadding), ['0px', '0px', '6px'], 'a trailing thought leaves room above the card’s bottom edge')
     const [first, ...rest] = column.rows.map((row) => row.lineHeight)

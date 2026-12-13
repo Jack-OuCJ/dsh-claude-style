@@ -69,10 +69,13 @@ body[data-dsh-claude-style][data-dsh-claude-process-column] [data-step-process-c
   padding-bottom: 10px;
 }
 
-/* No icon leads a row; the chevron the icon's seat shows on hover goes with it,
-   and the row's own chevron trails its words instead. */
-body[data-dsh-claude-style][data-dsh-claude-process-column] [data-step-process-content] [data-disclosure-row] > [data-dsh-claude-part~="row-leading"],
-body[data-dsh-claude-style] .dsh-claude-process-sample[data-layout="column"] .dsh-claude-process-sample-icon {
+/* The chevron already trails the words. Keep the host icon in its slot
+   on hover and suppress the second chevron that would replace it. */
+body[data-dsh-claude-style][data-dsh-claude-process-column] [data-step-process-content] [data-disclosure-row][data-expandable="true"] > [data-dsh-claude-part~="row-leading"] > span {
+  opacity: 1;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-process-column] [data-step-process-content] [data-disclosure-row][data-expandable="true"] > [data-dsh-claude-part~="row-leading"] > svg[data-icon^="dsw-icon-chevron-down-"] {
   display: none;
 }
 
