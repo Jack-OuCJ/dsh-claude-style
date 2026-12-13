@@ -1,3 +1,20 @@
+/* RunningStatus (D3, D43): the flow has no row gap. Its last item owns
+   the 12px margin, the content's 4px margin and the font-adjusted line.
+   A holding row occupies this same seat. CSS zoom scales the column once. */
+body[data-dsh-claude-style] [data-chat-flow][data-dsh-claude-wait-arrival="reserve"]::after {
+  content: "";
+  flex: none;
+  height: calc(12px + 4px + 28px + var(--dsh-content-font-delta, 0px));
+  pointer-events: none;
+}
+
+/* The whole pin, including its canvas and mask, stays transparent while the
+   message passes through it. The host's status remains in the accessibility tree. */
+body[data-dsh-claude-style] [data-dsh-claude-wait-arrival] [data-chat-running] {
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* The host draws the live turn's row as the flow's LAST row, where every burst
    pushes it down and the follow's glide pulls it back. The row is pinned at the
    place it already comes to rest — composer height, fade band, the host's 16px

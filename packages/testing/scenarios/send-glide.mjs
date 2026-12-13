@@ -17,9 +17,19 @@
  * skin's runs after theirs, and a probe element changing width every frame
  * makes it run once per frame.
  */
-import { HOST } from '../lane.mjs'
+import {
+  ASSISTANT_STEP_KIND, CHAT_ANSWER_ROW_SELECTOR, CHAT_RUNNING_HOLDING_ATTRIBUTE, CHAT_RUNNING_ICON_SELECTOR,
+  CHAT_RUNNING_TEXT_SELECTOR, CHAT_TURN_ATTRIBUTE, FLOW_BLOCK_SELECTOR, FLOW_KIND_ATTRIBUTE, MESSAGE_BUBBLE_SELECTOR,
+} from '@dsh-claude-style/contracts/dom'
+import { CONVERSATION_PARTS } from '@dsh-claude-style/engine/parts-table'
+import { HOST, MARKS } from '../lane.mjs'
 import { bound } from '../bounds.mjs'
+import { SCRIPTS } from '../mock-llm.mjs'
 import { waitForTurn } from '../prompt.mjs'
+import { surfaceAttribute, surfaceSelector } from '../surface.mjs'
+
+const SEND = `${HOST.composerCard} button[${surfaceAttribute('skin.part')}~="${CONVERSATION_PARTS.primary}"]:visible`
+const LIVE = `${HOST.running}:not([${CHAT_RUNNING_HOLDING_ATTRIBUTE}])`
 
 /** How far a row on screen may move down between two frames, in pixels. */
 const DOWN_PX = bound('sendGlideMovePx')
@@ -30,21 +40,88 @@ async function startSampler(page) {
     const scroller = document.querySelector(host.scroller)
     const column = scroller.querySelector(host.flow)
     const box = scroller.getBoundingClientRect()
+    const card = document.querySelector(host.composerCard)
+    // A fresh echo and a keyed user row can coexist. Keep both candidates until
+    // the host hands over; a repeated draft has the same words as an older row.
+    const turn = (row) => row.getAttribute(host.turn) ?? row
+    const blocks = [...column.querySelectorAll(host.block)]
+    const history = new Set(blocks.map(turn))
+    const fresh = (selector) => [...column.querySelectorAll(selector)].filter((row) => !history.has(turn(row)))
     // The rows the reader has in view when the message is sent.
-    const rows = [...column.querySelectorAll('[data-chat-flow-key]')]
-      .filter((row) => row.parentElement.closest('[data-chat-flow-key]') === null)
+    const rows = blocks
+      .filter((row) => row.parentElement.closest(host.block) === null)
       .filter((row) => {
         const rect = row.getBoundingClientRect()
         return rect.height > 0 && rect.bottom > box.top && rect.top < box.bottom
       })
+    const moving = (element) => element.getAnimations().some((animation) =>
+      (animation.pending || animation.playState === 'running') && animation.effect.getKeyframes().some((frame) =>
+        frame.transform !== undefined || frame.translate !== undefined || frame.scale !== undefined))
+    const visible = (element, bottom) => {
+      if (!element?.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true })) return 0
+      const rect = element.getBoundingClientRect()
+      const width = Math.min(rect.right, box.right) - Math.max(rect.left, box.left)
+      return width > 0 ? Math.max(0, Math.min(rect.bottom, bottom) - Math.max(rect.top, box.top)) : 0
+    }
+    // The sticky canvas and its ::after mask can obscure the message even if
+    // the wording itself is transparent. The mask does not take pointer hits.
+    const uncovered = (running, bottom) => {
+      if (!visible(running, bottom)) return bottom
+      const rect = running.getBoundingClientRect()
+      const paints = (style) => style.backgroundColor !== 'rgba(0, 0, 0, 0)' && Number(style.opacity) > 0
+      if (paints(getComputedStyle(running))) return rect.top
+      const mask = getComputedStyle(running, '::after')
+      return mask.content !== 'none' && paints(mask) ? rect.bottom : bottom
+    }
+    const waitPaint = (running, bottom) => {
+      if (!running) return null
+      // As in waitLine, read the displayed copy, not the hidden text sizer.
+      // A live region also carries the words before the visual line appears.
+      const loader = running.querySelector(host.lane)?.parentElement
+      const copy = [...running.querySelectorAll(host.copy)].find((node) => visible(node, bottom) && node.textContent.trim())
+      const native = [host.words, host.icon].some((selector) => visible(running.querySelector(selector), bottom))
+      if (!copy && !visible(loader, bottom) && !native) return null
+      let opacity = 1
+      for (let node = copy ?? loader; node && node !== column; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity)
+      return { word: copy?.textContent ?? null, native, opacity }
+    }
     const frames = []
     let stopped = false
     const sample = () => {
+      const running = column.querySelector(host.live)
+      const input = card.getBoundingClientRect().top
+      const bottom = uncovered(running, input)
+      const candidates = fresh(`${host.echo}, ${host.userRow}`)
+      const bubbles = candidates.map((row) => row.matches(host.bubble) ? row : row.querySelector(host.bubble)).filter(Boolean)
+      const drawn = bubbles.filter((bubble) => visible(bubble, bottom))
+      // The flight wrapper has zero area. Its second layer is the moving plate
+      // above the halo (the same geometry the lane records for sendFull).
+      const ghost = document.querySelector(host.sendGhost)
+      const plate = ghost?.firstElementChild?.children[1]
+      const transform = getComputedStyle(column).transform
+      const steps = fresh(host.step).filter((row) => row.textContent.trim() && row.getBoundingClientRect().height > 0)
       frames.push({
         t: Math.round(Number(document.timeline.currentTime)),
         top: scroller.scrollTop,
         height: scroller.scrollHeight,
+        column: column.getBoundingClientRect().height,
+        offset: transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m42,
+        sliding: moving(column),
+        input,
+        mascot: document.querySelector(host.mascot)?.getBoundingClientRect().bottom ?? null,
         running: column.querySelector(host.running) !== null,
+        live: running !== null,
+        wait: waitPaint(running, input),
+        echo: candidates.some((row) => row.matches(host.echo)),
+        user: candidates.some((row) => row.matches(host.userRow)),
+        growing: candidates.some(moving),
+        ghost: ghost !== null,
+        flight: visible(plate, innerHeight),
+        bubble: drawn[0]?.getBoundingClientRect().top ?? null,
+        exposed: visible(drawn[0], bottom),
+        masked: bubbles.some((bubble) => visible(bubble, input) - visible(bubble, bottom) > host.tolerance),
+        content: steps.length > 0,
+        answer: steps.some((row) => row.matches(host.answer)),
         streaming: column.querySelector(host.streaming) !== null,
         rows: rows.map((row) => (row.isConnected ? Math.round(row.getBoundingClientRect().top * 10) / 10 : null)),
       })
@@ -63,6 +140,7 @@ async function startSampler(page) {
     }
     requestAnimationFrame(tick)
     window.__sendGlide = {
+      answered: () => frames.at(-1)?.answer === true,
       stop() {
         stopped = true
         observer.disconnect()
@@ -70,7 +148,12 @@ async function startSampler(page) {
         return frames
       },
     }
-  }, HOST)
+  }, {
+    ...MARKS, block: FLOW_BLOCK_SELECTOR, turn: CHAT_TURN_ATTRIBUTE, bubble: MESSAGE_BUBBLE_SELECTOR, tolerance: DOWN_PX,
+    step: `[${FLOW_KIND_ATTRIBUTE}="${ASSISTANT_STEP_KIND}"]`, answer: CHAT_ANSWER_ROW_SELECTOR,
+    live: LIVE, words: CHAT_RUNNING_TEXT_SELECTOR, icon: CHAT_RUNNING_ICON_SELECTOR,
+    lane: surfaceSelector('chat-wait.lane-cross'), copy: surfaceSelector('swap.copy'), mascot: surfaceSelector('mascot.crab'),
+  })
 }
 
 /** Type a draft line by line, as a reader breaks lines with Shift+Enter. */
@@ -84,12 +167,15 @@ async function typeDraft(page, lines) {
 }
 
 /** Send one draft with the sampler running; the frames cover the send until its turn settles. */
-async function sampledSend(page, lines) {
+async function sampledSend(page, lines, { click = false, quick = false } = {}) {
   await typeDraft(page, lines)
   await startSampler(page)
   await page.waitForTimeout(100)
-  await page.keyboard.press('Enter')
-  await page.waitForSelector(HOST.running, { state: 'attached', timeout: 20000 })
+  if (click) await page.locator(SEND).click()
+  else await page.keyboard.press('Enter')
+  // A fast answer can mount and close between Playwright's two DOM reads.
+  if (quick) await page.waitForFunction(() => window.__sendGlide.answered(), undefined, { timeout: 20000 })
+  else await page.waitForSelector(LIVE, { state: 'attached', timeout: 20000 })
   // The previous turn already has a footer, and there can be a gap between
   // this turn's status appearing and its first streaming phase (D92).
   await page.waitForSelector(HOST.running, { state: 'detached', timeout: 90000 })
@@ -113,6 +199,8 @@ function readSend(frames) {
   let arrived = frames.findIndex((frame) => frame.streaming)
   if (arrived === -1 || arrived > end) arrived = end
   const span = frames.slice(0, end + 1)
+  const highest = [...span[0].rows]
+  let retreat = 0
   let down = 0
   let worstDown = 0
   let biggest = 0
@@ -137,39 +225,99 @@ function readSend(frames) {
         worstDown = Math.max(worstDown, by)
       }
       if (!arrival) continue
+      // A sequence of sub-pixel retreats can exceed the tolerance together.
+      highest[row] = Math.min(highest[row], after.rows[row])
+      retreat = Math.max(retreat, after.rows[row] - highest[row])
       if (by < -0.5) frameMoved = true
       biggest = Math.max(biggest, -by)
     }
     if (frameMoved) moved += 1
   }
-  return { frames: span.length, rows: frames[0]?.rows.filter((top) => top !== null).length ?? 0, down, worstDown, biggest, moved, pin }
+  return { frames: span.length, rows: frames[0].rows.length, down, worstDown, retreat, biggest, moved, pin }
+}
+
+/** Reasoning adds rows of its own before the answer streams. Only the silent
+ * part of the scripted turn isolates the wait line's effect on the layout. */
+function waitChecks(check, name, mode, frames) {
+  const content = frames.findIndex((frame) => frame.content)
+  const silent = frames.slice(0, Math.max(0, content))
+  const echo = silent.find((frame) => frame.echo || frame.user)
+  const live = silent.find((frame) => frame.live)
+  const first = silent.findIndex((frame) => frame.wait !== null)
+  const shown = first < 0 ? [] : silent.slice(first)
+  const elapsed = (frame) => frame && echo ? `${frame.t - echo.t}ms` : 'missing'
+  const flight = silent.some((frame) => frame.flight > 0)
+  const growth = silent.some((frame) => frame.growing)
+  const entered = silent.findIndex((frame) => frame.exposed > 0 || frame.flight > 0)
+  const broken = silent.find((frame, index) => index >= entered &&
+    (frame.masked || (frame.exposed > 0) === (frame.flight > 0)))
+  const moving = (frame) => frame.sliding || frame.growing || frame.ghost || Math.abs(frame.offset) > DOWN_PX
+  const overlap = shown.find((frame) => moving(frame) || frame.exposed === 0)
+  const settled = silent.findLastIndex(moving)
+  // A frame to confirm the landing, then the fade's zero and first painted
+  // samples. A fixed wait after landing would leave extra blank frames.
+  const ready = silent.slice(settled + 1, first).filter((frame) => frame.live && frame.exposed > 0)
+  const frameMs = silent.slice(1).map((frame, index) => frame.t - silent[index].t).sort((a, b) => a - b)
+  const blankMs = ready.length > 0 ? ready.at(-1).t - ready[0].t : 0
+  const before = silent[first - 1]
+  const positions = ['top', 'height', 'column', 'input', 'mascot', 'bubble']
+  const shifted = before && positions.filter((key) => shown.some((frame) =>
+    frame[key] === null || before[key] === null || Math.abs(frame[key] - before[key]) > DOWN_PX))
+  const opacity = shown.map((frame) => frame.wait?.opacity ?? 0)
+  return [
+    check(`${name}: 等待行出现前读到本轮消息，随后读到正文`,
+      echo && live && first > entered && entered >= 0 && frames.some((frame) => frame.answer),
+      `from echo or user: status attached=${elapsed(live)}, visible=${elapsed(shown[0])}, content=${elapsed(frames[content])}`),
+    check(`${name}: 气泡从入场到正式消息始终可见，等待行没有遮住气泡`,
+      flight === (mode === 'flight') && growth === (mode === 'grow') && entered >= 0 && !broken &&
+        silent.at(-1).user && silent.at(-1).exposed > 0,
+      `flight=${flight}, grow=${growth}, first visible=${elapsed(silent[entered])}, break=${broken ? JSON.stringify(broken) : 'none'}`),
+    check(`${name}: 列表和气泡落定后，等待内容只淡入一次`,
+      shown.length > 0 && !overlap && blankMs <= 2 * frameMs[Math.floor(frameMs.length * 0.95)] &&
+        shown.every((frame) => frame.wait?.word && !frame.wait.native) &&
+        opacity.some((value) => value > 0 && value < 1) && opacity.at(-1) === 1 &&
+        opacity.every((value, i) => i === 0 || value >= opacity[i - 1]),
+      `first=${elapsed(shown[0])}, blank=${blankMs}ms, overlap=${overlap ? JSON.stringify(overlap) : 'none'}, opacity=${[...new Set(opacity)].join(',')}`),
+    check(`${name}: 等待行显现时，列表、气泡、输入框和桌宠基座保持原位`,
+      shifted?.length === 0 && shown.some((frame) => frame.rows.some((top) => top !== null)),
+      `shifted=${shifted?.join(',') ?? 'no preceding frame'}, before=${JSON.stringify(before)}, visible=${JSON.stringify(shown[0])}`),
+  ]
 }
 
 function sendGlideScenario({ check }, messageEnter) {
+  // A silent interval isolates the entrance. The last request exercises the
+  // opposite ordering: the provider answers before the slide settles.
+  const delayed = { ...SCRIPTS.long.conversation[0], holdMs: 1200 }
   return {
-    script: 'long',
+    script: { ...SCRIPTS.long, conversation: [SCRIPTS.long.conversation[0], delayed, delayed, delayed, { text: ['OK'] }] },
     // The end-of-frame sampler owns each send. Avoid a second layout read
     // of the same moving transcript in the lane's earlier animation callback.
     trace: false,
     delayMs: 40,
     viewport: { width: 1280, height: 600 },
-    patch: ['- id: ui-skin-claude-style', '  config:', `    messageEnter: ${messageEnter}`],
+    patch: [
+      '- id: ui-skin-claude-style', '  config:', '    chatAnimations: true', '    chatWait: true',
+      messageEnter === 'off' ? '    chatSend: false' : `    messageEnter: ${messageEnter}`,
+    ],
     prompt: 'fill the transcript',
     async afterTurn(context) {
       const { page } = context
       const scroller = page.locator(HOST.scroller)
       await page.waitForTimeout(600)
       context.notes.sends = {}
-      context.notes.sends.end = await sampledSend(page, ['one line from the end'])
+      const greeting = ['hello again']
+      context.notes.sends.end = await sampledSend(page, greeting)
       await page.waitForTimeout(600)
-      context.notes.sends.lines = await sampledSend(page, ['a draft', 'of several', 'lines', 'sent at once'])
+      context.notes.sends.lines = await sampledSend(page, ['a draft', 'of several', 'lines', 'sent at once'], { click: true })
       await page.waitForTimeout(600)
       // A reader's own wheel away from the end, as far as a screen and a half.
       const box = await scroller.boundingBox()
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3)
       await page.mouse.wheel(0, -900)
       await page.waitForTimeout(800)
-      context.notes.sends.away = await sampledSend(page, ['sent from further up'])
+      context.notes.sends.away = await sampledSend(page, greeting)
+      await page.waitForTimeout(600)
+      context.notes.quick = await sampledSend(page, greeting, { quick: true })
     },
     async assert({ notes, session }) {
       const checks = []
@@ -178,8 +326,9 @@ function sendGlideScenario({ check }, messageEnter) {
         checks.push(
           check(`${messageEnter} ${name}: 逐帧采样跟上了这次发送`, read.frames > 15 && read.rows > 0 && read.pin > 0,
             `${read.frames} frames, ${read.rows} rows in view, largest pin ${read.pin}px`),
-          check(`${messageEnter} ${name}: 屏幕上已有的消息没有往下走`, read.down === 0,
-            `downward row-frames=${read.down}, worst ${read.worstDown}px`),
+          check(`${messageEnter} ${name}: 屏幕上已有的消息没有往下走`, read.down === 0 && read.retreat <= DOWN_PX,
+            `downward row-frames=${read.down}, worst ${read.worstDown}px, cumulative retreat ${read.retreat}px`),
+          ...waitChecks(check, `${messageEnter} ${name}`, messageEnter, frames),
           // The host pins whole rows at once; a row that moves by the whole pin in
           // one frame is the jump this scenario is about. Slid, the first frame of a
           // glide carries a share of it, well under half on the glide curve.
@@ -188,6 +337,11 @@ function sendGlideScenario({ check }, messageEnter) {
         )
       }
       checks.push(check('三次发送都读到了', Object.keys(notes.sends ?? {}).length === 3, Object.keys(notes.sends ?? {}).join(', ')))
+      const quick = notes.quick
+      const answer = quick.find((frame) => frame.answer)
+      const flash = quick.find((frame) => frame.wait !== null)
+      checks.push(check('短回复直接出现，结束后没有迟到的等待提示',
+        answer && !flash && !quick.at(-1).running, `answer=${answer?.t}, status=${flash?.t ?? 'none'}`))
       checks.push(check('控制台没有异常', session.problems.length === 0, session.problems.slice(0, 3).join(' | ')))
       return checks
     },

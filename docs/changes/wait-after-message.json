@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-13",
+  "group": "fixes",
+  "order": 0,
+  "external": true,
+  "zh": "发送消息时为等待行预留空间，等历史记录和新气泡停稳后再淡入当前状态，避免气泡被遮挡。开启减少动态效果时立即显示状态",
+  "en": "Reserve space for the status line when sending a message, then fade in the current activity once the conversation and bubble settle so the line never covers the arriving message. Reduced motion shows the status immediately"
+}

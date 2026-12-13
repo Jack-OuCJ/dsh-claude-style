@@ -4,7 +4,7 @@ export default {
   id: 'chatSend',
   order: 230,
   load: 'deferred',
-  contracts: ['chat.flow', 'chat.user-kind', 'chat.user-row', 'composer.card', 'composer.echo', 'composer.input', 'composer.scroll', 'shell.slot-anchor'],
+  contracts: ['chat.flow', 'chat.turn-attribute', 'chat.user-kind', 'chat.user-row', 'composer.card', 'composer.echo', 'composer.input', 'composer.scroll', 'composer.trailing', 'conversation.session', 'conversation.session-attribute', 'shell.slot-anchor'],
   pref: 'chatSend',
   yieldsTo: 'dsh-chat-ux',
   stylesheets: [{ file: 'send-flight.css', rank: 200 }],
@@ -25,5 +25,6 @@ export default {
     control: 'send-preview',
     stillWhenReduced: true,
   }],
-  cases: ['chat-send']
+  cases: ['chat-send'],
+  scenarios: ['sendGlide', 'sendGlideGrow'],
 } satisfies FeatureManifest

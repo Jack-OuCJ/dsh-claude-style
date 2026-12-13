@@ -3,7 +3,7 @@ body[data-dsh-claude-style] [data-dsh-claude-send-flight] {
   visibility: hidden;
 }
 
-/* Transform-only growth preserves transcript layout; send-grow.ts marks only a fresh replacement row. */
+/* Transform-only growth preserves transcript layout; the echo and its replacement share one entrance. */
 body[data-dsh-claude-style] [data-dsh-claude-message-enter] {
   transform-origin: 100% 100%;
   animation: dsh-claude-enter-grow var(--dsh-claude-duration-enter) var(--dsh-claude-ease-enter) both;

@@ -1,15 +1,16 @@
 import { subscribeMutations } from '@dsh-claude-style/engine/bus'
 import { requestFrame } from '@dsh-claude-style/engine/frame'
 import { CHAT_FLYING_ATTR, MESSAGE_ENTER_GROW, MESSAGE_FOLD_ATTR } from '../../constants'
-import { motionReduced, readPrefs } from '../../core/prefs'
+import { motionReduced, readPrefs, subscribePrefs } from '../../core/prefs'
+import { observeSendPress, sendPressRecent } from '../../shared/send-press'
+import { CHAT_HANDOVER_WAIT_MS, currentRow, lastUserRow, takeFreshEcho, touchesUserRow } from '../../shared/send-rows'
 import { startMorph } from './send-morph'
-import { currentRow, lastUserRow, takeFreshEcho, touchesUserRow } from '../../shared/send-rows'
 import { watchGrowEnter } from './send-grow'
 import { CHAT_FLIGHT_MS, CHAT_LANDING_MS } from './send-shape'
 import { CHAT_SEND_GHOST_ATTR, snapshotComposer } from './send-snapshot'
-import { CHAT_FLOW_SELECTOR, COMPOSER_CARD_SELECTOR, SUBMISSION_ECHO_SELECTOR } from '@dsh-claude-style/contracts/dom'
-import { conversationColumn, userBubble } from '@dsh-claude-style/engine/chat-dom'
-import { findComposerCard, findComposerInput } from '@dsh-claude-style/engine/host'
+import { COMPOSER_CARD_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { userBubble } from '@dsh-claude-style/engine/chat-dom'
+import { findComposerCard, findComposerInput, observeSession } from '@dsh-claude-style/engine/host'
 import { motionEase } from '../../shared/motion'
 import { inPageBox, pageViewport } from '../../shared/page-zoom'
 import type { HostContext } from '@dsh-claude-style/engine/host'
@@ -20,7 +21,6 @@ import type { ComposerSnapshot } from './send-snapshot'
 
 /** A submission's origin: the composer card read at the press. */
 interface SendOrigin {
-  capturedAt: number
   snapshot: ComposerSnapshot
   card: HTMLElement
 }
@@ -73,8 +73,6 @@ interface FlightMeasure {
   uncovered: boolean
 }
 
-/** The origin is only trusted this long: an echo that appears later than this is not this submission's. */
-export const CHAT_ORIGIN_TTL_MS = 1500
 /**
  * The floor under the displacement limit; a screen narrower than it uses the
  * floor.
@@ -84,12 +82,6 @@ export const CHAT_FLIGHT_LIMIT_FLOOR_PX = 900
 /** Release hidden rows even when landing stalls or background timers are throttled. */
 export const CHAT_RESCUE_MARGIN_MS = 1500
 
-/** Keep the stand-in visible when the echo disappears before the real row mounts, with a bounded wait. */
-export const CHAT_HANDOVER_WAIT_MS = 2500
-
-/** Only an echo inside the chat flow counts: one waiting in the queue dock is another transition, not this one. */
-export const CHAT_ECHO_SELECTOR = CHAT_FLOW_SELECTOR + ' ' + SUBMISSION_ECHO_SELECTOR
-
 /** Allow the small difference between the independently typeset stand-in and real row. */
 const CHAT_ARRIVED_PX = 3
 
@@ -98,8 +90,10 @@ const CHAT_ARRIVED_CEILING_MS = 500
 
 /** What the rest of the skin reads off the entrance (ui.chatSend). */
 export interface ChatSendHandle extends FeatureHandle {
-  /** Whether the reader's message is still taking its place: a flight in the air, or its row growing where it landed. */
+  /** Follow carries layout changes from the press through possible late growth (D95). */
   isEntering(): boolean
+  /** The waiting line waits only for the bubble itself, including handover to its host row. */
+  isAnimating(): boolean
   /** Put a stand-in in the air back on its row after the row moved within this frame. */
   followRow(): void
 }
@@ -115,15 +109,10 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   let takeoff: Takeoff | null = null
   /** The flight in progress. With the reader sending twice, the last one wins. */
   let flight: Flight | null = null
-  /** When the reader last pressed to send a draft with words in it: until its echo is due, the message is on its way. */
-  let pressedAt = Number.NEGATIVE_INFINITY
   /** The backstop timer. */
   let rescue = 0
-
-  const column = conversationColumn()
-  if (column !== null) {
-    for (const echo of column.querySelectorAll(CHAT_ECHO_SELECTOR)) handled.add(echo)
-  }
+  let cancelFrame: (() => void) | null = null
+  takeFreshEcho(handled)
 
   /** Handle row replacement before paint; touchesUserRow avoids walking unchanged subtrees. */
   const onRowRecords = (records: MutationRecord[]) => {
@@ -148,6 +137,8 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     flight = null
     takeoff = null
     unwatchRows()
+    cancelFrame?.()
+    cancelFrame = null
     window.clearTimeout(rescue)
     rescue = 0
     // Release the real row and remove the stand-in in the same paint. Their text
@@ -162,7 +153,7 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   const requestFlightFrame = (activeFlight: Flight) => {
     let measured: FlightMeasure | null = null
     let progress = 0
-    requestFrame({
+    cancelFrame = requestFrame({
       read() {
         if (flight !== activeFlight) return
         progress = activeFlight.morph.progress()
@@ -170,6 +161,7 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
       },
       write() {
         if (flight !== activeFlight) return
+        if (!activeFlight.morph.shell.isConnected || activeFlight.morph.travel.playState === 'idle') return settle()
         activeFlight.morph.compact(progress)
         if (measured !== null) followTarget(activeFlight, measured.target)
         if (progress >= 1) {
@@ -235,11 +227,7 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   }
   const onEchoRecords = () => {
     const draft = origin
-    if (draft === null) {
-      unwatchEcho()
-      return
-    }
-    if (performance.now() - draft.capturedAt > CHAT_ORIGIN_TTL_MS) {
+    if (draft === null || !sendPressRecent()) {
       origin = null
       unwatchEcho()
       return
@@ -256,7 +244,7 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     echo.setAttribute(CHAT_FLYING_ATTR, '')
     stopRowWatch = subscribeMutations(document.body, { childList: true, subtree: true, beforePaint: true }, onRowRecords)
     rescue = window.setTimeout(settle, CHAT_FLIGHT_MS + CHAT_RESCUE_MARGIN_MS)
-    requestFrame({
+    cancelFrame = requestFrame({
       read() {
         if (takeoff !== entry) return
         const bubble = userBubble(entry.hidden)
@@ -274,74 +262,43 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     })
   }
 
-  /** Capture an origin once. Not capturing it counts as "this was not a submission", and doing nothing is always safe. */
-  const captureOrigin = () => {
-    // The reader's animation choice, resolved and read here rather than once
-    // at install (D40): a still page is a decision the reader can change
-    // without a reload, and the resolved answer is what the rest of the skin
-    // reads — the media query cannot express "always play".
-    if (motionReduced()) return
-    // Growing into place needs no origin: the echo alone says a message was
-    // sent, and snapshotting the card would only cost a clone (send-grow.ts).
-    if (readPrefs().messageEnter === MESSAGE_ENTER_GROW) return
+  const stopPress = observeSendPress(() => {
+    origin = null
+    if (motionReduced() || readPrefs().messageEnter === MESSAGE_ENTER_GROW) return
     const input = findComposerInput()
     if (input === null) return
     const card = input.closest(COMPOSER_CARD_SELECTOR)
     if (!(card instanceof HTMLElement)) return
-    // An empty draft submits no message, and measuring it would only waste a clone.
-    if ((input.textContent ?? '').trim() === '') return
     const snapshot = snapshotComposer(input, card)
     if (snapshot === null) return
-    origin = { capturedAt: performance.now(), snapshot, card }
+    origin = { snapshot, card }
     if (stopEchoWatch === null) stopEchoWatch = subscribeMutations(document.body, { childList: true, subtree: true, beforePaint: true }, onEchoRecords)
+  })
+
+  const grow = watchGrowEnter(handled)
+  const cancelEntrance = () => {
+    unwatchEcho()
+    origin = null
+    settle()
+    grow.reset()
+    takeFreshEcho(handled)
   }
-
-  /**
-   * Note a press that sends a draft with words in it: Enter in the editor, or a
-   * button pressed in the composer card. A host may change the composer as the
-   * send starts and commit the echo a few frames later, which moves the
-   * transcript down before the echo pushes it up (isEntering).
-   */
-  function notePress(target: EventTarget | null) {
-    const input = findComposerInput()
-    if (input === null || !(target instanceof Node)) return
-    const pressed = input.contains(target) || (target instanceof Element && target.closest('button')?.closest(COMPOSER_CARD_SELECTOR) != null)
-    if (pressed && (input.textContent ?? '').trim() !== '') pressedAt = performance.now()
-  }
-
-  /**
-   * The two manual submission paths: Enter, and pressing a button inside the
-   * composer card. Both run before React clears the draft, so the origin can be
-   * measured. Pressing without submitting costs nothing — no echo, no flight.
-   */
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return
-    if (event.isComposing) return
-    notePress(event.target)
-    captureOrigin()
-  }
-
-  const onClick = (event: MouseEvent) => {
-    if (!(event.target instanceof Element)) return
-    if (event.target.closest(COMPOSER_CARD_SELECTOR) === null) return
-    notePress(event.target)
-    captureOrigin()
-  }
-
-  document.addEventListener('keydown', onKeyDown, true)
-  document.addEventListener('click', onClick, true)
-  // The other answer to the same question (constants.ts MESSAGE_ENTER_MODES):
-  // the message grows where it lands instead of flying, and that path needs no
-  // origin snapshot at all. Both run; whichever the reader picked does the work.
-  const grow = watchGrowEnter()
-
-  /**
-   * Whether the reader's message is still taking its place: pressed and its
-   * echo due, a flight in the air or the row growing where it landed. The follow
-   * uses this to carry the message's tail growth while it takes its place (D95).
-   */
+  const entranceMode = () => motionReduced() ? null : readPrefs().messageEnter
+  let mode = entranceMode()
+  const stopPrefs = subscribePrefs(() => {
+    const next = entranceMode()
+    if (next === mode) return
+    mode = next
+    cancelEntrance()
+  })
+  const stopSession = observeSession(() => {
+    // The press observer runs first and retains only the press that creates a session (D91).
+    if (!sendPressRecent()) cancelEntrance()
+  })
+  const isAnimating = () => takeoff !== null || flight !== null || grow.entering()
   ui.chatSend = {
-    isEntering: () => takeoff !== null || flight !== null || grow.entering() || performance.now() - pressedAt < CHAT_ORIGIN_TTL_MS,
+    isEntering: () => sendPressRecent() || isAnimating(),
+    isAnimating,
     /**
      * The follow's slide moves the row in the frame's size reports, after the
      * frame's own read placed the stand-in: placed again here, the two paint
@@ -357,13 +314,12 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
 
   return () => {
     delete ui.chatSend
-    document.removeEventListener('keydown', onKeyDown, true)
-    document.removeEventListener('click', onClick, true)
+    stopPress()
+    stopSession()
+    stopPrefs()
     grow.stop()
     unwatchEcho()
-    unwatchRows()
     origin = null
-    pressedAt = Number.NEGATIVE_INFINITY
     settle()
   }
 }

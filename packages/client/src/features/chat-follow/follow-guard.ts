@@ -56,7 +56,8 @@ export function createChatFollowGuard(options: { foldBusy: () => boolean, submis
       }
       for (const node of record.removedNodes) {
         if (!(node instanceof Element)) continue
-        if (node.matches(CHAT_RUNNING_SELECTOR) || node.querySelector(CHAT_RUNNING_SELECTOR) !== null) {
+        if ((node.matches(CHAT_RUNNING_SELECTOR) || node.querySelector(CHAT_RUNNING_SELECTOR) !== null)
+          && conversationScroller()?.querySelector(CHAT_RUNNING_SELECTOR) == null) {
           // The live row leaving is the stream's structural boundary. Its last
           // growth offset ends in this mutation batch, ahead of the next paint.
           slide.stop()
@@ -80,9 +81,14 @@ export function createChatFollowGuard(options: { foldBusy: () => boolean, submis
     attributeOldValue: true,
   }, onRecords)
 
-  return () => {
-    stopMutations()
-    slide.release()
-    leaveOwner()
+  return {
+    watchDrop: slide.watchDrop,
+    isMoving: slide.isMoving,
+    stop: slide.stop,
+    release() {
+      stopMutations()
+      slide.release()
+      leaveOwner()
+    },
   }
 }

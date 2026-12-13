@@ -6,7 +6,7 @@ export default {
   // The send feature's entrance state lets the stream slide carry the tail
   // growth of the reader's own message (chat-follow.ts's submissionEntering).
   reads: ['chatFold', 'chatSend'],
-  contracts: ['chat.flow', 'chat.following-tail', 'chat.phase', 'chat.running', 'chat.scroller', 'chat.shimmer', 'chat.streaming', 'chat.think-row', 'chat.think-running', 'fold.disclosure', 'fold.disclosure-header', 'fold.expanded', 'process.body', 'process.content', 'process.expanded-mode'],
+  contracts: ['composer.card', 'composer.input', 'composer.trailing', 'conversation.session', 'conversation.session-attribute', 'chat.flow', 'chat.following-tail', 'chat.phase', 'chat.running', 'chat.scroller', 'chat.shimmer', 'chat.streaming', 'chat.think-row', 'chat.think-running', 'fold.disclosure', 'fold.disclosure-header', 'fold.expanded', 'process.body', 'process.content', 'process.expanded-mode'],
   pref: 'chatAnimations',
   yieldsTo: 'dsh-chat-ux',
   stylesheets: [{ file: 'chat-follow.css', rank: 160 }],
@@ -19,5 +19,5 @@ export default {
     title: 'chatAnimationsTitle',
   }],
   cases: ['chat-follow'],
-  scenarios: ['readerScroll', 'returnTail', 'scroll', 'doorPin', 'sendGlide', 'sendGlideGrow'],
+  scenarios: ['readerScroll', 'returnTail', 'scroll', 'doorPin', 'sendGlide', 'sendGlideGrow', 'sendGlideOff'],
 } satisfies FeatureManifest

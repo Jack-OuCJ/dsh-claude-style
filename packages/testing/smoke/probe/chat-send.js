@@ -241,9 +241,7 @@
       window.__pushForm({ motion: 'system' })
       await sleep(150)
       // The other answer to the same question (constants.ts MESSAGE_ENTER_MODES,
-      // send-grow.ts): the message grows where it lands. Nothing is measured and
-      // no stand-in goes up; the echo waits hidden, and the row that replaces it
-      // is marked so the stylesheet grows it.
+      // send-grow.ts): the echo grows where it lands, then passes its motion to the row.
       window.__pushForm({ messageEnter: 'grow' })
       await sleep(150)
       if (sendInput !== null) sendInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
@@ -252,10 +250,10 @@
       growEcho.setAttribute('data-submission-echo', '')
       growEcho.innerHTML = '<div style="width:220px;height:44px;background:rgb(240,240,240);border-radius:18px"></div>'
       sendFlow.appendChild(growEcho)
-      await sleep(120)
-      // Read while the echo is still the row the watcher is holding: as soon as
-      // the real row is appended the mark moves off it.
-      var growWaiting = growEcho.hasAttribute('data-dsh-claude-send-flight')
+      await probe.until(() => growEcho.getAnimations()[0]?.startTime != null && growEcho.getBoundingClientRect().width > 0,
+        frames => frames.at(-1), 'the growing echo to enter')
+      var echoStart = growEcho.getAnimations()[0].startTime
+      var echoVisible = growEcho.checkVisibility({ visibilityProperty: true })
       // The host swaps the echo for the real row a level down, which is the one
       // the growth is played on.
       var growRow = document.createElement('div')
@@ -263,10 +261,12 @@
       growRow.innerHTML = '<div style="width:220px;height:44px;background:rgb(240,240,240);border-radius:18px;padding:8px 12px">grown here</div>'
       sendFlow.appendChild(growRow)
       growEcho.remove()
-      await sleep(80)
+      await probe.until(() => growRow.getAnimations()[0]?.startTime === echoStart && growRow.getBoundingClientRect().width > 0,
+        frames => frames.at(-1), 'the real bubble to inherit the echo’s animation clock')
       var growStyle = getComputedStyle(growRow)
       var grow = {
-        waiting: growWaiting,
+        echoVisible,
+        sameStart: echoStart != null && growRow.getAnimations()[0]?.startTime === echoStart,
         ghost: document.querySelector('[data-dsh-claude-send-ghost]') !== null,
         marked: growRow.hasAttribute('data-dsh-claude-message-enter'),
         animation: growStyle.animationName,

@@ -1,6 +1,9 @@
 import { SUBMISSION_ECHO_SELECTOR } from '@dsh-claude-style/contracts/dom'
 import { CHAT_ROW_SELECTOR, USER_ROW_SELECTOR, conversationColumn } from '@dsh-claude-style/engine/chat-dom'
 
+/** Backstop only for a lost echo with neither a replacement nor a live turn. */
+export const CHAT_HANDOVER_WAIT_MS = 2500
+
 /** Mark every fresh echo handled so only the newest is used and none repeats in a later frame. */
 export function takeFreshEcho(handled: WeakSet<Element>) {
   const column = conversationColumn()

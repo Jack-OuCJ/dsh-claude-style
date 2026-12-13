@@ -2,6 +2,8 @@ import { CHAT_FOLLOW_ATTR } from '../../constants'
 import { createStamp } from '@dsh-claude-style/engine/dom'
 import { observeComposerCards } from '@dsh-claude-style/engine/host'
 import { submissionHolds } from '@dsh-claude-style/engine/scroll-owner'
+import { motionReduced, subscribePrefs } from '../../core/prefs'
+import { observeSendPress, sendPressRecent } from '../../shared/send-press'
 import { createChatFollowGuard } from './follow-guard'
 import { createChatProcessFollow } from './process-follow'
 import { readFollowTail, writeFollowTail } from './follow-tail'
@@ -30,7 +32,7 @@ const FOLLOW_TAIL_ATTR = 'data-dsh-claude-follow-tail'
  * manifest); this teardown hands the chat area back whole.
  */
 export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
-  const stopGuard = createChatFollowGuard({
+  const guard = createChatFollowGuard({
     foldBusy: () => ui.chatFold !== undefined && ui.chatFold !== null && ui.chatFold.isBusy(),
     /**
      * Whether the reader's own message is still taking its place, the stretch
@@ -40,10 +42,12 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
      * not installed: its chunk has not arrived, its switch is off, or another
      * plugin owns the entrance.
      */
-    submissionEntering: () => (ui.chatSend === undefined ? submissionHolds() : ui.chatSend.isEntering()),
+    submissionEntering: () => ui.chatSend?.isEntering() ?? (sendPressRecent() || submissionHolds()),
     /** A stand-in flying onto a row the slide just moved is put back on it before the frame paints. */
     slideStarted: () => { ui.chatSend?.followRow() },
   })
+  const stopPress = observeSendPress(guard.watchDrop)
+  const stopMotion = subscribePrefs(() => { if (motionReduced()) guard.stop() })
   const stopProcess = createChatProcessFollow()
   const tailStamp = createStamp<HTMLElement>(FOLLOW_TAIL_ATTR)
   const cards = observeComposerCards()
@@ -54,6 +58,7 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   const readPlacement = () => readFollowTail(cards.all())
   document.body.setAttribute(CHAT_FOLLOW_ATTR, '')
   ui.chatFollow = {
+    isMoving: guard.isMoving,
     measure() {
       passPlacement = readPlacement()
     },
@@ -84,7 +89,9 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     tailStamp.release()
     cards.release()
     delete ui.chatFollow
-    stopGuard()
+    stopPress()
+    stopMotion()
+    guard.release()
     stopProcess()
   }
 }

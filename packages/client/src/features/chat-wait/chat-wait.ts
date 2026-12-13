@@ -15,6 +15,7 @@ import { CHAT_FLOW_SELECTOR, CHAT_RUNNING_SELECTOR, CHAT_RUNNING_HOLDING_ATTRIBU
 import { createComposerHeightMirror, WAIT_COMPOSER_HEIGHT_VAR } from './composer-height'
 import { openTurn, overtimeMargin, waitStart, wordForPass } from './wait-state'
 import { foreignRunningLineOwns } from './running-owner'
+import { waitArrival } from './wait-arrival'
 import type { RowWords } from './wait-state'
 import type { HostChatTarget, HostSessionStatsProjection } from '@dsh-claude-style/contracts/services'
 import type { HostContext, HostText } from '@dsh-claude-style/engine/host'
@@ -80,6 +81,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   const wording = new Map<string | HTMLElement, RowWords>()
   const follows = new Map<HTMLElement, { sessionId: string, stop: () => void }>()
   const ownershipWatches = new Map<HTMLElement, () => void>()
+  const arrival = waitArrival(ctx, () => ui.chatFollow?.isMoving() === true || ui.chatSend?.isAnimating() === true, sync)
   const composerHeight = createComposerHeightMirror(() => requestTailPass())
   let timer: number | null = null
   let cancelTick: (() => void) | null = null
@@ -405,15 +407,19 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     const said = activity === null || activity.key === THINKING_KEY
       ? null
       : activity.key === null ? (activity.text ?? '') : copyState(activity.key, activity.params)
+    // Only visible words acquire a lock. An activity that ended during the
+    // entrance must not be replayed when the status becomes visible.
+    const pending = arrival.pending(row)
     const pass = wordForPass({
       word: said,
       own,
       detail: activity !== null && activity.aboutCall === 'detail' ? said : null,
       onCall: activity !== null && activity.aboutCall === 'generic',
       host: waiting,
-    }, wording.get(key), now)
-    wording.set(key, pass.row)
-    setSwappingText(label, pass.word, true)
+    }, pending ? undefined : wording.get(key), now)
+    if (pending) wording.delete(key)
+    else wording.set(key, pass.row)
+    setSwappingText(label, pass.word, true, pending)
     // The loader holds its motion while the model outputs and hands over when an
     // output ends past the minimum gap (wait-loader.ts): activity is non-null
     // exactly while the model thinks, calls a tool or writes its answer.
@@ -551,6 +557,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     cancelTailPass = null
     tailReadings = null
     offPrefs()
+    arrival.stop()
     runningRows.release()
     for (const exit of badgeTimers) window.clearTimeout(exit)
     badgeTimers.clear()

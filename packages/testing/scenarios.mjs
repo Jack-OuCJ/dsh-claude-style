@@ -393,6 +393,7 @@ const SCENARIOS = {
   /** Sending a message: the rows on screen glide up through the echo, the row replacing it and the answer, without moving down (send-glide.mjs, D95). */
   sendGlide: sendGlideScenario({ check }, 'flight'),
   sendGlideGrow: sendGlideScenario({ check }, 'grow'),
+  sendGlideOff: sendGlideScenario({ check }, 'off'),
   /** The transitions.dev surfaces where they move: greeting, panel, switch, tab, badge, menu (motion.mjs, D9). */
   motion: { ...motionScenario({ check }), frames: true },
   /** The send flight: the stand-in takes off, the row lands, the words stay put. */

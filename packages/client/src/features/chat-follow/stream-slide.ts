@@ -43,6 +43,8 @@ export interface StreamSlide {
   sync(): void
   /** End the running slide where it is, before its offset outlives the state it was measured in. */
   stop(): void
+  /** Read in the shared frame, before this frame's size delivery (D40). */
+  isMoving(): boolean
   /** Keep or drop the door's hold mark for the height change now in flight. */
   holdCheck(): void
   /** After a page change while the reader's message is on its way, look for the position dropping before the next frame paints. */
@@ -99,7 +101,7 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
    * time the arrival before it glides until (startDuration). A slide that holds
    * its distance first (holdForEcho) spends `holdMs` of its duration standing.
    */
-  let glide: { column: Animation, counters: Animation[], from: number, duration: number, holdMs: number, arrival: boolean, arrivalEnds: number } | null = null
+  let glide: { column: Animation, counters: Animation[], syncPin(): void, from: number, duration: number, holdMs: number, arrival: boolean, arrivalEnds: number } | null = null
   /** The column the hold mark (FOLLOW_HOLD_ATTR) is on, or null while no door holds it. */
   let heldColumn: HTMLElement | null = null
 
@@ -108,7 +110,7 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
    * the stream slide counter-slides both the bottom waiting row and any top-stuck
    * expanded thinking header so neither jumps while the column glides (D95).
    */
-  const runningRows = observeMatches<HTMLElement>(CHAT_RUNNING_SELECTOR)
+  const runningRows = observeMatches<HTMLElement>(CHAT_RUNNING_SELECTOR, () => glide?.syncPin())
   /**
    * Thinking rows the reader has open, kept current as the attribute arrives and
    * leaves (D40). The counter-slide is for an open row's stuck header; a closed
@@ -167,15 +169,10 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
   /** The distance the running slide still carries, off its own clock and curve: no style is read. */
   const slideCarried = () => {
     if (glide === null) return 0
-    const startedAt = glide.column.startTime
-    // An animation that has not begun — the frame it was made in has not
-    // painted — still carries the whole distance; reading it as nothing would
-    // drop that distance on the next restart.
-    if (startedAt === null) return glide.from
-    if (glide.duration <= glide.holdMs) return 0
-    const now = document.timeline.currentTime
-    if (now === null) return 0
-    const linear = (Number(now) - Number(startedAt) - glide.holdMs) / (glide.duration - glide.holdMs)
+    // Use the effect's actual clock, including a pending start or cancellation.
+    if (glide.column.playState === 'idle' || glide.duration <= glide.holdMs) return 0
+    const elapsed = Number(glide.column.currentTime ?? 0)
+    const linear = (elapsed - glide.holdMs) / (glide.duration - glide.holdMs)
     if (!Number.isFinite(linear) || linear >= 1) return 0
     if (linear <= 0) return glide.from
     // The curve the animation paints with, not the linear share of its
@@ -276,10 +273,7 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
   const animateSlide = (flow: HTMLElement, scroller: Element | null, slide: { from: number, duration: number, holdMs: number, arrival: boolean, arrivalEnds: number }) => {
     stopSlide()
     const { from, duration, holdMs } = slide
-    const countersToAnimate: HTMLElement[] = []
-    const pinned = runningRows.all().find((row) => flow.contains(row)) ?? null
-    if (pinned !== null) countersToAnimate.push(pinned)
-    for (const header of stuckThinkHeaders(flow, scroller)) countersToAnimate.push(header)
+    const headers = stuckThinkHeaders(flow, scroller)
     // A held slide stands on a linear clock, and its glide keeps the curve as
     // the easing of its last stretch.
     const frames = (offset: number): Keyframe[] => holdMs === 0
@@ -291,10 +285,25 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
         ]
     const timing = holdMs === 0 ? { duration, easing: motionEase(GLIDE_TOKEN) } : { duration, easing: 'linear' }
     const columnSlide = flow.animate(frames(from), timing)
-    const counters = countersToAnimate.map((element) => element.animate(frames(-from), timing))
-    const running = { column: columnSlide, counters, ...slide }
-    columnSlide.onfinish = () => {
-      if (glide === running) glide = null
+    const counter = (element: HTMLElement) => element.animate(frames(-from), timing)
+    const counters = headers.map(counter)
+    // The live row can replace an equal-height reservation without another
+    // resize. Join the current slide's timeline without restarting it (D95).
+    let pinned: HTMLElement | undefined
+    const syncPin = () => {
+      const row = runningRows.all().find(item => flow.contains(item))
+      if (row === pinned) return
+      if (pinned !== undefined) counters.pop()?.cancel()
+      pinned = row
+      if (row === undefined) return
+      const pin = counter(row)
+      if (columnSlide.startTime !== null) pin.startTime = columnSlide.startTime
+      counters.push(pin)
+    }
+    syncPin()
+    const running = { column: columnSlide, counters, syncPin, ...slide }
+    columnSlide.onfinish = columnSlide.oncancel = () => {
+      if (glide === running) stopSlide()
     }
     glide = running
     slideStarted()
@@ -560,6 +569,17 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
   return {
     sync,
     stop: stopSlide,
+    isMoving() {
+      // The frame can precede the host pin. A changed box still has its
+      // ResizeObserver delivery ahead of it, even with no animation yet.
+      if (column === null || !column.isConnected || motionReduced()) return false
+      if (glide?.column.playState === 'running') {
+        // Continuous output can keep replacing the stream slide. Only the
+        // entrance and the remainder that its replacement carries gate status.
+        return glide.arrival || glide.holdMs > 0 || glide.arrivalEnds > Number(document.timeline.currentTime)
+      }
+      return armed && Math.abs(column.getBoundingClientRect().height - boxHeight) > 0.5
+    },
     holdCheck,
     watchDrop,
     release() {

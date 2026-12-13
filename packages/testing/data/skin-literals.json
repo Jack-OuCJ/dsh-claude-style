@@ -32,7 +32,7 @@
     "packages/testing/smoke/probe/chat-fold.js": 19,
     "packages/testing/smoke/probe/chat-follow.js": 3,
     "packages/testing/smoke/probe/chat-reveal.js": 2,
-    "packages/testing/smoke/probe/chat-send.js": 13,
+    "packages/testing/smoke/probe/chat-send.js": 12,
     "packages/testing/smoke/probe/chat-wait.js": 13,
     "packages/testing/smoke/probe/mascot.js": 6,
     "packages/testing/smoke/probe/model-meter.js": 1,

@@ -1,5 +1,6 @@
 import { COMPOSER_ATTR, COMPOSER_HIDDEN_ATTR, HOME_LAYOUT_STUDIO, MOBILE_PORTRAIT_ATTR, PART_ATTR, STAMPED_PART_ATTR, TRANSCRIPT_ATTR } from '../../constants'
-import { COMPOSER_ATTACHMENT_RAIL_SELECTOR, COMPOSER_CARD_SELECTOR, COMPOSER_FILE_INPUT_SELECTOR, COMPOSER_INPUT_SELECTOR, COMPOSER_PLACEHOLDER_SELECTOR, COMPOSER_VARIANT_ATTRIBUTE, CONVERSATION_VIEW_CONTEXT, CONVERSATION_VIEW_STATS, CONVERSATION_VIEW_TRAJECTORY, MOBILE_PORTRAIT_SELECTOR, PERMISSION_TRIGGER_SELECTOR, PHASE_ATTRIBUTE, SIDEBAR_CHAT_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { COMPOSER_PRIMARY_SELECTOR as PRIMARY_SELECTOR, primaryAction } from '../../shared/send-press'
+import { COMPOSER_TRAILING_SELECTOR as TRAILING_SELECTOR, COMPOSER_ATTACHMENT_RAIL_SELECTOR, COMPOSER_CARD_SELECTOR, COMPOSER_FILE_INPUT_SELECTOR, COMPOSER_INPUT_SELECTOR, COMPOSER_PLACEHOLDER_SELECTOR, COMPOSER_VARIANT_ATTRIBUTE, CONVERSATION_VIEW_CONTEXT, CONVERSATION_VIEW_STATS, CONVERSATION_VIEW_TRAJECTORY, MOBILE_PORTRAIT_SELECTOR, PERMISSION_TRIGGER_SELECTOR, PHASE_ATTRIBUTE, SIDEBAR_CHAT_SELECTOR } from '@dsh-claude-style/contracts/dom'
 import { subscribeMutations } from '@dsh-claude-style/engine/bus'
 import { requestFrame } from '@dsh-claude-style/engine/frame'
 import { conversationColumn } from '@dsh-claude-style/engine/chat-dom'
@@ -209,12 +210,6 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   const HIDDEN_ATTR = 'data-dsh-claude-control-hidden'
   /** Whether the card's draft is empty, which the send button's ghost and the one standing primary button read. */
   const DRAFT_EMPTY_ATTR = 'data-dsh-claude-draft-empty'
-  /**
-   * The card's primary button, as the host draws it: the trailing row's button
-   * the parts walk marked as the composer's primary one.
-   */
-  const TRAILING_SELECTOR = '[data-dsh-claude-part~="trailing"]'
-  const PRIMARY_SELECTOR = `${TRAILING_SELECTOR} button[data-dsh-claude-part~="composer-primary"]`
 
   /**
    * Mark each host control on the composer with what it is, so the
@@ -247,7 +242,7 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
       let stop: HTMLElement | null = null
       let send: HTMLElement | null = null
       for (const button of primaries) {
-        const control = button.querySelector('svg rect') !== null ? 'stop' : 'send'
+        const control = primaryAction(button)
         setAttributeIfChanged(button, CONTROL_ATTR, control)
         if (control === 'stop') stop ??= button
         else send ??= button
