@@ -8,14 +8,17 @@ import { useMotionReduced } from '../../shared/page-state'
 import { PREVIEW_CARD_CLASS, PREVIEW_PICKER_CLASS, activateOnCardKey } from '../../shared/preview-cards'
 import { ClaudeStyleSwitch } from '../../shared/settings-switch'
 import { copy } from './copy'
+import { MascotPreviewButton } from './action-preview'
+import { animatePreview, frameTranslate } from './preview-animation'
+import type { PreviewSpec } from './preview-animation'
 import { CLAUDE_GIRL_FRAME_MS, CLAUDE_GIRL_SHEETS, CRAB_FRAME_MS, CRAB_GUTTER, CRAB_SHEETS, DEEPY_FRAME_MS, DEEPY_GUTTER, DEEPY_SHEETS, WHALE_GIRL_FRAME_MS, WHALE_GIRL_SHEETS } from './sheets'
 import type { CopyKey } from './copy'
 import type { SettingsControlsOf, SettingsRowView } from '../../core/feature'
 import type manifest from './mascot.manifest'
 
 /**
- * The mascot settings row controls (D76): an on/off switch in the row header
- * and three character preview cards below it while enabled. Following the
+ * The mascot settings row controls (D76): the action preview and switch in
+ * the header, with character cards below while enabled. Following the
  * theme marks the active brand's character as "following theme"; picking any
  * character pins it and offers a button to follow the theme again, matching
  * the colour cards (features/settings/palette-cards.ts).
@@ -28,14 +31,9 @@ export const controls: SettingsControlsOf<typeof manifest> = {
 
 type CharacterId = typeof MASCOT_CRAB | typeof MASCOT_DEEPY | typeof MASCOT_WHALEGIRL | typeof MASCOT_CLAUDEGIRL
 
-interface CharacterSpec {
+interface CharacterSpec extends PreviewSpec {
   readonly id: CharacterId
   readonly labelKey: CopyKey
-  readonly sheet: { readonly frames: number, readonly box: readonly number[], readonly still: number, readonly columns?: number, readonly durs?: readonly number[] }
-  readonly frameMs: number
-  readonly gutter: number
-  /** CSS pixels per logical cell in the card preview. */
-  readonly cellPx: number
 }
 
 const CHARACTERS: readonly CharacterSpec[] = [
@@ -56,15 +54,6 @@ function sheetBackground(id: CharacterId): Record<string, string> {
   return { '--dsh-claude-mascot-preview-sheet': `url("${assetUrlUnder(address, DEPLOY_ROOT)}")` }
 }
 
-function frameTranslate(spec: CharacterSpec, frame: number) {
-  const columns = spec.sheet.columns ?? 8
-  const cellW = spec.sheet.box[2] + spec.gutter * 2
-  const cellH = spec.sheet.box[3] + spec.gutter * 2
-  const x = -((frame % columns) * cellW + spec.gutter) * spec.cellPx
-  const y = -(Math.floor(frame / columns) * cellH + spec.gutter) * spec.cellPx
-  return `translate(${x}px, ${y}px)`
-}
-
 function MascotSpritePreview(props: { spec: CharacterSpec, reduced: boolean }) {
   const { spec, reduced } = props
   const stageRef = React.useRef<HTMLSpanElement | null>(null)
@@ -82,16 +71,7 @@ function MascotSpritePreview(props: { spec: CharacterSpec, reduced: boolean }) {
       return
     }
     strip.style.transform = ''
-    const { frames, durs } = spec.sheet
-    const duration = durs === undefined ? frames * spec.frameMs : durs.reduce((sum, ms) => sum + ms, 0)
-    const keyframes: Keyframe[] = []
-    let elapsed = 0
-    for (let frame = 0; frame < frames; frame++) {
-      keyframes.push({ offset: durs === undefined ? frame / frames : elapsed / duration, transform: frameTranslate(spec, frame), easing: 'steps(1)' })
-      if (durs !== undefined) elapsed += durs[frame]
-    }
-    keyframes.push({ offset: 1, transform: frameTranslate(spec, 0) })
-    const animation = strip.animate(keyframes, { duration, iterations: Infinity, fill: 'forwards' })
+    const animation = animatePreview(strip, spec)
     let hidden = pageHidden()
     let visible = true
     const syncPlayback = () => {
@@ -147,14 +127,17 @@ function MascotSpritePreview(props: { spec: CharacterSpec, reduced: boolean }) {
 
 function MascotToggle(props: SettingsRowView) {
   const on = props.prefs.mascot !== MASCOT_OFF
-  return React.createElement(ClaudeStyleSwitch, {
-    on,
-    disabled: props.disabled,
-    label: copy('mascotTitle'),
-    onPick(next: boolean) {
-      props.write({ mascot: next ? MASCOT_BRAND : MASCOT_OFF })
-    },
-  })
+  return React.createElement('div', { className: 'dsh-claude-mascot-tools' },
+    React.createElement(MascotPreviewButton),
+    React.createElement(ClaudeStyleSwitch, {
+      on,
+      disabled: props.disabled,
+      label: copy('mascotTitle'),
+      onPick(next: boolean) {
+        props.write({ mascot: next ? MASCOT_BRAND : MASCOT_OFF })
+      },
+    }),
+  )
 }
 
 function MascotPicker(props: SettingsRowView) {

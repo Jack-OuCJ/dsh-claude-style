@@ -8,9 +8,29 @@ import { spec } from '../../fixtures/behaviour.mjs'
 import { partClass } from '../../fixtures/parts.mjs'
 
 const command = (id) => `[data-test-command="${id}"]`
-const iconId = 'dsw-icon-api-outline-regular'
-const questionId = 'dsw-icon-question-outline-regular'
+const symbolId = (name) => `dsw-icon-${name}${name === 'sparkle' ? '' : '-outline'}-regular`
+const iconId = symbolId('api')
+const terminalId = symbolId('terminal')
+const questionId = symbolId('question')
 const timeout = { timeout: 5000 }
+
+// Preserve the host sprite's stroke order and non-scaling ink at 14px (D92).
+const paths = (...lines) => lines.map(d => `<path vector-effect="non-scaling-stroke" d="${d}"/>`).join('')
+const symbols = Object.entries({
+  api: paths('M2 3L7 8L2 13', 'M9 13H14'),
+  terminal: '<rect x="1" y="2" width="14" height="12" rx="2"/>' + paths('M4 6L6 8L4 10', 'M8 10H12'),
+  question: paths('M5 6a3 3 0 1 1 4 3L8 10v1M8 12v1'),
+  think: paths('M3 3Q12 4 13 13Z', 'M3 13Q4 4 13 3Z', 'M7 8H9'),
+  search: paths('M2 7a5 5 0 1 1 10 0a5 5 0 1 1 -10 0', 'M10 10L15 15'),
+  browse: paths('M5 6H11', 'M5 9H8', 'M2 14V2H14V14Z'),
+  edit: paths('M7 2H2V14H14V9', 'M8 8L14 2'),
+  globe: paths('M2 8a6 6 0 1 1 12 0a6 6 0 1 1 -12 0', 'M2 8H14', 'M8 14C4 14 4 2 8 2', 'M8 14C12 14 12 2 8 2'),
+  checklist: paths('M2 5H4', 'M6 5H14', 'M2 11H4', 'M6 11H14'),
+  agents: '<rect x="1" y="5" width="9" height="8"/>' + paths('M5 5V3') + '<circle cx="4" cy="8" r="1"/><circle cx="7" cy="8" r="1"/>' + paths('M3 11H8', 'M10 4H14V11', 'M11 4V2'),
+  sparkle: paths('M1 8L6 3L11 8L6 13Z', 'M10 4L12 2L14 4L12 6Z', 'M10 12L12 10L14 12L12 14Z'),
+  'context-injection': paths('M2 8V14H14V8', 'M8 1V9', 'M5 6L8 9L11 6', 'M6 12H10'),
+  queue: paths('M5 6H11', 'M5 9H8', 'M2 12V2H14V12Z'),
+}).map(([name, strokes]) => `<symbol id="${symbolId(name)}" viewBox="${name === 'think' ? '.75 .75 14.5 14.5' : '0 0 16 16'}" fill="none" stroke="currentColor" stroke-width="1">${strokes}</symbol>`).join('')
 
 /** Supply host transcript output to the real build on the composer stand-in (D92). */
 async function mountCommands(t, calls, processRows = 'flat') {
@@ -42,13 +62,7 @@ async function mountCommands(t, calls, processRows = 'flat') {
     const sprite = make('div')
     const chevron = 'dsw-icon-chevron-down-outline-regular'
     sprite.innerHTML = `<svg width="0" height="0" aria-hidden="true" style="position:absolute">
-      <symbol id="${iconId}" viewBox="0 0 16 16" fill="none" stroke-width="1">
-        <path vector-effect="non-scaling-stroke" d="M2 3L7 8L2 13" stroke="currentColor"/>
-        <path vector-effect="non-scaling-stroke" d="M9 13H14" stroke="currentColor"/>
-      </symbol>
-      <symbol id="${m.questionId}" viewBox="0 0 16 16" fill="none" stroke="currentColor">
-        <path d="M5 6a3 3 0 1 1 4 3L8 10v1M8 12v1"/>
-      </symbol>
+      ${m.symbols}
       <symbol id="${chevron}" viewBox="1 1 14 14" fill="none" stroke-width="1">
         <path vector-effect="non-scaling-stroke" d="M4 6L7.29289 9.29289C7.68342 9.68342 8.31658 9.68342 8.70711 9.29289L12 6" stroke="currentColor"/>
       </symbol>
@@ -65,12 +79,13 @@ async function mountCommands(t, calls, processRows = 'flat') {
       return content
     }
     const cards = new Map()
-    function call(content, [id, state, reasoning, button = false], parent = content) {
+    function call(content, [id, state, options = {}], parent = content) {
+      const { reasoning, button, glyph = button ? m.questionId : iconId, variant = button ? 'others' : 'bash', tool = button ? 'ask_user_question' : null } = options
       const rowAttrs = reasoning ? [[m.kind, m.stepKind], [m.groupPart, m.reasoning]] : [[m.kind, m.toolKind]]
       const item = make('div', parent === content ? rowAttrs : [])
-      const card = make('div', [[m.variant, button ? 'others' : 'bash'], ['data-test-command', id]])
-      if (button) card.setAttribute(m.tool, 'ask_user_question')
-      const glyph = button ? m.questionId : iconId
+      const card = make('div', [['data-test-command', id]])
+      if (variant) card.setAttribute(m.variant, variant)
+      if (tool) card.setAttribute(m.tool, tool)
       if (state !== undefined) card.setAttribute(m.phase, state === 'quick' ? m.running : state)
       const root = make('div')
       const header = make('div', m.header)
@@ -85,6 +100,10 @@ async function mountCommands(t, calls, processRows = 'flat') {
       leading.innerHTML = `<span><svg width="14" height="14" ${m.icon}="${glyph}" aria-hidden="true"><use href="#${glyph}"/></svg></span>
         <svg width="14" height="14" ${m.icon}="${chevron}" aria-hidden="true"><use href="#${chevron}"/></svg>`
       const idle = leading.firstElementChild
+      if (options.recall) {
+        for (const [name, value] of m.recall) idle.setAttribute(name, value)
+        idle.firstElementChild.removeAttribute(m.icon)
+      }
       const arrow = leading.lastElementChild
       toggle.onclick = () => {
         const open = toggle.getAttribute('aria-expanded') === 'false'
@@ -208,6 +227,8 @@ async function mountCommands(t, calls, processRows = 'flat') {
       variant: host('chat.row-variant'),
       tool: host('chat.call-tool-attribute'),
       questionId,
+      symbols,
+      recall: host.attributes('chat.recall-icon'),
       phase: host('chat.phase'),
       running: host('chat.think-running'),
       icon: iconAttribute,
@@ -222,8 +243,16 @@ async function mountCommands(t, calls, processRows = 'flat') {
   const disclosure = host('fold.disclosure')
   const leading = (id) => `${command(id)} ${disclosure} > :first-child`
   const copy = (id) => `${leading(id)} ${copySelector}`
-  return {
+  const scene = {
     copy,
+    async tool(id, name, period, phases, variant = 'others') {
+      const options = {
+        glyph: symbolId(name), variant, tool: variant === 'others' ? id : null,
+        reasoning: id === 'think', button: name === 'question', recall: name === 'queue',
+      }
+      await scene.act('append', [[id, undefined, options]])
+      return cycle(t, scene, id, period, phases)
+    },
     native: (id, glyph = iconId) => `${leading(id)} svg[${iconAttribute}="${glyph}"]`,
     copies: copySelector,
     motion: async (id, previous) => (await t.page.waitForFunction(commandInk, [copy(id), previous], timeout)).jsonValue(),
@@ -234,6 +263,7 @@ async function mountCommands(t, calls, processRows = 'flat') {
       return at
     }, { action, args }),
   }
+  return scene
 }
 
 /** Read the painted path properties across real frames (D92). */
@@ -247,10 +277,44 @@ function commandInk([selector, previous]) {
   return next.cursor !== previous ? next : null
 }
 
+// Seek the browser's own loops after entry, so a slow frame cannot miss a blink
+// or a short landing. The second cycle includes strokes with a delayed start (D92).
+async function cycle(t, scene, id, period, phases) {
+  const trace = await t.page.waitForFunction(([selector, phases]) => {
+    const svg = document.querySelector(selector)
+    const loops = svg?.getAnimations({ subtree: true }) ?? []
+    if (!loops.length || loops.some(loop => loop.playState !== 'running' || loop.effect.getTiming().iterations !== Infinity)) return null
+    const { duration } = loops[0].effect.getTiming()
+    const frames = phases.map(phase => {
+      for (const loop of loops) loop.currentTime = duration * (1 + phase)
+      return Array.from(svg.children, part => {
+        const style = getComputedStyle(part)
+        const matrix = style.transform === 'none' ? new DOMMatrix() : new DOMMatrix(style.transform)
+        return {
+          x: matrix.e, y: matrix.f, scaleX: matrix.a, scaleY: matrix.d, turn: matrix.b,
+          opacity: Number(style.opacity), path: style.getPropertyValue('d'),
+          centred: style.transformOrigin.split(' ').every((value, i) => {
+            const box = svg.viewBox.baseVal
+            return parseFloat(value) === (i ? box.y + box.height / 2 : box.x + box.width / 2)
+          }),
+          use: part.localName === 'use' ? part.getAttribute('href') : null,
+          delay: part.getAnimations()[0]?.effect.getTiming().delay,
+        }
+      })
+    })
+    return { periods: [...new Set(loops.map(loop => loop.effect.getTiming().duration))], frames }
+  }, [scene.copy(id), phases], timeout)
+  const { periods, frames } = await trace.jsonValue()
+  await trace.dispose()
+  t.expectThat.equal(periods, [period], `${id} strokes share a ${period} ms cycle`)
+  return frames
+}
+
 async function removed(t, scene, id, glyph, at) {
   await t.page.locator(scene.copy(id)).waitFor({ state: 'detached', ...timeout })
   t.expectThat.absent(await glyph.evaluate((node) => node.getAnimations({ subtree: true }).length), 'the removed copy has no remaining animations')
   t.expectThat.visible(await t.read.box(scene.native(id)), 'the native glyph is painted again')
+  t.expectThat.equal(await t.read.attribute(`${scene.native(id)} use`, 'href'), `#${terminalId}`, 'the resting command keeps the framed terminal')
   if (at !== undefined) {
     const end = Number(await t.read.attribute(command(id), 'data-test-motion-removed-at'))
     const duration = Math.round(end - at)
@@ -262,21 +326,42 @@ async function removed(t, scene, id, glyph, at) {
 export default spec({ page: 'composer' }, ({ test }) => {
   for (const layout of ['flat', 'column']) {
     test(`the latest command runs its cursor without a tool phase in the ${layout} layout`, async (t) => {
-      const scene = await mountCommands(t, [['current']], layout)
+      const scene = await mountCommands(t, [['unrelated', 'ok', { variant: 'others' }], ['current']], layout)
       const before = await scene.motion('current')
       const after = await scene.motion('current', before.cursor)
       const start = Number((await t.read.attribute(command('current'), 'data-test-motion-start')) ?? 'NaN')
       t.expectThat.equal(start < 180, true, `the glyph starts without a dwell gate (${start} ms)`)
-      t.expectThat.equal(before.period, 900, 'the command cursor plays a 900 ms cycle')
+      t.expectThat.equal(await t.read.attribute(`${scene.native('past')} use`, 'href'), `#${terminalId}`, 'a historical command shows the terminal in its native slot')
+      t.expectThat.equal(await t.read.attribute(`${scene.native('unrelated')} use`, 'href'), `#${iconId}`, 'other tools keep the same API symbol')
+      const strokes = await t.page.locator(scene.copy('current')).evaluate(svg => Array.from(svg.children, part => part.localName))
+      t.expectThat.equal(strokes, ['rect', 'path', 'path'], 'the live command has a frame, prompt and cursor')
+      const blink = await cycle(t, scene, 'current', 1000, [0, .499, .501, .999])
+      t.expectThat.equal(blink.map(frame => frame[2].opacity), [1, 1, 0, 0], 'the cursor switches sharply halfway through the cycle')
       t.expectThat.visible(await t.read.box(scene.copy('current')), 'the changing glyph is painted in the leading slot')
       t.expectThat.equal(after.prompt, before.prompt, 'the command prompt stays fixed as the cursor changes')
       t.expectThat.absent(await t.read.attribute(command('past'), 'data-test-motion-starts'), 'the previous turn never acquired a motion copy')
     }, { frames: true })
   }
 
+  test('a recycled command slot follows the new tool and its native artwork', async (t) => {
+    const scene = await mountCommands(t, [['other'], ['job']])
+    await scene.motion('job')
+    await t.page.evaluate(({ variant, icon, terminal, other, job }) => {
+      document.querySelector(other).setAttribute(variant, 'others')
+      const card = document.querySelector(job)
+      card.setAttribute(variant, 'others')
+      const svg = card.querySelector(`svg[${icon}]`)
+      svg.setAttribute(icon, terminal)
+      svg.querySelector('use').setAttribute('href', `#${terminal}`)
+    }, { variant: t.host('chat.row-variant'), icon: t.host('chat.icon'), terminal: terminalId, other: command('other'), job: command('job') })
+    await t.settle()
+    t.expectThat.equal(await t.read.attribute(`${scene.native('other')} use`, 'href'), `#${iconId}`, 'the new tool gets its API icon back')
+    t.expectThat.equal(await t.read.attribute(`${scene.native('job', terminalId)} use`, 'href'), `#${terminalId}`, 'a host-owned terminal stays intact')
+  })
+
   for (const button of [false, true]) {
     test(`a hovered ${button ? 'leading button' : 'row'} keeps its glyph from the first column frame through disclosure`, async (t) => {
-      const scene = await mountCommands(t, [['target', 'ok', false, button], ['latest']])
+      const scene = await mountCommands(t, [['target', 'ok', { button }], ['latest']])
       const row = t.page.locator(`${command('target')} ${t.host('fold.disclosure')}`)
       const toggle = button ? row.locator('button') : row
       await scene.act('remove', 'past')
@@ -310,7 +395,7 @@ export default spec({ page: 'composer' }, ({ test }) => {
       await clickArrow()
       const copy = t.page.locator(scene.copy('target'))
       await copy.waitFor({ state: 'visible', ...timeout })
-      t.expectThat.equal(await copy.locator('use').getAttribute('href'), `#${glyph}`, 'the open row keeps its original glyph')
+      t.expectThat.equal(await copy.locator('use').getAttribute('href'), `#${button ? questionId : terminalId}`, 'the open row keeps its resting glyph')
       await clickArrow()
       await copy.waitFor({ state: 'detached', ...timeout })
       t.expectThat.equal(await visible(), true, 'the native icon takes over on collapse')
@@ -318,7 +403,7 @@ export default spec({ page: 'composer' }, ({ test }) => {
   }
 
   test('an already open question button keeps its native chevron in flat mode', async (t) => {
-    const scene = await mountCommands(t, [['question', 'ok', false, 'open']], 'column')
+    const scene = await mountCommands(t, [['question', 'ok', { button: 'open' }]], 'column')
     const copy = t.page.locator(scene.copy('question'))
     await copy.waitFor({ state: 'visible', ...timeout })
     t.expectThat.equal(await copy.locator('use').getAttribute('href'), `#${questionId}`, 'an open question starts with its question mark')
@@ -329,34 +414,67 @@ export default spec({ page: 'composer' }, ({ test }) => {
     t.expectThat.visible(await t.read.box(`${command('question')} button > svg`), 'flat mode restores the native button arrow')
   })
 
-  test('inline recall and generic tool icons take over without a running tool card', async (t) => {
-    const scene = await mountCommands(t, [])
-    const recall = 'dsw-icon-queue-outline-regular'
-    const sparkle = 'dsw-icon-sparkle-regular'
-    await t.page.evaluate(([recall, sparkle]) => {
-      const sprite = document.createElement('div')
-      sprite.innerHTML = `<svg width="0" height="0" style="position:absolute">
-        <symbol id="${recall}" viewBox="0 0 16 16"><path d="M5 6H11"/><path d="M5 9H8"/><path d="M2 12V2H14V12Z"/></symbol>
-        <symbol id="${sparkle}" viewBox="0 0 16 16"><path d="M1 8H11"/><path d="M10 4H15"/><path d="M10 12H14"/></symbol>
-      </svg>`
-      document.body.append(sprite.firstElementChild)
-    }, [recall, sparkle])
-    for (const [id, count] of [[recall, 2], [sparkle, 3]]) {
-      await scene.act('append', [[id]])
-      await t.page.locator(command(id)).evaluate((card, m) => {
-        card.removeAttribute(m.variant)
-        const slot = card.querySelector(m.disclosure).firstElementChild.firstElementChild
-        if (m.id === m.recall) {
-          for (const [name, value] of m.attrs) slot.setAttribute(name, value)
-          slot.firstElementChild.removeAttribute(m.icon)
-        } else slot.firstElementChild.setAttribute(m.icon, m.id)
-        slot.querySelector('use').setAttribute('href', `#${m.id}`)
-      }, { id, recall, attrs: t.host.attributes('chat.recall-icon'), icon: t.host('chat.icon'), variant: t.host('chat.row-variant'), disclosure: t.host('fold.disclosure') })
-      await t.page.waitForFunction(([selector, count]) => {
-        const paths = document.querySelectorAll(`${selector} > path`)
-        return Array.from(paths).filter(path => path.getAnimations().some(animation =>
-          animation.playState === 'running' && animation.effect.getTiming().duration === 1100)).length === count
-      }, [scene.copy(id), count], timeout)
+  test('thinking, searching and writing move the relevant strokes', async (t) => {
+    const { tool } = await mountCommands(t, [])
+    const [pulse, rest] = await tool('think', 'think', 1600, [.25, .5], 'think')
+    t.expectThat.equal(pulse.slice(0, 2).every(orbit => orbit.centred), true, 'the cropped viewBox keeps both orbits centred on the dot')
+    t.expectThat.equal([0, 1].every(i => rest[i].turn > pulse[i].turn) && pulse[2].scaleX > rest[2].scaleX, true, 'both orbits turn while the centre pulses')
+    for (const [id, variant, period] of [['grep', 'search', 1400], ['glob', 'search', 1400], ['edit', 'edit', 900]]) {
+      const [right, bottom, left, top] = await tool(id, variant, period, [0, .25, .5, .75], variant)
+      for (const i of variant === 'search' ? [0, 1] : [1]) {
+        t.expectThat.equal(right[i].x > left[i].x && bottom[i].y > top[i].y, true, `${id} circles in both axes`)
+      }
+    }
+    const [left, right, pause] = await tool('write', 'edit', 1300, [.15, .3, .8], 'write')
+    t.expectThat.equal(left[1].turn < 0 && right[1].turn > 0 && pause[1].turn === 0, true, 'the pen swings both ways and rests')
+    const [east, west] = await tool('web_search', 'globe', 2000, [.125, .625])
+    const meridians = east.filter((part, i) => part.opacity > 0 && part.scaleX === 1 && part.path !== west[i].path)
+    t.expectThat.equal(meridians.length, 2, 'the globe bends both meridians without stretching their ink')
+    t.expectThat.equal(Math.abs(meridians[0].delay - meridians[1].delay), 1000, 'the meridians cross half a cycle apart')
+  })
+
+  test('reading and background output scroll up, with the terminal cursor trailing the prompt', async (t) => {
+    const { tool } = await mountCommands(t, [])
+    for (const id of ['read', 'web_fetch', 'job_output']) {
+      const output = id === 'job_output'
+      const [enter, hold, exit] = await tool(id, output ? 'terminal' : 'browse', 1500, [.12, .5, .92], id === 'read' ? 'read' : 'others')
+      for (const i of output ? [1, 2] : [0, 1]) {
+        t.expectThat.sequenceMonotonic([enter[i].y, hold[i].y, exit[i].y], `${id} moves up`, 'down')
+        t.expectThat.equal(enter[i].opacity < hold[i].opacity && exit[i].opacity < hold[i].opacity, true, `${id} fades in and out`)
+      }
+      if (output) t.expectThat.equal(hold[2].delay - hold[1].delay, 120, 'the cursor starts 120 ms after the prompt')
+    }
+  })
+
+  test('todos draw in order, agents alternate and team tasks still light up', async (t) => {
+    const { tool } = await mountCommands(t, [])
+    const [first, both, fade] = await tool('todo_write', 'checklist', 1700, [.3, .6, .94])
+    t.expectThat.equal(first[1].scaleX > first[3].scaleX && both[3].scaleX > first[3].scaleX, true, 'the second line follows the first')
+    t.expectThat.equal([1, 3].every(i => fade[i].opacity < both[i].opacity), true, 'both lines fade together')
+    const [front, back] = await tool('subagent', 'agents', 1400, [.15, .55])
+    t.expectThat.equal(front[0].y < back[0].y && front[5].y > back[5].y, true, 'the front and back robots take turns jumping')
+    const [top, bottom] = await tool('team_task_list', 'checklist', 900, [.25, .58])
+    t.expectThat.equal(top[1].opacity > bottom[1].opacity && top[3].opacity < bottom[3].opacity, true, 'team task lines brighten in order')
+  })
+
+  test('context, inline recall and generic tool icons move without a running tool card', async (t) => {
+    const { tool } = await mountCommands(t, [])
+    const [above, landed, bounce] = await tool('context', 'context-injection', 1600, [.1, .5, .82], null)
+    t.expectThat.equal([1, 2].every(i => above[i].y < landed[i].y) && bounce[3].scaleX > landed[3].scaleX, true, 'the arrow falls and the tray expands')
+    const [opening, open] = await tool('recall', 'queue', 1100, [.2, .6], null)
+    t.expectThat.equal(opening[0].scaleX > opening[1].scaleX && [0, 1].every(i => opening[i].scaleX < open[i].scaleX), true, 'both recall lines still extend in order')
+    const stars = await tool('others', 'sparkle', 1200, [1 / 6, .5, 5 / 6], null)
+    const dimmest = stars.map(frame => frame.findIndex(star => frame.every(other => star.opacity <= other.opacity && star.scaleX <= other.scaleX)))
+    t.expectThat.equal(dimmest.sort(), [0, 1, 2], 'a different star shrinks and dims every 400 ms')
+  })
+
+  test('questions and replacement artwork jump and land as a single glyph', async (t) => {
+    const { tool } = await mountCommands(t, [])
+    await t.page.evaluate(id => document.getElementById(id).lastElementChild.remove(), symbolId('search'))
+    for (const [id, name] of [['ask_user_question', 'question'], ['grep', 'search']]) {
+      const [jump, land, rest] = await tool(id, name, 1300, [.22, .42, .6], name === 'search' ? 'search' : 'others')
+      t.expectThat.equal(jump.map(part => part.use), [`#${symbolId(name)}`], `${id} preserves the host artwork`)
+      t.expectThat.equal(jump[0].y < rest[0].y && land[0].scaleX > rest[0].scaleX && land[0].scaleY < rest[0].scaleY, true, `${id} jumps and squashes on landing`)
     }
   })
 
@@ -411,7 +529,7 @@ export default spec({ page: 'composer' }, ({ test }) => {
   }, { frames: true })
 
   test('a nested disclosure takes and returns motion within the same reasoning item', async (t) => {
-    const scene = await mountCommands(t, [['original', undefined, true]])
+    const scene = await mountCommands(t, [['original', undefined, { reasoning: true }]])
     await scene.motion('original')
     const original = await scene.glyph('original')
     await scene.act('nest', 'original', ['nested'])

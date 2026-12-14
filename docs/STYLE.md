@@ -214,16 +214,35 @@ Every duration, easing curve, travel distance, blur and scale reads a token from
 | `--dsh-claude-duration-dot-handover-gap` | `2500ms` | the least stretch the waiting line's loader hand-over must stand before an output-end may lay down the next motion: the model outputting holds the motion, and only an output ending past this gap switches it, so quick outputs cannot flip the motion faster than this |
 | `--dsh-claude-duration-dot-morph` | `680ms` | how long a loader dot takes, once the motion it leaves has it standing still, to swirl in polar coordinates from that pose into the path of the motion taking over |
 | `--dsh-claude-duration-dot-settle` | `80ms` | the brief level-line hold after a synchronised swirl lands at the top of the wave before the dots ripple downward |
-| `--dsh-claude-period-process-think` | `1200ms` | one swing of the two thinking orbits |
-| `--dsh-claude-period-process-draw` | `800ms` | one file stroke or context insertion |
-| `--dsh-claude-period-process-check` | `1000ms` | one pass over the two checklist marks |
-| `--dsh-claude-period-process-output` | `900ms` | one command cursor pulse or task output scan |
-| `--dsh-claude-period-process-agent` | `1000ms` | one sequence of the agent icon's three highlights |
-| `--dsh-claude-period-process-sweep` | `1100ms` | one search, read or edit gesture, or a pulse of a tool's own icon |
-| `--dsh-claude-period-process-globe` | `1200ms` | one turn and return of the search globe's meridians |
-| `--dsh-claude-distance-process-search` | `1.1px` | the magnifier's horizontal reach at the default icon size |
-| `--dsh-claude-distance-process-edit` | `0.85px` | the pen's travel at the default icon size |
-| `--dsh-claude-distance-process-inject` | `2px` | the context arrow's drop at the default icon size |
+| `--dsh-claude-period-process-think` | `1600ms` | one quarter turn of the thinking orbits |
+| `--dsh-claude-period-process-search` | `1400ms` | one circle of the magnifier |
+| `--dsh-claude-period-process-scroll` | `1500ms` | one upward pass of file contents or background output |
+| `--dsh-claude-duration-process-cursor-delay` | `120ms` | how far the background cursor trails the prompt |
+| `--dsh-claude-period-process-write` | `1300ms` | one writing gesture around the tip of the pen |
+| `--dsh-claude-period-process-edit` | `900ms` | one circle of the editing pen |
+| `--dsh-claude-period-process-command` | `1000ms` | one blink of the command cursor |
+| `--dsh-claude-period-process-globe` | `2000ms` | one meridian crossing the search globe |
+| `--dsh-claude-period-process-check` | `1700ms` | writing and clearing both to-do lines |
+| `--dsh-claude-period-process-agent` | `1400ms` | the two agents taking turns to speak |
+| `--dsh-claude-period-process-team` | `900ms` | one scan of the team checklist |
+| `--dsh-claude-period-process-sparkle` | `1200ms` | one breath of each star, a third of a cycle apart |
+| `--dsh-claude-period-process-inject` | `1600ms` | one context arrow delivery and tray pulse |
+| `--dsh-claude-period-process-recall` | `1100ms` | revealing both lines of recalled context |
+| `--dsh-claude-period-process-bounce` | `1300ms` | one jump and landing of a whole tool icon |
+| `--dsh-claude-distance-process-search` | `0.9px` | magnifier radius in SVG coordinates |
+| `--dsh-claude-distance-process-edit` | `0.55px` | pen radius in SVG coordinates |
+| `--dsh-claude-distance-process-read` | `3.13px` | line spacing in the document icon's SVG coordinates |
+| `--dsh-claude-distance-process-output` | `2px` | terminal output travel in SVG coordinates |
+| `--dsh-claude-distance-process-agent` | `0.8px` | speaking agent lift in SVG coordinates |
+| `--dsh-claude-distance-process-inject` | `3px` | context arrow drop in SVG coordinates |
+| `--dsh-claude-distance-process-bounce` | `1.5px` | whole icon jump in SVG coordinates |
+| `--dsh-claude-scale-process-think` | `1.45` | peak size of the thinking dot |
+| `--dsh-claude-scale-process-sparkle` | `0.78` | smallest size of a breathing star |
+| `--dsh-claude-scale-process-tray` | `1.35` | peak width of the context tray line |
+| `--dsh-claude-scale-process-jump-x` | `0.96` | whole icon width at the top of its jump |
+| `--dsh-claude-scale-process-jump-y` | `1.05` | whole icon height at the top of its jump |
+| `--dsh-claude-scale-process-land-x` | `1.08` | whole icon width on landing |
+| `--dsh-claude-scale-process-land-y` | `0.9` | whole icon height on landing |
 | `--dsh-claude-duration-reduced` | `0.01ms` | every skin animation and transition under the Reduced animation choice (D40) |
 | `--dsh-claude-period-status-title` | `3000ms` | the running title's strong shimmer: 15 percent rest, 70 percent travel, 15 percent rest |
 | `--dsh-claude-period-status-breathe` | `1200ms` | one opacity cycle of the sidebar's running dot, matching Claude Desktop's status-dot cadence |

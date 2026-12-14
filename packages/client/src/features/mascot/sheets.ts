@@ -158,7 +158,7 @@ export const WHALE_GIRL_SHEETS: Record<string, { frames: number, box: number[], 
  * pose for reduced motion, independently of the transition back to idle.
  */
 export const CLAUDE_GIRL_FRAME_MS = 100
-const CLAUDE_GIRL_DRAWN: Record<string, { frames: number, box: number[], still: number, columns: number, durs: number[] }> = {
+const CLAUDE_GIRL_DRAWN = {
   'idle': { frames: 13, box: [0, 0, 69, 66], still: 0, columns: 13, durs: [400, 80, 320, 80, 380, 80, 160, 60, 70, 60, 160, 80, 400] },
   'thinking': { frames: 16, box: [0, 0, 69, 66], still: 6, columns: 16, durs: [82, 80, 76, 72, 70, 74, 320, 78, 72, 220, 76, 70, 72, 76, 80, 82] },
   'happy': { frames: 16, box: [0, 0, 69, 66], still: 7, columns: 16, durs: [80, 78, 72, 70, 68, 70, 74, 220, 78, 72, 70, 68, 70, 74, 78, 80] },
@@ -187,9 +187,11 @@ const CLAUDE_GIRL_DRAWN: Record<string, { frames: number, box: number[], still: 
   'idle-macaron': { frames: 28, box: [0, 0, 69, 66], still: 0, columns: 28, durs: [240, 80, 160, 100, 100, 100, 100, 100, 100, 90, 120, 120, 200, 200, 160, 80, 160, 100, 110, 110, 110, 300, 80, 200, 60, 70, 60, 300] },
   'idle-butterfly': { frames: 23, box: [0, 0, 69, 66], still: 0, columns: 23, durs: [80, 80, 80, 80, 80, 80, 160, 60, 260, 160, 260, 120, 90, 90, 90, 110, 110, 110, 300, 80, 70, 60, 300] },
 }
+export type ClaudeGirlAction = keyof typeof CLAUDE_GIRL_DRAWN
+export const CLAUDE_GIRL_ACTIONS = Object.keys(CLAUDE_GIRL_DRAWN) as ClaudeGirlAction[]
 /** Animation key → the drawn strip it plays from. */
-export const CLAUDE_GIRL_SOURCES: Record<string, string> = Object.fromEntries(
-  Object.keys(CLAUDE_GIRL_DRAWN).map((key) => [key, key]),
+export const CLAUDE_GIRL_SOURCES: Record<string, ClaudeGirlAction> = Object.fromEntries(
+  CLAUDE_GIRL_ACTIONS.map((key) => [key, key]),
 )
 export const CLAUDE_GIRL_SHEETS: Record<string, { frames: number, box: number[], still: number, columns: number, durs: number[] }> =
   Object.fromEntries(Object.entries(CLAUDE_GIRL_SOURCES).map(([key, source]) => [key, CLAUDE_GIRL_DRAWN[source]]))

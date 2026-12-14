@@ -16,6 +16,47 @@ const VIEW = `[${ROW_VARIANT_ATTRIBUTE}], [${CHAT_CALL_TOOL_ATTRIBUTE}], [${PROG
 const OPEN = `${DISCLOSURE_ROW_SELECTOR}[aria-expanded="true"], ${DISCLOSURE_ROW_SELECTOR} > button[aria-expanded="true"]`
 const PRODUCT_ICON = `svg[${ICON_ATTRIBUTE}]`
 const END = `${TURN_TAIL_SELECTOR}, ${TURN_ERROR_SELECTOR}`
+const API = 'dsw-icon-api-outline-regular'
+const TERMINAL = 'dsw-icon-terminal-outline-regular'
+
+// Keep the host's hover transition and disclosure target. Only borrow the
+// local <use> of a command row, never the shared sprite or program details (D3, D43).
+function commandIcons() {
+  const icons = observeMarker(`svg[${ICON_ATTRIBUTE}="${API}"]`, sync)
+  // Per mounted row: release the reference when the host swaps the leading slot.
+  const borrowed = new Set<Element>()
+  function restore(use: Element) {
+    if (use.parentElement?.getAttribute(ICON_ATTRIBUTE) === API && use.getAttribute('href') === `#${TERMINAL}`) {
+      use.setAttribute('href', `#${API}`)
+    }
+    borrowed.delete(use)
+  }
+  function sync() {
+    const candidates = icons.all()
+    const available = candidates.length > 0 && artwork(TERMINAL)
+    for (const use of borrowed) {
+      if (!use.isConnected || use.parentElement?.getAttribute(ICON_ATTRIBUTE) !== API) restore(use)
+    }
+    for (const icon of candidates) {
+      const use = icon.querySelector('use')
+      if (!use) continue
+      const row = icon.closest(DISCLOSURE_ROW_SELECTOR)
+      if (available && row?.firstElementChild?.contains(icon) && row.closest(PROCESS_CONTENT_SELECTOR) && rowKind(row).operation === 'bash') {
+        if (use.getAttribute('href') !== `#${API}`) continue
+        use.setAttribute('href', `#${TERMINAL}`)
+        borrowed.add(use)
+      } else if (borrowed.has(use)) restore(use)
+    }
+  }
+  sync()
+  return { sync, release() { icons.release(); borrowed.forEach(restore) } }
+}
+
+function rowKind(row: Element) {
+  const view = row.closest(VIEW)
+  const variant = view?.getAttribute(ROW_VARIANT_ATTRIBUTE) ?? ''
+  return { variant, operation: view?.getAttribute(CHAT_CALL_TOOL_ATTRIBUTE) ?? variant }
+}
 
 // ChatFlow places the status after the running turn. Every turn/end emits
 // a tail, even on cancellation. Stop there while the next input is pending;
@@ -60,12 +101,11 @@ function openGlyph(operation: string, variant: string) {
     case 'web_fetch': return 'browse'
     case 'todo_write': return 'checklist'
     case 'ask_user_question': return 'question'
-    case 'job_output': return 'terminal'
+    case 'bash': case 'job_output': return 'terminal'
     case 'subagent': case 'send_message': case 'list_agents': case 'interrupt_agent': return 'agents'
   }
   switch (variant) {
     case 'think': case 'search': return variant
-    case 'bash': return 'api'
     case 'read': return 'browse'
     case 'write': case 'edit': return 'edit'
     default: return null
@@ -96,6 +136,7 @@ export function install() {
   // Per row (D40): only the latest row, settling rows and open disclosures hold a copy.
   const rows = new Map<Element, Row>()
   const remembered = new WeakMap<Element, string>()
+  const commands = commandIcons()
   const running = observeMarker(`${CHAT_RUNNING_SELECTOR}:not([${CHAT_RUNNING_HOLDING_ATTRIBUTE}])`, sync)
   const opened = observeMarker(OPEN, sync)
   // More reasoning blocks can mount inside an existing flow item (D3).
@@ -131,10 +172,9 @@ export function install() {
   function update(disclosure: Element, animate: boolean) {
     const leading = disclosure.firstElementChild
     if (!leading) return
-    const view = disclosure.closest(VIEW)
-    const variant = view?.getAttribute(ROW_VARIANT_ATTRIBUTE) ?? ''
-    const operation = view?.getAttribute(CHAT_CALL_TOOL_ATTRIBUTE) ?? variant
-    const native = productIcon(leading)
+    const { variant, operation } = rowKind(disclosure)
+    const icon = productIcon(leading)
+    const native = operation === 'bash' && icon === API && artwork(TERMINAL) ? TERMINAL : icon
     if (native) remembered.set(disclosure, native)
     const glyph = openGlyph(operation, variant)
     const fallback = isOpen(disclosure) && glyph ? `dsw-icon-${glyph}-outline-regular` : null
@@ -206,8 +246,10 @@ export function install() {
     attributeFilter: [ICON_ATTRIBUTE, CHAT_CALL_TOOL_ATTRIBUTE, ROW_VARIANT_ATTRIBUTE, CHAT_TURN_ATTRIBUTE, CHAT_FILE_MERGE_ATTR, 'hidden'],
   }, records => {
     let changed = false
+    let commandChanged = false
     for (const { target, removedNodes, attributeName } of records) {
       if (!(target instanceof Element)) continue
+      if (attributeName === CHAT_CALL_TOOL_ATTRIBUTE || attributeName === ROW_VARIANT_ATTRIBUTE || target.getAttribute(ICON_ATTRIBUTE) === API) commandChanged = true
       if (attributeName !== null) {
         if (attributeName === 'hidden' ? target.matches(PROCESS_BODY_SELECTOR)
           : attributeName === CHAT_TURN_ATTRIBUTE || target.closest(PROCESS_CONTENT_SELECTOR)) changed = true
@@ -229,6 +271,7 @@ export function install() {
       }
       changed = true
     }
+    if (commandChanged) commands.sync()
     if (changed) sync()
   })
   const stopSession = observeSession(sync)
@@ -241,6 +284,7 @@ export function install() {
     stopPrefs()
     stopSession()
     stopChildren()
+    commands.release()
     disclosures.release()
     opened.release()
     running.release()

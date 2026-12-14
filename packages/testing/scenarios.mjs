@@ -50,6 +50,7 @@ import { usernameCompositionScenario } from './scenarios/username-composition.mj
 import { usernameImeScenario } from './scenarios/username-ime.mjs'
 import { customBrandScenario } from './scenarios/custom-brand.mjs'
 import { brandingPresetsScenario, brandingPresetUiScenario } from './scenarios/branding-presets.mjs'
+import { mascotPreviewScenario } from './scenarios/mascot-preview.mjs'
 import { dsBotScenario } from './scenarios/ds-bot.mjs'
 import { sessionPanelScenario } from './scenarios/session-panel.mjs'
 import { sessionPanelClearanceScenario } from './scenarios/session-panel-clearance.mjs'
@@ -575,6 +576,7 @@ const SCENARIOS = {
   customBrand: customBrandScenario({ check }),
   brandingPresets: brandingPresetsScenario({ check }),
   brandingPresetUi: brandingPresetUiScenario({ check }),
+  mascotPreview: mascotPreviewScenario({ check }),
   /** The Chat / Code switch beside ds-bot's published browser half (packages/testing/scenarios/ds-bot.mjs, D74). */
   dsBot: dsBotScenario({ check }),
   /**
