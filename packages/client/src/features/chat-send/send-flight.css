@@ -3,6 +3,17 @@ body[data-dsh-claude-style] [data-dsh-claude-send-flight] {
   visibility: hidden;
 }
 
+/* The echo has its own clock and copy button before it becomes a user row.
+   Keep their layout box, but a moving row passing under a stationary pointer
+   must not reveal controls. Late records arrive after interaction resumes. */
+body[data-dsh-claude-style] [data-submission-echo] [data-clock],
+body[data-dsh-claude-style] [data-chat-flow-kind="user"][data-dsh-claude-message-enter] [data-clock],
+body[data-dsh-claude-style] :is([data-dsh-claude-wait-arrival="records"], [data-dsh-claude-wait-arrival="waiting"])
+  [data-chat-flow-kind="user"]:nth-last-child(1 of [data-chat-flow-kind="user"], [data-chat-flow-kind="turn-tail"], [data-submission-echo]) [data-clock] {
+  visibility: hidden;
+  opacity: 0;
+}
+
 /* Transform-only growth preserves transcript layout; the echo and its replacement share one entrance. */
 body[data-dsh-claude-style] [data-dsh-claude-message-enter] {
   transform-origin: 100% 100%;
