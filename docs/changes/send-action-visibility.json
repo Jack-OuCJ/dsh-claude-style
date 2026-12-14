@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-14",
+  "group": "fixes",
+  "order": 0,
+  "external": true,
+  "zh": "发送消息时，气泡下的复制图标不再闪现。气泡停稳后，悬停仍可使用消息操作",
+  "en": "Keep the copy button from flashing under a message as it appears. Hover over the settled message to use its controls"
+}

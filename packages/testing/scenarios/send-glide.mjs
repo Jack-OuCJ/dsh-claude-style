@@ -19,7 +19,7 @@
  */
 import {
   ASSISTANT_STEP_KIND, CHAT_ANSWER_ROW_SELECTOR, CHAT_RUNNING_HOLDING_ATTRIBUTE, CHAT_RUNNING_ICON_SELECTOR,
-  CHAT_RUNNING_TEXT_SELECTOR, CHAT_TURN_ATTRIBUTE, FLOW_BLOCK_SELECTOR, FLOW_KIND_ATTRIBUTE, MESSAGE_BUBBLE_SELECTOR,
+  CHAT_RUNNING_TEXT_SELECTOR, CHAT_TURN_ATTRIBUTE, FLOW_BLOCK_SELECTOR, FLOW_KIND_ATTRIBUTE, MESSAGE_ACTION_ROW_SELECTOR, MESSAGE_BUBBLE_SELECTOR,
 } from '@dsh-claude-style/contracts/dom'
 import { CONVERSATION_PARTS } from '@dsh-claude-style/engine/parts-table'
 import { HOST, MARKS } from '../lane.mjs'
@@ -113,6 +113,12 @@ async function startSampler(page) {
         live: running !== null,
         seat: running ? running.getBoundingClientRect().height + parseFloat(getComputedStyle(running).marginTop) : 0,
         wait: waitPaint(running, input),
+        actions: candidates.map((row) => {
+          const bar = row.querySelector(host.actions)
+          // A transparent button can still take a click. Ignore opacity and
+          // measure the layout box before the entrance transform scales it.
+          return { height: bar?.offsetHeight, cssVisible: bar?.checkVisibility({ visibilityProperty: true }) }
+        }),
         echo: candidates.some((row) => row.matches(host.echo)),
         user: candidates.some((row) => row.matches(host.userRow)),
         growing: candidates.some(moving),
@@ -152,7 +158,7 @@ async function startSampler(page) {
   }, {
     ...MARKS, block: FLOW_BLOCK_SELECTOR, turn: CHAT_TURN_ATTRIBUTE, bubble: MESSAGE_BUBBLE_SELECTOR, tolerance: DOWN_PX,
     step: `[${FLOW_KIND_ATTRIBUTE}="${ASSISTANT_STEP_KIND}"]`, answer: CHAT_ANSWER_ROW_SELECTOR,
-    live: LIVE, words: CHAT_RUNNING_TEXT_SELECTOR, icon: CHAT_RUNNING_ICON_SELECTOR,
+    actions: MESSAGE_ACTION_ROW_SELECTOR, live: LIVE, words: CHAT_RUNNING_TEXT_SELECTOR, icon: CHAT_RUNNING_ICON_SELECTOR,
     lane: surfaceSelector('chat-wait.lane-cross'), copy: surfaceSelector('swap.copy'), mascot: surfaceSelector('mascot.crab'),
   })
 }
@@ -274,6 +280,9 @@ function waitChecks(check, name, mode, frames) {
     shown.some(frame => frame.sliding && frame.offset > 0 && frame.offset < last.seat) &&
     shown.every(frame => frame.rows.every((top, i) => top === null || before.rows[i] === null ||
       Math.abs((before.rows[i] - top) - (before.bubble - frame.bubble)) <= DOWN_PX))
+  const settledBar = last?.actions.at(-1)
+  const earlyBar = silent.find((frame) => (frame.echo || frame.ghost || frame.growing || (frame.seat > 0 && frame.sliding && frame.offset > DOWN_PX)) &&
+    frame.actions.some((bar) => bar.cssVisible || bar.height !== settledBar?.height))
   const opacity = shown.map((frame) => frame.wait?.opacity ?? 0)
   return [
     check(`${name}: 等待行出现前读到本轮消息，随后读到正文`,
@@ -283,6 +292,9 @@ function waitChecks(check, name, mode, frames) {
       flight === (mode === 'flight') && growth === (mode === 'grow') && entered >= 0 && !broken &&
         silent.at(-1).user && silent.at(-1).exposed > 0,
       `flight=${flight}, grow=${growth}, first visible=${elapsed(silent[entered])}, break=${broken ? JSON.stringify(broken) : 'none'}`),
+    check(`${name}: 回显与气泡入场时操作栏隐藏并保留原高度，停稳后解除隐藏`,
+      settledBar?.cssVisible && settledBar.height > 0 && !earlyBar,
+      `settled=${JSON.stringify(settledBar)}, early=${JSON.stringify(earlyBar?.actions)}`),
     check(`${name}: 列表和气泡落定后，等待内容只淡入一次`,
       shown.length > 0 && !overlap && blankMs <= 2 * frameMs[Math.floor(frameMs.length * 0.95)] &&
         shown.every((frame) => frame.wait?.word && !frame.wait.native) &&
