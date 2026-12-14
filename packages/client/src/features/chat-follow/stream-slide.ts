@@ -6,6 +6,7 @@ import { readerScrollPosition, readerScrollRevision, SCROLL_EASE_LEAD_PX, submis
 import { FOLLOW_HOLD_ATTR } from '../../constants'
 import { motionReduced } from '../../core/prefs'
 import { motionEase, motionEaseAt, motionMs } from '../../shared/motion'
+import { createContextStop } from './context-stop'
 
 /** Content is streaming: the host writes both marks, and only then is there a follow to lose. */
 const FOLLOW_RUNNING_SELECTOR = STREAMING_SELECTOR + ', ' + SHIMMER_SELECTOR
@@ -73,6 +74,7 @@ function blockSize(entry: ResizeObserverEntry) {
  */
 export function createStreamSlide(options: { foldBusy: () => boolean, submissionEntering: () => boolean, readerAway: () => boolean, slideStarted: () => void }): StreamSlide {
   const { foldBusy, submissionEntering, readerAway, slideStarted } = options
+  const contextStop = createContextStop()
   /** The flow column the slide reads growth from. */
   let column: HTMLElement | null = null
   let stopSize: (() => void) | null = null
@@ -111,6 +113,7 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
    * expanded thinking header so neither jumps while the column glides (D95).
    */
   const runningRows = observeMatches<HTMLElement>(CHAT_RUNNING_SELECTOR, () => glide?.syncPin())
+  const runningRow = (flow: HTMLElement) => runningRows.all().find(item => flow.contains(item))
   /**
    * Thinking rows the reader has open, kept current as the attribute arrives and
    * leaves (D40). The counter-slide is for an open row's stuck header; a closed
@@ -138,8 +141,8 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     return runningMarks.all().some((mark) => flow.contains(mark) && mark.matches(selector))
   }
 
-  /** Whether this growth is slid: a stream, or the reader's own message arriving, is the gate. */
-  const slideWanted = (flow: HTMLElement) => {
+  /** A context-only stop grows the tail after the running mark has gone (D95). */
+  const slideWanted = (flow: HTMLElement, stopping: boolean) => {
     // The reader's animation choice means "no animation": nothing to slide.
     if (motionReduced()) return false
     // The reader's own message arriving grows the tail in several commits
@@ -149,7 +152,7 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     // like a streamed piece and the transcript glides up in one direction. The
     // entrance reads the row's box with the offset included (send-flight.ts's
     // measureFlight), so a flight keeps landing on the row.
-    if (!submissionEntering() && !streaming()) return false
+    if (!stopping && !submissionEntering() && !streaming()) return false
     if (readerAway()) return false
     if (foldBusy()) return false
     // The host's own mark that it follows the end, an attribute read: without
@@ -291,7 +294,7 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     // resize. Join the current slide's timeline without restarting it (D95).
     let pinned: HTMLElement | undefined
     const syncPin = () => {
-      const row = runningRows.all().find(item => flow.contains(item))
+      const row = runningRow(flow)
       if (row === pinned) return
       if (pinned !== undefined) counters.pop()?.cancel()
       pinned = row
@@ -377,6 +380,7 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     if (stopScroll !== null) stopScroll()
     stopScroll = null
     stopSlide()
+    contextStop.reset()
     column = flow
     armed = false
     height = 0
@@ -541,7 +545,9 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     lastScrollTop = scrollTop
     lastReaderRevision = revision
     holdCheck()
-    if (flow === null || grew === 0) return
+    if (flow === null) return
+    const settle = contextStop.measure(runningRow(flow))
+    if (grew === 0 && !settle) return
     if (readerAway()) {
       holdGrowth(flow, previousScrollTop, readerMoved)
       if (scroller !== null) {
@@ -550,7 +556,13 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
       }
       return
     }
-    if (!slideWanted(flow)) return
+    if (!slideWanted(flow, settle !== null)) return
+    if (settle) {
+      awaitingFirstPiece = false
+      if (moved > 0) startSlide(flow, scroller, moved, true)
+      settle({ duration: motionMs('--dsh-claude-duration-slide'), easing: motionEase(GLIDE_TOKEN) })
+      return
+    }
     // A sent draft can shrink the composer by more than its echo adds in the
     // same commit (a long message the transcript folds): the position drops,
     // and the column is held over it for the rows that follow to carry.
@@ -568,7 +580,10 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
 
   return {
     sync,
-    stop: stopSlide,
+    stop() {
+      stopSlide()
+      contextStop.cancel()
+    },
     isMoving() {
       // The frame can precede the host pin. A changed box still has its
       // ResizeObserver delivery ahead of it, even with no animation yet.
@@ -593,6 +608,7 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
       stopDropWatch = null
       releaseHold()
       stopSlide()
+      contextStop.reset()
       runningRows.release()
       openThinkRows.release()
       runningMarks.release()
