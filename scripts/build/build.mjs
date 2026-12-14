@@ -61,6 +61,7 @@ const THEME_SHEETS = [
   { file: TOKEN_SHEET, rank: 5 },
   { file: 'theme/tokens.css', rank: 10 },
   { file: 'theme/typography.css', rank: 20 },
+  { file: 'theme/chat-document.css', rank: 21 },
   // Shared parts rank before every feature: a feature's own rule wins at equal specificity.
   { file: 'shared/motion.css', rank: 25 },
   { file: 'shared/popover.css', rank: 30 },

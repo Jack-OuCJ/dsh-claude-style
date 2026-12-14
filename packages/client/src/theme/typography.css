@@ -89,6 +89,10 @@ body[data-dsh-claude-style][data-dsh-claude-palette="claude"]:not([data-we-wallp
   background-color: var(--dsh-claude-canvas);
 }
 
+/* Classic also styles previews and settings. Stop at the host's answer row
+   for the other presets, so even high-specificity legacy rules (including
+   important declarations) yield without resetting the renderer's cascade. */
+@scope (html) to ([data-dsh-claude-chat-style]:not([data-dsh-claude-chat-style="classic"]) [data-chat-flow-kind="assistant-step"]) {
 body[data-dsh-claude-style] :is(h1, h2, h3, h4, [data-dsh-claude-part~="text-headline"], [data-dsh-claude-part~="text-title"]) {
   font-family: var(--dsh-claude-font-serif);
   font-weight: 500;
@@ -131,8 +135,8 @@ body[data-dsh-claude-style] [data-dsh-claude-part~="markdown"][data-markdown-var
    has to be re-stated wherever those shorthands land; the heading shorthand is
    re-asserted so the host's weight, size and line-height survive the display rule. */
 body[data-dsh-claude-style] [data-dsh-claude-part~="markdown"] h1 { font: var(--dsw-font-markdown-h1); font-family: var(--dsh-claude-font-prose); }
-body[data-dsh-claude-style] [data-dsh-claude-part~="markdown"] h2 { font: var(--dsw-font-markdown-h2); font-family: var(--dsh-claude-font-prose); }
-body[data-dsh-claude-style] [data-dsh-claude-part~="markdown"] h3 { font: var(--dsw-font-markdown-h3); font-family: var(--dsh-claude-font-prose); }
+body[data-dsh-claude-style] [data-dsh-claude-part~="markdown"] h2 { font: var(--dsh-claude-font-classic-h2); font-family: var(--dsh-claude-font-prose); }
+body[data-dsh-claude-style] [data-dsh-claude-part~="markdown"] h3 { font: var(--dsh-claude-font-classic-h3); font-family: var(--dsh-claude-font-prose); }
 body[data-dsh-claude-style] [data-dsh-claude-part~="markdown"] h4 { font: var(--dsw-font-markdown-h4); font-family: var(--dsh-claude-font-prose); }
 body[data-dsh-claude-style] [data-dsh-claude-part~="markdown"] :is(h5, h6) { font-family: var(--dsh-claude-font-prose); }
 
@@ -231,6 +235,10 @@ body[data-dsh-claude-style] blockquote {
   padding: 0.6em 1em;
 }
 
+body[data-dsh-claude-style]:not([data-ds-dark-theme]) blockquote {
+  background: rgba(20, 20, 19, 0.04);
+}
+
 /* The fill rides the host's --dsw-alias-markdown-code-block token, because the host
    pins `pre.shiki` with !important and a `background` here would never apply. The
    frame lives on the wrapper, so the banner and the code share one rounded outline. */
@@ -276,6 +284,14 @@ body[data-dsh-claude-style] code:not(pre code) {
   line-height: 1.2;
 }
 
+body[data-dsh-claude-style] hr {
+  border: none;
+  border-top: 0.5px solid var(--dsh-claude-divider, var(--dsw-alias-border-l1, #e9e9e9));
+  margin: 1.6em 0;
+}
+}
+
+@scope (html) to ([data-dsh-claude-chat-style="host"] [data-chat-flow-kind="assistant-step"]) {
 /* Claude's links: blue, underlined at rest, without the host's link-category glyph. */
 body[data-dsh-claude-style] [data-dsh-claude-part~="link-icon"] {
   display: none;
@@ -319,12 +335,7 @@ body[data-dsh-claude-style] [data-dsh-claude-part~="markdown"] [data-dsh-claude-
   text-decoration-color: var(--dsh-claude-link);
 }
 
-body[data-dsh-claude-style] hr {
-  border: none;
-  border-top: 0.5px solid var(--dsh-claude-divider, var(--dsw-alias-border-l1, #e9e9e9));
-  margin: 1.6em 0;
 }
-
 
 body[data-dsh-claude-style] [role="tab"] {
   font-weight: 500;

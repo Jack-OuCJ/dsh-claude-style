@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-14",
+  "group": "fixes",
+  "order": 0,
+  "external": false,
+  "zh": "开启聊天动画后，运行命令时终端图标里的光标每半秒闪烁一次。同时使用 agy-link 时，鼠标悬停在单列思考行上，左侧图标也会保持可见。",
+  "en": "With chat animations enabled, the terminal cursor switches on and off every half second while a command runs. When agy-link is installed, hovering over a thought in the single-column layout keeps its icon visible."
+}

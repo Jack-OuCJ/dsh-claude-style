@@ -1,3 +1,15 @@
+/* The host only enables disclosure on settled turns, leaving failures and
+   interruptions disabled (D3). Keep the same height when the chevron turns;
+   the answer already carries 12px of the 14px gap below the folded control. */
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow] button[data-turn-process]:enabled {
+  height: auto;
+  min-height: 28px;
+  margin-bottom: 2px;
+  padding-bottom: 0;
+  border-bottom: 0;
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+}
+
 /* process-summary.ts marks the host's count sentence — the header label its summary
    stands in for — and hides that marked element alone, so anything else the host keeps
    inside the control stays visible. */

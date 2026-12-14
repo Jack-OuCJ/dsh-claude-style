@@ -1,0 +1,196 @@
+/* Font choices remain independent of layout. The renderer sets its own
+   font shorthand on headings and cells, so they also need the family. */
+body[data-dsh-claude-style][data-dsh-claude-chat-style="host"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"],
+body[data-dsh-claude-style][data-dsh-claude-chat-style="host"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"] :is(h1, h2, h3, h4, h5, h6, th, td) {
+  font-family: var(--dsh-claude-font-custom-prose, var(--dsw-font-family));
+}
+
+body[data-dsh-claude-style][data-dsh-claude-chat-style="host"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"] :is(pre, code) {
+  font-family: var(--dsh-claude-font-code);
+}
+
+/* Only the host's transcript answers use the document rhythm. Compact
+   reasoning, settings and file previews share the Markdown renderer (D3). */
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) {
+  --dsh-chat-paragraph: 11px;
+  --dsh-chat-section: 22px;
+  --dsh-chat-lead: 7px;
+  --dsh-chat-item: 4px;
+  --dsl-markdown-image-half-gap: calc(var(--dsh-chat-paragraph) / 2);
+  --dsl-markdown-paragraph-gap: var(--dsh-chat-paragraph);
+  font-family: var(--dsh-claude-font-custom-prose, var(--dsw-font-family));
+  font-size: var(--dsh-content-font-size, 14px);
+  line-height: 1.4;
+}
+
+/* One leading margin per block prevents two adjacent margins from fighting
+   over the gap. The host zeroes the outer edges of each Markdown fragment. */
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) :where(p, ul, ol, blockquote, .katex-display, .md-code-block, [data-dsh-claude-part~="fence-seat"], [data-dsh-claude-part~="table-scroll"]) {
+  margin-block: var(--dsh-chat-paragraph) 0;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: var(--dsh-chat-section) 0;
+  font: inherit;
+  font-weight: 600;
+  letter-spacing: normal;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) h1 {
+  font-size: 1.4em;
+  line-height: 1.3333;
+  font-weight: 700;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) h2 {
+  font-size: 1.2em;
+  line-height: 1.39;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) h3 {
+  font-size: 1.067em;
+  line-height: 1.44;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) :is(h1, h2, h3, h4, h5, h6) + :is(p, ul, ol, h1, h2, h3, h4, h5, h6, blockquote, div) {
+  margin-top: var(--dsh-chat-lead);
+}
+
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) :is(ul, ol, [data-dsh-claude-part~="table-scroll"]) + :is(p, div, blockquote, .md-code-block, .katex-display) {
+  margin-top: var(--dsh-chat-section);
+}
+
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) :is(ol, ul) {
+  padding-inline: 2em 0;
+  list-style-position: outside;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) li {
+  padding-inline-start: 0.25em;
+  --dsh-chat-paragraph: 7px;
+  --dsh-chat-section: 11px;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) li::marker {
+  line-height: inherit;
+}
+
+/* In a task list the checkbox already serves as the marker. */
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) li:has(> input:disabled, > p:first-child > input:disabled) {
+  list-style-type: none;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) li > p {
+  display: block;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) li + li,
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) li > :is(ol, ul) {
+  margin-top: var(--dsh-chat-item);
+}
+
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) :is(li, blockquote) > :is(p, div, h1, h2, h3, h4, h5, h6, blockquote):first-child {
+  margin-top: 0;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) blockquote {
+  color: var(--dsw-alias-label-secondary);
+  padding-inline-start: 12px;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) hr {
+  margin-block: var(--dsh-chat-section);
+}
+
+/* The scroll shadows share a grid track with the table. Its minimum is the
+   sum of readable column floors, not the longest unbroken path (D101). */
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) [data-dsh-claude-part~="table-scroll"] {
+  --dsh-table-shadow-strength: 7%;
+  grid-template-columns: minmax(min-content, 1fr);
+  overflow-x: auto;
+  padding-bottom: 0;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) table {
+  width: 100%;
+  max-width: none;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) :is(th, td) {
+  font: inherit;
+  min-width: 5em;
+  padding-block: 8px;
+  border-bottom: 0.5px solid var(--dsh-claude-divider);
+}
+
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) th {
+  font-weight: 600;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) th:last-child {
+  padding-right: 0;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) tbody tr:last-child td {
+  border-bottom: none;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) code:not(pre code) {
+  display: inline;
+  background: var(--dsh-claude-inline-code-bg);
+  color: var(--dsh-claude-inline-code-fg);
+  font-family: var(--dsh-claude-font-code);
+  font-weight: 400;
+  /* The renderer supplies the relative size (0.875em), including in tables. */
+  line-height: 1.2;
+  border: none;
+  border-radius: 4px;
+  padding: 1px 4px;
+  box-decoration-break: clone;
+}
+
+/* Keep both controls in flow: the toolbar reserves its own width even as
+   the streamer swaps plain text for the highlighted subtree. */
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) .md-code-block {
+  --dsl-code-block-border-radius: 8px;
+  --dsl-code-block-background: transparent;
+  display: flex;
+  flex-flow: row-reverse wrap;
+  align-items: flex-start;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  border: 1px solid var(--dsw-alias-border-l2);
+}
+
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) [data-dsh-claude-part~="fence-seat"] .md-code-block {
+  margin-block: 0;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) .md-code-block > [data-dsh-claude-part~="code-banner-wrap"] {
+  flex: none;
+  max-width: 100%;
+  background: transparent;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) .md-code-block > [data-dsh-claude-part~="code-banner-wrap"] > div {
+  gap: 8px;
+  padding: 9px 8px 9px 0;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) .md-code-block > div:last-child {
+  display: block;
+  /* Drop below the actions in a deeply nested or very narrow column. */
+  flex: 1 1 7em;
+  min-width: 0;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) .md-code-block pre {
+  padding: 11px 14px;
+  /* Leave white-space to the host's wrap toggle. In either state an
+     unbreakable identifier scrolls within the pre, never the transcript. */
+  overflow-wrap: normal;
+  word-break: normal;
+  font-family: var(--dsh-claude-font-code);
+  line-height: max(19px, 1.4em);
+}

@@ -213,6 +213,8 @@ export const PAGE_PARTS: PartTable = {
   // a search hit or a preview shows one, so they are read page-wide (D3).
   markdown: 'markdown',
   tableScroll: 'table-scroll',
+  fenceSeat: 'fence-seat',
+  bannerWrap: 'code-banner-wrap',
   fileMention: 'file-mention',
   fileLink: 'file-link',
   // The host's own `root` of whatever component an element belongs to: the hero

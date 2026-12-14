@@ -3,6 +3,7 @@
    named inline scroll-timeline drives a custom property on sticky grid-overlaid pseudo-elements,
    keeping non-table siblings stacked vertically and avoiding Chromium's RTL subpixel
    `scrollable: inline-start` rounding bug and composited opacity drift. */
+@scope (html) to ([data-dsh-claude-chat-style="host"] [data-chat-flow-kind="assistant-step"]) {
 @supports (container-type: scroll-state) and (animation-timeline: scroll()) {
   @keyframes dsh-table-shadow-start {
     from { --dsh-table-shadow-opacity: 0; }
@@ -44,21 +45,21 @@
   body[data-dsh-claude-style] [data-dsh-claude-part~="table-scroll"]::before {
     justify-self: start;
     inset-inline-start: 0;
-    background: linear-gradient(to right, color-mix(in srgb, var(--dsw-alias-label-primary) 14%, transparent), transparent);
+    background: linear-gradient(to right, color-mix(in srgb, var(--dsw-alias-label-primary) var(--dsh-table-shadow-strength, 14%), transparent), transparent);
   }
 
   body[data-dsh-claude-style] [data-dsh-claude-part~="table-scroll"]::after {
     justify-self: end;
     inset-inline-end: 0;
-    background: linear-gradient(to left, color-mix(in srgb, var(--dsw-alias-label-primary) 14%, transparent), transparent);
+    background: linear-gradient(to left, color-mix(in srgb, var(--dsw-alias-label-primary) var(--dsh-table-shadow-strength, 14%), transparent), transparent);
   }
 
   body[data-dsh-claude-style] [data-dsh-claude-part~="table-scroll"]:dir(rtl)::before {
-    background: linear-gradient(to left, color-mix(in srgb, var(--dsw-alias-label-primary) 14%, transparent), transparent);
+    background: linear-gradient(to left, color-mix(in srgb, var(--dsw-alias-label-primary) var(--dsh-table-shadow-strength, 14%), transparent), transparent);
   }
 
   body[data-dsh-claude-style] [data-dsh-claude-part~="table-scroll"]:dir(rtl)::after {
-    background: linear-gradient(to right, color-mix(in srgb, var(--dsw-alias-label-primary) 14%, transparent), transparent);
+    background: linear-gradient(to right, color-mix(in srgb, var(--dsw-alias-label-primary) var(--dsh-table-shadow-strength, 14%), transparent), transparent);
   }
 
   @container scroll-state(scrollable: x) {
@@ -74,4 +75,5 @@
       animation-range: calc(100% - 2px) calc(100% - 1px);
     }
   }
+}
 }

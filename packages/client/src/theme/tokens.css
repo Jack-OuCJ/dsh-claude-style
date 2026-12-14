@@ -68,12 +68,6 @@ body[data-dsh-claude-style]:not([data-ds-dark-theme]) [data-slot="sidebar.settin
   background: var(--dsw-alias-button-primary-hover);
 }
 
-body[data-dsh-claude-style]:not([data-ds-dark-theme]) blockquote {
-  color: var(--dsw-alias-label-secondary);
-  border-left-color: var(--dsw-alias-label-caption);
-  background: rgba(20, 20, 19, 0.04);
-}
-
 body[data-dsh-claude-style]:not([data-ds-dark-theme]) pre {
   border-color: var(--dsw-alias-border-l1);
 }
