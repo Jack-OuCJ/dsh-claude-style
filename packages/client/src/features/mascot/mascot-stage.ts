@@ -209,7 +209,10 @@ export function finishStage(stage: MascotStage, key: string, now: number, random
  */
 export function switchSettles(stage: MascotStage, next: MascotPick, now: number) {
   const current = stage.current
-  if (current === null || current.mode !== 'loop' || current.priority === REACTION_PRIORITY || next.priority === REACTION_PRIORITY) return true
+  if (current === null || current.mode !== 'loop') return true
+  // Releasing starts the spring immediately while the dangling hands lower.
+  if (current.key === 'drag' && current.exitAt !== undefined && next.key === 'drag-land') return now >= current.exitAt
+  if (current.priority === REACTION_PRIORITY || next.priority === REACTION_PRIORITY) return true
   if (current.exitAt !== undefined) return now >= current.exitAt
   return next.priority > current.priority || now - current.start >= MIN_SHOW_MS
 }
