@@ -58,9 +58,9 @@ export function createChatFollowGuard(options: { foldBusy: () => boolean, submis
         if (!(node instanceof Element)) continue
         if ((node.matches(CHAT_RUNNING_SELECTOR) || node.querySelector(CHAT_RUNNING_SELECTOR) !== null)
           && conversationScroller()?.querySelector(CHAT_RUNNING_SELECTOR) == null) {
-          // The live row leaving is the stream's structural boundary. Its last
-          // growth offset ends in this mutation batch, ahead of the next paint.
-          slide.stop()
+          // A list retained on stop still needs its in-flight distance when
+          // the host pins the headings in the next size delivery (D95).
+          slide.endTurn()
           break
         }
       }

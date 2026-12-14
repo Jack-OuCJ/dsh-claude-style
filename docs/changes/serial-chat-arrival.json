@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-14",
+  "group": "fixes",
+  "order": 0,
+  "external": true,
+  "zh": "发送消息后，气泡、上下文记录和等待提示依次出现。等待提示出现时才占用空间，迟到的记录会在提示上方展开，中途停止生成也能平滑衔接",
+  "en": "Show the sent message, context entries and waiting line in sequence, making room for each as it arrives. Late entries open above the waiting line, and stopping mid-transition keeps the conversation moving smoothly"
+}

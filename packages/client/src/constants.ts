@@ -7,6 +7,9 @@ export { PACKAGE_NAME }
 
 export const STYLE_ID = 'dsh-claude-style-style'
 export const SKIN_CLASS_PREFIX = 'dsh-claude-'
+/** The local turn's current entrance, shared by the waiting line and column glide. */
+export const WAIT_ARRIVAL_ATTR = 'data-dsh-claude-wait-arrival'
+export const WAIT_STAGE = { message: 'message', records: 'records', waiting: 'waiting', late: 'late' } as const
 /** The surface sheets' own element, which stays while ds-bot's surface has the page (D74). */
 export const SURFACE_STYLE_ID = 'dsh-claude-style-surface'
 /** Optional Anthropic faces are declared only here, so absent files cause no requests. */
