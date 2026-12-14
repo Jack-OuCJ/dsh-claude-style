@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-14",
+  "group": "fixes",
+  "order": 0,
+  "external": true,
+  "zh": "在只有上下文注入记录时停止生成，历史消息和记录会一起平滑移动，为「已停止」和记录标题留出空间",
+  "en": "When generation stops with only context entries, glide the conversation and entries together to make room for the stopped status and record count"
+}

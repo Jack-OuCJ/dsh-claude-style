@@ -35,5 +35,6 @@ export default {
     title: 'mascotScopeTitle',
     choiceLabels: { home: 'mascotScopeHome', all: 'mascotScopeAll' },
   }],
-  cases: ['crab-states', 'deepy', 'whalegirl', 'hero', 'studio']
+  cases: ['crab-states', 'deepy', 'whalegirl', 'hero', 'studio'],
+  scenarios: ['mascotPreview'],
 } satisfies FeatureManifest

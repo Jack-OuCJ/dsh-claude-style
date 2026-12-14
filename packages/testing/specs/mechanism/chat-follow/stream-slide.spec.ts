@@ -6,7 +6,7 @@
  */
 import { expect, test } from 'vitest'
 import { createStreamSlide } from '@dsh-claude-style/client/mechanisms'
-import { CHAT_FLOW_SELECTOR, CHAT_RUNNING_SELECTOR, CONVERSATION_SCROLL_SELECTOR, FOLLOWING_TAIL_SELECTOR, SHIMMER_SELECTOR, STREAMING_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { ASSISTANT_STEP_KIND, CHAT_FLOW_SELECTOR, CHAT_RUNNING_SELECTOR, CONTEXT_ROW_KIND, CONVERSATION_SCROLL_SELECTOR, FLOW_KIND_ATTRIBUTE, FOLLOWING_TAIL_SELECTOR, PROCESS_ACTIVITY_SELECTOR, PROCESS_BODY_SELECTOR, PROCESS_CONTENT_SELECTOR, PROCESS_EXPANDED_MODE_ATTRIBUTE, PROCESS_GROUP_SELECTOR, SHIMMER_SELECTOR, STREAMING_SELECTOR, TURN_PROCESS_ROW_KIND, TURN_TAIL_SELECTOR, TOOL_CALL_KIND } from '@dsh-claude-style/contracts/dom'
 import { frames } from '../../fixtures/frames'
 import { hostAttribute, hostElement } from '../../fixtures/host-markup'
 import { pageCleanups } from '../../fixtures/page'
@@ -99,6 +99,74 @@ test('an equal-height status replacement joins the current arrival and its cance
   expect(page.slide.isMoving()).toBe(false)
   await frames(2)
   expect(status.getAnimations()).toHaveLength(0)
+})
+
+// DSH retains the same records, adds both headings and removes the waiting
+// row. The pin only moves by the net growth, unlike the records themselves.
+async function stopWithRecords(entering: boolean, options: { finalKind?: string, following?: boolean } = {}) {
+  const { following = true, finalKind } = options
+  const page = conversation({ entering: () => entering })
+  const heading = document.createElement('div')
+  heading.setAttribute(FLOW_KIND_ATTRIBUTE, TURN_PROCESS_ROW_KIND)
+  const group = hostElement(PROCESS_GROUP_SELECTOR)
+  group.setAttribute(PROCESS_EXPANDED_MODE_ATTRIBUTE, '')
+  const summary = hostElement(PROCESS_ACTIVITY_SELECTOR)
+  summary.hidden = true
+  const body = hostElement(PROCESS_BODY_SELECTOR)
+  const content = hostElement(PROCESS_CONTENT_SELECTOR)
+  for (let i = 0; i < 4; i++) {
+    const row = document.createElement('div')
+    row.setAttribute(FLOW_KIND_ATTRIBUTE, CONTEXT_ROW_KIND)
+    row.style.height = '28px'
+    content.append(row)
+  }
+  body.append(content)
+  group.append(summary, body)
+  const status = hostElement(CHAT_RUNNING_SELECTOR)
+  status.style.height = '40px'
+  page.column.append(heading, group, status)
+  if (following) page.pin()
+  else page.column.parentElement!.removeAttribute(hostAttribute(FOLLOWING_TAIL_SELECTOR))
+  await frames(3)
+  heading.style.height = '48px'
+  summary.style.cssText = 'display:block;height:18px'
+  summary.hidden = false
+  group.removeAttribute(PROCESS_EXPANDED_MODE_ATTRIBUTE)
+  if (finalKind) {
+    const last = document.createElement('div')
+    last.setAttribute(FLOW_KIND_ATTRIBUTE, finalKind)
+    if (finalKind === TOOL_CALL_KIND) content.append(last)
+    else group.after(last)
+  }
+  status.replaceWith(hostElement(TURN_TAIL_SELECTOR))
+  if (following) page.pin()
+  await frames(1)
+  return { ...page, body, heading, summary }
+}
+
+for (const entering of [true, false]) {
+  test(`a context-only stop glides the pin and retained rows together (entering=${entering})`, async () => {
+    const { column, body, heading, summary, slide } = await stopWithRecords(entering)
+    expect(slideOf(column)).toEqual({ from: 26, duration: SLIDE_MS })
+    expect(slideOf(body)).toEqual({ from: -66, duration: SLIDE_MS })
+    const animations = [column, body, heading, summary].map(node => node.getAnimations()[0]!)
+    await Promise.all(animations.map(animation => animation.ready))
+    expect(new Set(animations.map(animation => animation.startTime)).size).toBe(1)
+    slide.stop()
+    expect(column.getAnimations({ subtree: true })).toHaveLength(0)
+  })
+}
+
+for (const finalKind of [TOOL_CALL_KIND, ASSISTANT_STEP_KIND]) {
+  test(`a final ${finalKind} arriving with the tail keeps its own motion`, async () => {
+    const { column } = await stopWithRecords(false, { finalKind })
+    expect(column.getAnimations({ subtree: true })).toHaveLength(0)
+  })
+}
+
+test('a stop does not move an unfollowed transcript', async () => {
+  const { column } = await stopWithRecords(false, { following: false })
+  expect(column.getAnimations({ subtree: true })).toHaveLength(0)
 })
 
 test('fractional reflow leaving the pin unchanged preserves the arrival and its clock', async () => {
