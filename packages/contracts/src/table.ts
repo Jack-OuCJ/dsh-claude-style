@@ -146,6 +146,7 @@ export const HOST_DOM: HostDomEntry[] = [
   { id: 'process.body', value: dom.PROCESS_BODY_SELECTOR, probe: { state: 'conversation', kind: 'selector' }, use: 'a group\u2019s capped body, with its own scrollbar' },
   { id: 'process.content', value: dom.PROCESS_CONTENT_SELECTOR, probe: { state: 'conversation', kind: 'selector' }, use: 'the layer inside a body that actually changes size' },
   { id: 'chat.assistant-step-kind', value: dom.ASSISTANT_STEP_KIND, probe: { state: 'conversation', kind: 'value' }, use: 'the kind of an assistant step\u2019s row; inside a process group it is a thought or an output in the header\u2019s figures' },
+  { id: 'chat.context-kind', value: dom.CONTEXT_ROW_KIND, probe: { state: 'any', kind: 'none' }, use: 'the context rows retained when the live turn ends before an answer (DSH 0.3.0-rc.1)' },
   { id: 'chat.tool-call-kind', value: dom.TOOL_CALL_KIND, probe: { state: 'any', kind: 'none' }, use: 'the kind of a tool call\u2019s row, counted as a tool in the header\u2019s figures; the lane\u2019s processSummary scenario holds it' },
   { id: 'chat.group-part', value: dom.CHAT_GROUP_PART_ATTRIBUTE, probe: { state: 'conversation', kind: 'attribute' }, use: 'which part of an assistant step a row holds, which tells a thought from an output' },
   { id: 'chat.group-part-reasoning', value: dom.CHAT_GROUP_PART_REASONING, probe: { state: 'conversation', kind: 'value' }, use: 'the part value of a step\u2019s thinking row' },
