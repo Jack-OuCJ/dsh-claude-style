@@ -1,10 +1,10 @@
-import { motionMs, motionValue } from '../../shared/motion'
+import { motionEase, motionMs, motionValue } from '../../shared/motion'
 
 // The order is the host's regular symbol artwork (D3). A replacement with a
 // different structure keeps its own <use> and moves as one glyph.
 const shapes = {
   sparkle: 'path path path', queue: 'path path path',
-  think: 'path path path', search: 'path path', browse: 'path path path', api: 'path path',
+  think: 'path path path', search: 'path path', browse: 'path path path',
   edit: 'path path', checklist: 'path path path path', 'context-injection': 'path path path path',
   globe: 'path path path path', agents: 'rect path circle circle path path path', terminal: 'rect path path',
 }
@@ -42,139 +42,209 @@ export function copyIcon(symbol: SVGSymbolElement, animate: boolean) {
 }
 
 const turn = 2 * Math.PI
-const wave = (t: number) => (1 - Math.cos(turn * t)) / 2
 function peak(t: number, centre: number, radius: number) {
   const distance = Math.abs((t - centre + 1.5) % 1 - 0.5)
-  return distance >= radius ? 0 : 1 - wave(distance / (2 * radius))
+  return distance >= radius ? 0 : (1 + Math.cos(Math.PI * distance / radius)) / 2
 }
 function ramp(t: number, start: number, end: number) {
   const fraction = Math.max(0, Math.min(1, (t - start) / (end - start)))
   return fraction * fraction * (3 - 2 * fraction)
 }
 
-// Every displacement tends to zero with the same envelope, including a
-// partial cycle at completion. Sample once per loop creation, never per paint.
+// WAAPI resolves the inherited envelope even while paused for handover. Keep
+// the neutral value of each property at strength zero (D9, D40).
 const strength = 'var(--dsh-claude-process-strength)'
 const offset = (n: number, unit = '') => `${strength} * ${Number(n.toFixed(4))}${unit}`
 const dim = (amount: number) => `calc(1 - ${offset(amount)})`
 const rotate = (angle: number) => `rotate(calc(${offset(angle, 'deg')}))`
 const translate = (x: number, y: number) => `translate(calc(${offset(x, 'px')}), calc(${offset(y, 'px')}))`
+const scale = (x: number, y = x) => `scale(${dim(1 - x)}, ${dim(1 - y)})`
+const ease = motionEase('--dsh-claude-ease-dot-wave')
+const pulse = Number(motionValue('--dsh-claude-scale-process-think'))
+const shrink = scale(Number(motionValue('--dsh-claude-scale-process-sparkle')))
+const stretch = scale(Number(motionValue('--dsh-claude-scale-process-tray')), 1)
+const jump = scale(Number(motionValue('--dsh-claude-scale-process-jump-x')), Number(motionValue('--dsh-claude-scale-process-jump-y')))
+const land = scale(Number(motionValue('--dsh-claude-scale-process-land-x')), Number(motionValue('--dsh-claude-scale-process-land-y')))
 const distances = {
   search: motionValue('--dsh-claude-distance-process-search'),
   edit: motionValue('--dsh-claude-distance-process-edit'),
+  read: motionValue('--dsh-claude-distance-process-read'),
+  output: motionValue('--dsh-claude-distance-process-output'),
+  agent: motionValue('--dsh-claude-distance-process-agent'),
   inject: motionValue('--dsh-claude-distance-process-inject'),
+  bounce: motionValue('--dsh-claude-distance-process-bounce'),
 }
-const travel = (glyph: keyof typeof distances) => Number.parseFloat(distances[glyph]) * 16 / 14
+const distance = (name: keyof typeof distances) => Number.parseFloat(distances[name])
 const periods = {
-  'process-think': motionMs('--dsh-claude-period-process-think'),
-  'process-draw': motionMs('--dsh-claude-period-process-draw'),
-  'process-check': motionMs('--dsh-claude-period-process-check'),
-  'process-output': motionMs('--dsh-claude-period-process-output'),
-  'process-globe': motionMs('--dsh-claude-period-process-globe'),
-  'process-agent': motionMs('--dsh-claude-period-process-agent'),
-  'process-sweep': motionMs('--dsh-claude-period-process-sweep'),
+  think: motionMs('--dsh-claude-period-process-think'),
+  search: motionMs('--dsh-claude-period-process-search'),
+  scroll: motionMs('--dsh-claude-period-process-scroll'),
+  write: motionMs('--dsh-claude-period-process-write'),
+  edit: motionMs('--dsh-claude-period-process-edit'),
+  command: motionMs('--dsh-claude-period-process-command'),
+  globe: motionMs('--dsh-claude-period-process-globe'),
+  check: motionMs('--dsh-claude-period-process-check'),
+  agent: motionMs('--dsh-claude-period-process-agent'),
+  team: motionMs('--dsh-claude-period-process-team'),
+  sparkle: motionMs('--dsh-claude-period-process-sparkle'),
+  inject: motionMs('--dsh-claude-period-process-inject'),
+  recall: motionMs('--dsh-claude-period-process-recall'),
+  bounce: motionMs('--dsh-claude-period-process-bounce'),
 }
+const samples = (steps: number, frame: (t: number) => Keyframe) => Array.from({ length: steps + 1 }, (_, i) => frame(i / steps))
+
+function circle(radius: number, steps: number) {
+  return samples(steps, t => ({ transform: translate(radius * Math.cos(turn * t), radius * Math.sin(turn * t)) }))
+}
+
+function scroll(travel: number, arrival: number) {
+  return [
+    { transform: translate(0, travel), opacity: dim(1) },
+    { transform: translate(0, 0), opacity: 1, offset: arrival },
+    { transform: translate(0, 0), opacity: 1, offset: 1 - arrival },
+    { transform: translate(0, -travel), opacity: dim(1) },
+  ]
+}
+
+// Morph the cubic meridians within the host's fixed equator and poles.
+// Horizontal scaling would distort the stroke as the curve crosses the axis.
+const crossing = samples(16, t => {
+  const width = 6.09 * Math.cos(Math.PI * t)
+  const control = 8 + 0.568 * width
+  const edge = 8 + width
+  return { d: `path("M8 14.0889C${control} 14.0889 ${edge} 11.3629 ${edge} 8C${edge} 4.6374 ${control} 1.9114 8 1.9114")` }
+})
 
 export function playStrokes(svg: SVGSVGElement, glyph: Glyph | null, operation: string) {
   const animations: Animation[] = []
   const parts = Array.from(svg.children) as SVGElement[]
-  function loop(part: SVGElement, period: keyof typeof periods, sample: (t: number) => Keyframe, origin = 'center') {
-    const duration = periods[period]
-    part.style.transformOrigin = origin
-    const frames = Array.from({ length: 41 }, (_, i) => sample(i / 40))
-    animations.push(part.animate(frames, { duration, iterations: Infinity }))
-  }
-  function draw(index: number, period: keyof typeof periods, start: number, end: number, depth: number, fade: number, pen = false) {
-    const part = parts[index]
-    part.style.transformBox = 'fill-box'
-    loop(part, period, t => {
-      const rest = 1 - ramp(t, start, end) * (1 - (glyph === 'api' ? ramp(t, 0.8, 0.98) : ramp(t, 0.84, 1)))
-      return { transform: `${pen ? 'scale' : 'scaleX'}(${dim(rest * depth)})`, opacity: dim(rest * fade) }
-    }, pen ? 'left bottom' : 'left center')
+  function loop(part: SVGElement, duration: number, frames: Keyframe[], options: { origin?: string, linear?: boolean, delay?: number } = {}) {
+    if (options.origin) {
+      part.style.transformBox = 'fill-box'
+      part.style.transformOrigin = options.origin
+    }
+    animations.push(part.animate(options.linear ? frames : frames.map(frame => ({ ...frame, easing: ease })), {
+      duration, iterations: Infinity, delay: options.delay ?? 0, fill: 'both',
+    }))
   }
   switch (glyph) {
-    case null:
-      loop(svg, 'process-sweep', t => ({ transform: translate(0, -wave(t)), opacity: dim(0.4 * wave(t)) }))
+    case null: {
+      svg.setAttribute('viewBox', '0 0 16 16')
+      const rest = `${translate(0, 0)} ${scale(1)}`
+      loop(parts[0], periods.bounce, [
+        { transform: rest },
+        { transform: `${translate(0, -distance('bounce'))} ${jump}`, offset: 0.22 },
+        { transform: `${translate(0, 0)} ${land}`, offset: 0.42 },
+        { transform: rest, offset: 0.56 }, { transform: rest },
+      ], { origin: 'center bottom' })
       break
-    case 'sparkle':
-      parts.forEach((part, i) => loop(part, 'process-sweep', t => ({ opacity: dim(0.65 * wave(t - i / 3)) })))
+    }
+    case 'sparkle': {
+      const duration = periods.sparkle
+      parts.forEach((part, i) => loop(part, duration, [
+        { transform: scale(1), opacity: 1 }, { transform: shrink, opacity: dim(0.45) }, { transform: scale(1), opacity: 1 },
+      ], { origin: 'center', delay: -i * duration / 3 }))
       break
-    case 'think':
-      loop(parts[0], 'process-think', t => ({ transform: rotate(21 * Math.sin(turn * t)) }))
-      loop(parts[1], 'process-think', t => ({ transform: rotate(-16 * Math.cos(turn * t)) }))
-      loop(parts[2], 'process-think', t => ({ opacity: dim(0.25 * wave(t)) }))
+    }
+    case 'think': {
+      const duration = periods.think
+      for (const orbit of parts.slice(0, 2)) {
+        // The host crops the viewBox by 0.75 on each side; 50% resolves to 7.25.
+        orbit.style.transformOrigin = '8px 8px'
+        loop(orbit, duration, [{ transform: rotate(0) }, { transform: rotate(90) }], { linear: true })
+      }
+      loop(parts[2], duration, [1, pulse, 1, pulse, 1].map(size => ({ transform: scale(size) })), { origin: 'center' })
       break
+    }
     case 'search': {
-      const radius = travel('search')
-      for (const part of parts) loop(part, 'process-sweep', t => {
-        const x = Math.sin(turn * t)
-        return { transform: `${translate(radius * x, -1.1 * radius * wave(t))} ${rotate(6 * x)}` }
-      })
+      const frames = circle(distance('search'), 8)
+      for (const part of parts) loop(part, periods.search, frames, { linear: true })
       break
     }
     case 'queue':
-    case 'browse':
-      draw(0, 'process-sweep', 0, 0.36, 0.6, 0.5)
-      draw(1, 'process-sweep', 0.2, 0.58, 0.6, 0.5)
-      break
-    case 'api':
-      draw(1, 'process-output', 0, 0.42, 0.75, 0.85)
-      break
-    case 'edit': {
-      if (operation === 'write') {
-        draw(1, 'process-draw', 0.08, 0.68, 0.7, 0.55, true)
-        break
+      for (const [index, start, end] of [[0, 0, 0.36], [1, 0.2, 0.58]]) {
+        loop(parts[index], periods.recall, samples(40, t => {
+          const rest = 1 - ramp(t, start, end) * (1 - ramp(t, 0.84, 1))
+          return { transform: `scaleX(${dim(rest * 0.6)})`, opacity: dim(rest * 0.5) }
+        }), { origin: 'left center', linear: true })
       }
-      const distance = travel('edit')
-      loop(parts[1], 'process-sweep', t => {
-        const x = 0.6 * distance * Math.sin(2 * turn * t)
-        return { transform: translate(x, -x + 0.3 * distance * Math.sin(3 * turn * t)) }
+      break
+    case 'browse':
+      for (const line of parts.slice(0, 2)) loop(line, periods.scroll, scroll(distance('read'), 0.3))
+      break
+    case 'edit':
+      if (operation === 'write') {
+        parts[1].style.transformOrigin = '7.78px 8.24px'
+        loop(parts[1], periods.write, [0, -11, 5, -8, 0, 0].map((angle, i) => ({ transform: rotate(angle), offset: i === 5 ? 1 : i * 0.15 })))
+      } else loop(parts[1], periods.edit, circle(distance('edit'), 6), { linear: true })
+      break
+    case 'checklist':
+      if (operation === 'todo_write') {
+        // Each line is a straight, butt-ended path. Growing it from the left
+        // keeps the host's non-scaling stroke and lets a partial line settle.
+        for (const [index, start, end] of [[1, 0, 0.3], [3, 0.3, 0.55]]) {
+          loop(parts[index], periods.check, [
+            { transform: scale(0, 1), opacity: 1, offset: 0 },
+            { transform: scale(0, 1), opacity: 1, offset: start },
+            { transform: scale(1), opacity: 1, offset: end },
+            { transform: scale(1), opacity: 1, offset: 0.82 },
+            { transform: scale(1), opacity: dim(1), offset: 0.95 },
+            { transform: scale(0, 1), opacity: dim(1) },
+          ], { origin: 'left center' })
+        }
+      } else {
+        const peaks = [0.22, 0.25, 0.55, 0.58]
+        parts.forEach((part, i) => loop(part, periods.team, samples(40, t => ({ opacity: dim(0.65 * (1 - peak(t, peaks[i], 0.3))) })), { linear: true }))
+      }
+      break
+    case 'terminal':
+      if (operation === 'bash') {
+        loop(parts[2], periods.command, [
+          { opacity: 1 }, { opacity: 1, offset: 0.5 }, { opacity: dim(1), offset: 0.5 }, { opacity: dim(1) },
+        ], { linear: true })
+      } else {
+        const frames = scroll(distance('output'), 0.25)
+        loop(parts[1], periods.scroll, frames)
+        loop(parts[2], periods.scroll, frames, { delay: motionMs('--dsh-claude-duration-process-cursor-delay') })
+      }
+      break
+    case 'context-injection': {
+      const drop = distance('inject')
+      for (const part of parts.slice(1, 3)) loop(part, periods.inject, [
+        { transform: translate(0, -drop), opacity: dim(1) },
+        { transform: translate(0, 0), opacity: 1, offset: 0.35 },
+        { transform: translate(0, 0), opacity: 1, offset: 0.65 },
+        { transform: translate(0, drop / 2), opacity: dim(1), offset: 0.85 },
+        { transform: translate(0, -drop), opacity: dim(1) },
+      ])
+      loop(parts[3], periods.inject, [
+        { transform: scale(1) }, { transform: scale(1), offset: 0.72 }, { transform: stretch, offset: 0.82 },
+        { transform: scale(1), offset: 0.94 }, { transform: scale(1) },
+      ], { origin: 'center' })
+      break
+    }
+    case 'globe': {
+      const duration = periods.globe
+      parts.slice(2).forEach((part, i) => {
+        // Path data cannot contain calc(). Cross-fade only the two changing
+        // strokes with their static originals through the same envelope.
+        const moving = part.cloneNode() as SVGElement
+        part.after(moving)
+        part.style.opacity = dim(1)
+        moving.style.opacity = strength
+        loop(moving, duration, crossing, { linear: true, delay: -i * duration / 2 })
       })
       break
     }
-    case 'checklist':
-      if (operation === 'todo_write') {
-        for (const [index, start] of [[0, 0.04], [2, 0.48]]) {
-          const mark = parts[index]
-          // Non-scaling strokes ignore the unit pathLength used by the dash.
-          mark.removeAttribute('vector-effect')
-          mark.setAttribute('stroke-width', '1.143')
-          mark.setAttribute('pathLength', '1')
-          mark.setAttribute('stroke-dasharray', '1 1')
-          loop(mark, 'process-check', t => ({
-            strokeDashoffset: `calc(${offset(0.75 * (ramp(t, start, start + 0.06) - ramp(t, start + 0.06, start + 0.36)))})`,
-            opacity: dim(0.5 * peak(t, start + 0.04, 0.06)),
-          }))
-          loop(parts[index + 1], 'process-check', t => ({ opacity: dim(0.3 * peak(t, start + 0.2, 0.18)) }))
-        }
-        break
-      }
-      // Task output uses a framed terminal on newer hosts. Scan the two
-      // strokes inside that frame in the same order as the checklist rows.
-    case 'terminal': {
-      const peaks = glyph === 'terminal' ? [0.25, 0.58] : [0.22, 0.25, 0.55, 0.58]
-      parts.slice(-peaks.length).forEach((part, i) => loop(part, 'process-output', t => ({ opacity: dim(0.65 * (1 - peak(t, peaks[i], 0.3))) })))
-      break
-    }
-    case 'context-injection': {
-      const distance = travel('inject')
-      for (const part of parts.slice(1, 3)) loop(part, 'process-draw', t => ({
-        transform: translate(0, distance * (ramp(t, 0, 0.55) - 1.5 * ramp(t, 0.72, 0.8) + 0.5 * ramp(t, 0.8, 1))),
-        opacity: dim(0.75 * ramp(t, 0.42, 0.62) * (1 - ramp(t, 0.8, 1))),
-      }))
-      loop(parts[3], 'process-draw', t => ({ transform: `scaleX(${dim(-0.14 * peak(t, 0.6, 0.16))})` }))
-      break
-    }
-    case 'globe':
-      // The meridians are 20.93° off centre. Stop short of zero width so
-      // the near edge never becomes a single vertical bar.
-      parts.slice(2).forEach((part, i) => loop(part, 'process-globe', t => {
-        const angle = offset((i ? -18 : 18) * Math.sin(turn * t), 'deg')
-        return { transform: `scaleX(calc(sin(max(5deg, 20.93deg + ${angle})) / sin(20.93deg)))` }
-      }))
-      break
     case 'agents':
-      parts.forEach((part, i) => loop(part, 'process-agent', t => ({ opacity: dim(0.7 * (1 - peak(t, i < 4 ? 0.15 : i === 4 ? 0.45 : 0.75, 0.3))) })))
+      parts.forEach((part, i) => {
+        const start = i < 5 ? 0 : 0.4
+        loop(part, periods.agent, [
+          { transform: translate(0, 0), offset: 0 }, { transform: translate(0, 0), offset: start },
+          { transform: translate(0, -distance('agent')), offset: start + 0.15 },
+          { transform: translate(0, 0), offset: start + 0.3 }, { transform: translate(0, 0) },
+        ])
+      })
       break
   }
   return animations

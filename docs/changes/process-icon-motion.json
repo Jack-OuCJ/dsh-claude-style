@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-14",
+  "group": "improvements",
+  "order": 0,
+  "external": false,
+  "zh": "本轮最后一条过程记录的图标会按工具类型播放不同的动效。执行命令和后台任务都使用带边框的终端图标。执行命令时，下划线光标闪烁；查看后台输出时，提示符和光标向上滚动。",
+  "en": "The icon on the latest process row in each turn animates according to the tool in use. Commands and background tasks share an outlined terminal icon. The underscore cursor blinks when running a command, and the prompt and cursor scroll up when checking background output."
+}
