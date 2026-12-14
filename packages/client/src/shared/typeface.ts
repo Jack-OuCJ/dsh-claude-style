@@ -14,10 +14,11 @@ import type { Prefs } from '../constants'
 /** Body custom properties managed by custom font stacks. */
 const FONT_PROSE_VAR = '--dsh-claude-font-prose'
 const FONT_SERIF_VAR = '--dsh-claude-font-serif'
+const CUSTOM_PROSE_VAR = '--dsh-claude-font-custom-prose'
 const FONT_UI_VAR = '--dsw-font-family'
 const FONT_CODE_VAR = '--dsh-claude-font-code'
 
-const ALL_FONT_VARS = [FONT_PROSE_VAR, FONT_SERIF_VAR, FONT_UI_VAR, FONT_CODE_VAR] as const
+const ALL_FONT_VARS = [FONT_PROSE_VAR, FONT_SERIF_VAR, FONT_UI_VAR, FONT_CODE_VAR, CUSTOM_PROSE_VAR] as const
 
 const HOST_FALLBACK_DEFAULT: Readonly<Record<FontRole, string>> = {
   [FONT_ROLE_PROSE]: 'ui-sans-serif, system-ui, sans-serif',
@@ -65,6 +66,12 @@ export function projectCustomTypefaces(prefs: Prefs) {
   const prose = composeCustomFontValue(FONT_ROLE_PROSE, prefs.fontProse, prefs.typeface, hostUi)
   const ui = composeCustomFontValue(FONT_ROLE_UI, prefs.fontUi, prefs.typeface, hostUi)
   const code = composeCustomFontValue(FONT_ROLE_CODE, prefs.fontCode, prefs.typeface, hostCode)
+  // With a custom interface face the UI token no longer gives the document
+  // its preset sans family. Keep that override out of the transcript (D73).
+  const sans = prefs.typeface === TYPEFACE_HOST
+    ? hostUi?.trim() || HOST_FALLBACK_DEFAULT.ui
+    : FONT_PRESET_BASE[prefs.typeface].ui
+  writeBodyProperty(CUSTOM_PROSE_VAR, prose ?? (ui === null ? null : sans))
   writeBodyProperty(FONT_PROSE_VAR, prose)
   writeBodyProperty(FONT_SERIF_VAR, prose)
   writeBodyProperty(FONT_UI_VAR, ui)

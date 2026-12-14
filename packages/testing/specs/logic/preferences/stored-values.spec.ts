@@ -136,6 +136,18 @@ test('quick providers keep distinct ids in order, without the official group, wi
   expect(clampPrefs({ quickProviders: many }).quickProviders).toHaveLength(QUICK_PROVIDERS_MAX)
 })
 
+test('chat style defaults to desktop and keeps the reader’s appearance choices independent', () => {
+  const appearance = {
+    typeface: 'system', fontProse: ['Georgia'], fontUi: ['Inter'], fontCode: ['Fira Code'],
+    interfaceFontSize: '125', pageZoom: '110', palette: 'host', brand: 'deepseek',
+  }
+  expect(clampPrefs(appearance)).toMatchObject({ ...appearance, chatStyle: 'desktop' })
+  expect(clampPrefs({ chatStyle: 'unknown' }).chatStyle).toBe('desktop')
+  for (const chatStyle of ['desktop', 'classic', 'host']) {
+    expect(clampPrefs({ ...appearance, chatStyle })).toMatchObject({ ...appearance, chatStyle })
+  }
+})
+
 test('the typeface, custom font stacks, reasoning and interface font choices survive storage', () => {
   const stored = clampPrefs({
     typeface: 'system',
