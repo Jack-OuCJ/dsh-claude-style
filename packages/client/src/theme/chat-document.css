@@ -120,7 +120,8 @@ body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flo
   font: inherit;
   min-width: 5em;
   padding-block: 8px;
-  border-bottom: 0.5px solid var(--dsh-claude-divider);
+  /* A full CSS pixel keeps the header and row rules legible at Retina density. */
+  border-bottom: 1px solid color-mix(in srgb, var(--dsw-alias-border-l1) 95%, var(--dsw-alias-bg-base));
 }
 
 body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow-kind="assistant-step"] [data-dsh-claude-part~="markdown"]:not([data-markdown-variant="compact"]) th {

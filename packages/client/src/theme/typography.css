@@ -291,12 +291,15 @@ body[data-dsh-claude-style] hr {
 }
 }
 
-@scope (html) to ([data-dsh-claude-chat-style="host"] [data-chat-flow-kind="assistant-step"]) {
-/* Claude's links: blue, underlined at rest, without the host's link-category glyph. */
+/* Desktop keeps all transcript glyphs, including file mentions and tool sources.
+   Link ink and underlines remain independent of the host's icon vocabulary. */
+@scope (html) to ([data-dsh-claude-chat-style="desktop"] [data-chat-flow], [data-dsh-claude-chat-style="host"] [data-chat-flow-kind="assistant-step"]) {
 body[data-dsh-claude-style] [data-dsh-claude-part~="link-icon"] {
   display: none;
 }
+}
 
+@scope (html) to ([data-dsh-claude-chat-style="host"] [data-chat-flow-kind="assistant-step"]) {
 /* File references are links, not code: the host resolves a path to a button — a
    markdown link outside code, or a mention inside an inline code span. The
    generic chip is more specific than the host's class, so the text would
