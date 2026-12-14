@@ -1,3 +1,9 @@
+/* agy-link forces the idle thought glyph to opacity: 0 !important on
+   hover. The column keeps that glyph and puts disclosure on the right. */
+body[data-dsh-claude-style][data-dsh-claude-process-column] [data-step-process-content] [data-variant="think"] [data-disclosure-row]:hover > :first-child > span {
+  opacity: 1 !important;
+}
+
 /* The agy-link bridge replaces the host run_code tool card with its own keyed
    toolview; its non-mirror fallback ships an unstyled header (two bare spans,
    not even a gap) and a bare pre. Give the header the tool-row rhythm, the

@@ -266,13 +266,50 @@ async function mountCommands(t, calls, processRows = 'flat') {
   return scene
 }
 
-/** Read the painted path properties across real frames (D92). */
+const glyphVisible = icon => icon.evaluate(node => node.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+const waitForChevron = (t, native) => t.page.waitForFunction(selector => getComputedStyle(document.querySelector(selector).parentElement).opacity === '0', native, timeout)
+
+// Seeking or pausing can repaint a stale compositor layer. Compare the actual
+// glyph during uninterrupted playback before inspecting individual phases.
+async function expectPaintedMotion(t, selector) {
+  const glyph = t.page.locator(selector)
+  await glyph.waitFor({ state: 'visible', ...timeout })
+  const clip = await glyph.boundingBox()
+  const halfCycle = ([selector, wanted]) => {
+    const loops = document.querySelector(selector).getAnimations({ subtree: true })
+    if (!loops.length || loops.some(loop => loop.effect.getTiming().iterations !== Infinity)) return null
+    const { progress, currentIteration } = loops[0].effect.getComputedTiming()
+    const half = Math.floor(progress * 2)
+    // The iteration disambiguates a capture spanning an entire cycle.
+    if (wanted !== null && (half !== wanted || progress - half / 2 > 0.2)) return null
+    return { index: currentIteration * 2 + half }
+  }
+  const captures = []
+  const deadline = Date.now() + timeout.timeout
+  for (const wanted of [0, 1]) {
+    for (;;) {
+      const remaining = deadline - Date.now()
+      if (remaining <= 0) throw new Error(`no uninterrupted capture of half ${wanted}`)
+      const sample = await t.page.waitForFunction(halfCycle, [selector, wanted], { timeout: remaining })
+      const before = await sample.jsonValue()
+      await sample.dispose()
+      const image = await t.page.screenshot({ clip })
+      const after = await t.page.evaluate(halfCycle, [selector, null])
+      if (before.index !== after?.index) continue
+      captures.push(image)
+      break
+    }
+  }
+  t.expectThat.equal(captures[0].equals(captures[1]), false, 'the two halves of the loop paint different pixels')
+}
+
+/** Read the computed path properties across real frames (D92). */
 function commandInk([selector, previous]) {
   const svg = document.querySelector(selector)
   const [prompt, cursor] = svg?.querySelectorAll('path') ?? []
   const loop = cursor?.getAnimations().find((animation) => animation.playState === 'running' && animation.effect?.getTiming().iterations === Infinity)
   if (!loop) return null
-  const ink = (path) => ['opacity', 'stroke-dasharray', 'stroke-dashoffset', 'transform', 'd'].map((property) => getComputedStyle(path).getPropertyValue(property)).join('|')
+  const ink = (path) => ['opacity', 'stroke-opacity', 'stroke-dasharray', 'stroke-dashoffset', 'transform', 'd'].map((property) => getComputedStyle(path).getPropertyValue(property)).join('|')
   const next = { prompt: ink(prompt), cursor: ink(cursor), period: loop.effect.getTiming().duration, time: Number(loop.currentTime) }
   return next.cursor !== previous ? next : null
 }
@@ -292,7 +329,7 @@ async function cycle(t, scene, id, period, phases) {
         const matrix = style.transform === 'none' ? new DOMMatrix() : new DOMMatrix(style.transform)
         return {
           x: matrix.e, y: matrix.f, scaleX: matrix.a, scaleY: matrix.d, turn: matrix.b,
-          opacity: Number(style.opacity), path: style.getPropertyValue('d'),
+          opacity: Number(style.opacity) * Number(style.strokeOpacity), path: style.getPropertyValue('d'),
           centred: style.transformOrigin.split(' ').every((value, i) => {
             const box = svg.viewBox.baseVal
             return parseFloat(value) === (i ? box.y + box.height / 2 : box.x + box.width / 2)
@@ -335,6 +372,7 @@ export default spec({ page: 'composer' }, ({ test }) => {
       t.expectThat.equal(await t.read.attribute(`${scene.native('unrelated')} use`, 'href'), `#${iconId}`, 'other tools keep the same API symbol')
       const strokes = await t.page.locator(scene.copy('current')).evaluate(svg => Array.from(svg.children, part => part.localName))
       t.expectThat.equal(strokes, ['rect', 'path', 'path'], 'the live command has a frame, prompt and cursor')
+      await expectPaintedMotion(t, scene.copy('current'))
       const blink = await cycle(t, scene, 'current', 1000, [0, .499, .501, .999])
       t.expectThat.equal(blink.map(frame => frame[2].opacity), [1, 1, 0, 0], 'the cursor switches sharply halfway through the cycle')
       t.expectThat.visible(await t.read.box(scene.copy('current')), 'the changing glyph is painted in the leading slot')
@@ -368,7 +406,7 @@ export default spec({ page: 'composer' }, ({ test }) => {
       const glyph = button ? questionId : iconId
       const native = scene.native('target', glyph)
       await row.hover()
-      await t.page.waitForFunction(selector => getComputedStyle(document.querySelector(selector).parentElement).opacity === '0', native, timeout)
+      await waitForChevron(t, native)
       const icon = t.page.locator(native)
       await icon.evaluate(node => node.parentElement.addEventListener('transitionrun', event => {
         if (event.propertyName === 'opacity') node.dataset.testFaded = 'true'
@@ -376,7 +414,7 @@ export default spec({ page: 'composer' }, ({ test }) => {
       await t.prefs({ processRows: 'column' })
       await t.settle()
       t.expectThat.equal(await row.evaluate(node => node.matches(':hover')), true, 'the pointer still rests on the row after the layout change')
-      const visible = () => icon.evaluate(node => node.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+      const visible = () => glyphVisible(icon)
       t.expectThat.equal(await visible(), true, 'the native icon is visible while hovered')
       t.expectThat.absent(await icon.getAttribute('data-test-faded'), 'the native icon never fades in from transparent in column mode')
       const arrow = await toggle.evaluate(node => {
@@ -401,6 +439,30 @@ export default spec({ page: 'composer' }, ({ test }) => {
       t.expectThat.equal(await visible(), true, 'the native icon takes over on collapse')
     })
   }
+
+  test('a completed thought retains its column glyph under the agy-link hover rule', async (t) => {
+    const glyph = symbolId('think')
+    const scene = await mountCommands(t, [['thought', 'ok', { reasoning: true, variant: 'think', glyph }], ['latest']], 'column')
+    const native = t.page.locator(scene.native('thought', glyph))
+    const row = t.page.locator(`${command('thought')} ${t.host('fold.disclosure')}`)
+    // agy-link's reasoning sheet asks the host to swap the glyph for a chevron
+    // even when the column has already moved disclosure to the end of the row.
+    await t.page.addStyleTag({ content: `div[${t.host('chat.row-variant')}="think"] ${t.host('fold.disclosure')}:hover [class*="iconIdle"] { opacity: 0 !important }` })
+    await native.evaluate(icon => icon.parentElement.classList.add('host_iconIdle'))
+    const visible = () => glyphVisible(native)
+    await row.hover()
+    t.expectThat.equal(await visible(), true, 'hover leaves the thought in the leading slot')
+    await row.click()
+    const copy = t.page.locator(scene.copy('thought'))
+    await copy.waitFor({ state: 'visible', ...timeout })
+    t.expectThat.equal(await copy.locator('use').getAttribute('href'), `#${glyph}`, 'expanded thought has the same glyph')
+    await row.click()
+    await copy.waitFor({ state: 'detached', ...timeout })
+    t.expectThat.equal(await visible(), true, 'collapse restores the hovered thought immediately')
+    await t.prefs({ processRows: 'flat' })
+    await row.hover()
+    await waitForChevron(t, scene.native('thought', glyph))
+  })
 
   test('an already open question button keeps its native chevron in flat mode', async (t) => {
     const scene = await mountCommands(t, [['question', 'ok', { button: 'open' }]], 'column')
@@ -445,6 +507,11 @@ export default spec({ page: 'composer' }, ({ test }) => {
       if (output) t.expectThat.equal(hold[2].delay - hold[1].delay, 120, 'the cursor starts 120 ms after the prompt')
     }
   })
+
+  test('team task highlights move during uninterrupted playback', async (t) => {
+    const scene = await mountCommands(t, [['team', 'running', { variant: 'others', tool: 'team_task_list', glyph: symbolId('checklist') }]])
+    await expectPaintedMotion(t, scene.copy('team'))
+  }, { frames: true })
 
   test('todos draw in order, agents alternate and team tasks still light up', async (t) => {
     const { tool } = await mountCommands(t, [])

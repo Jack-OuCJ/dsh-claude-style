@@ -199,8 +199,10 @@ export function playStrokes(svg: SVGSVGElement, glyph: Glyph | null, operation: 
       break
     case 'terminal':
       if (operation === 'bash') {
+        // Paint the stroke itself: a composited opacity loop can retain the
+        // entry envelope's initial value even after its computed value changes.
         loop(parts[2], periods.command, [
-          { opacity: 1 }, { opacity: 1, offset: 0.5 }, { opacity: dim(1), offset: 0.5 }, { opacity: dim(1) },
+          { strokeOpacity: 1 }, { strokeOpacity: 1, offset: 0.5 }, { strokeOpacity: dim(1), offset: 0.5 }, { strokeOpacity: dim(1) },
         ], { linear: true })
       } else {
         const frames = scroll(distance('output'), 0.25)
