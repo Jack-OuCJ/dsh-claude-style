@@ -3,6 +3,6 @@
   "group": "new",
   "order": 0,
   "external": false,
-  "zh": "Claude Code Desktop 排版在回答中显示 DSH 的链接图标，方便区分普通网页和 GitHub 链接。",
-  "en": "The Claude Code Desktop layout shows DSH link icons in answers so you can tell web pages and GitHub links apart."
+  "zh": "Claude Code Desktop 排版保留 DSH 的链接图标，包括带行号或行范围的本地文件引用。表头和正文行之间的分隔线也更清晰。",
+  "en": "The Claude Code Desktop layout keeps DSH link icons, including those on local file references with line numbers or ranges. Table headers and rows now have clearer separators."
 }

@@ -11,8 +11,14 @@ const CODE_SIZE = 13
 const CODE_FACE = 'Maple Mono'
 const COMMAND = 'npm run dev -- --host localhost'
 const WIDE_TABLE = ['环境', '---', '开发'].map(cell => `|${Array(15).fill(cell).join('|')}|`).join('\n')
+const LINKS = {
+  指南: 'https://example.org/guide', GitHub: 'https://github.com/nodejs/node',
+  入口: './main.ts#L12', 样式: './layout.css#L6-L17', 组件: '/demo/Panel.tsx#L300-L355',
+  截图: './preview.png', 手册: './guide.pdf', 说明: './README.md', 数据: './data.xyz',
+}
 const ANSWER = [
-  '## 本地预览\n\n使用 **Node.js** 运行 `npm run dev`。\n\n查看[使用指南](https://example.org/guide)和[GitHub 仓库](https://github.com/nodejs/node)。\n\n',
+  '## 本地预览\n\n使用 **Node.js** 运行 `npm run dev`。\n\n',
+  Object.entries(LINKS).map(([label, href]) => `[${label}](${href})`).join(' · ') + '\n\n',
   '### 准备工作\n\n1. 安装项目依赖。\n2. 选择环境。\n   - 开发\n   - 预览\n\n',
   '检查端口：\n\n| 环境 | 命令 | 端口 |\n| :--- | :---: | ---: |\n| 开发 | dev | 5173 |\n| 预览 | preview | 4173 |\n\n',
   `\`\`\`bash\n${COMMAND}\n\`\`\`\n\n`,
@@ -87,7 +93,8 @@ async function readAnswer(page) {
     return {
       family: style.fontFamily, size: parseFloat(style.fontSize), line: parseFloat(style.lineHeight),
       paragraphGap: gap(paragraph, following), beforeHeading: gap(following, heading), afterHeading: gap(heading, list),
-      linkIcons: [...following.querySelectorAll('a[href] > svg')].filter(icon => box(icon).width > 0).length,
+      linkIcons: [...following.querySelectorAll('a[href] > svg, button > svg')]
+        .filter(icon => box(icon).width > 0).map(icon => icon.parentElement.textContent),
       headingFamily: getComputedStyle(heading).fontFamily, tracking: getComputedStyle(heading).letterSpacing,
       list: {
         outside: getComputedStyle(first).listStylePosition === 'outside',
@@ -99,6 +106,10 @@ async function readAnswer(page) {
         left: parseFloat(cells[0].paddingLeft), right: parseFloat(cells.at(-1).paddingRight),
         aligned: cells.map(cell => cell.textAlign).join(','),
         sameSize: cells.every(cell => cell.fontSize === style.fontSize),
+        dividers: [...table.rows].map(row => {
+          const cell = getComputedStyle(row.cells[0])
+          return { style: cell.borderBottomStyle, width: cell.borderBottomWidth, color: cell.borderBottomColor }
+        }),
       },
       inline: parseFloat(getComputedStyle(paragraph.querySelector('code')).fontSize),
       code: {
@@ -192,8 +203,10 @@ export function chatTypographyScenario() {
           native.paragraphGap !== desktop.paragraphGap && native.paragraphGap !== classic.paragraphGap, JSON.stringify(native)),
         check('切换样式保留正文大小、代码字体与设置页字体预览', [classic, native].every(value => value.size === PROSE_SIZE && value.code.family.includes(CODE_FACE)) &&
           previews.length === 3 && [classicPreviews, nativePreviews].every(value => isDeepStrictEqual(previews, value)), JSON.stringify({ previews, classicPreviews, nativePreviews })),
-        check('Desktop 和 DSH 原生显示网页及 GitHub 图标，Classic 保持纯文字',
-          desktop.linkIcons === 2 && native.linkIcons === 2 && classic.linkIcons === 0,
+        check('表头和正文行分隔线同宽同色，末行无下边框', table.dividers[0].style === 'solid' &&
+          isDeepStrictEqual(table.dividers[0], table.dividers[1]) && table.dividers.at(-1).style === 'none', JSON.stringify(table.dividers)),
+        check('Desktop 保留原生网页和各类文件链接图标，Classic 保持纯文字',
+          isDeepStrictEqual(native.linkIcons, Object.keys(LINKS)) && isDeepStrictEqual(desktop.linkIcons, native.linkIcons) && classic.linkIcons.length === 0,
           JSON.stringify([desktop.linkIcons, native.linkIcons, classic.linkIcons])),
         check('切回 Desktop 即时恢复缺省排版', isDeepStrictEqual(restored, desktop), JSON.stringify(restored)),
         check('控制台没有异常', session.problems.length === 0, session.problems.slice(0, 3).join(' | ')),
