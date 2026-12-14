@@ -2,41 +2,21 @@ import { requestFrame } from '@dsh-claude-style/engine/frame'
 import { motionEaseAt, motionMs, motionValue } from '../../shared/motion'
 import { MIN_SHOW_MS, REACTION_PRIORITY } from './mascot-stage'
 import type { MascotPick, MascotStage } from './mascot-stage'
+import { actionExit } from './action-cycle'
 import { CLAUDE_GIRL_SHEETS } from './sheets'
 
-// D9: the two halves of a swap share one budget, including the old state's
-// minimum hold. Leave the resting pose visible before replacing the sheet.
+// D9: the original request owns both halves of the switch budget.
 const SWAP_MS = 2 * motionMs('--dsh-claude-duration-swap')
-const REST_MS = motionMs('--dsh-claude-duration-swap-gap')
-const BOOKENDS = new Set(['idle', 'thinking', 'happy', 'error', 'music', 'conducting'])
 
 /** The first request owns the deadline; later requests only change the destination. */
-export function beginMascotExit(current: NonNullable<MascotStage['current']>, next: MascotPick, now: number, elapsed: number) {
-  if (current.exitAt !== undefined || current.mode !== 'loop' || current.priority === REACTION_PRIORITY || next.priority === REACTION_PRIORITY) return null
-  const { durs } = CLAUDE_GIRL_SHEETS[current.key]
-  const phase = elapsed % durs.reduce((sum, ms) => sum + ms, 0)
-  // The bookended sheets close on idle's opening pose. Other loops return
-  // to their own first frame; `still` is the reduced-motion illustration.
-  const rest = BOOKENDS.has(current.key) ? durs.length - 1 : durs.length
-  const frames: { frame: number, at: number }[] = []
-  let at = -phase
-  if (phase >= durs[0]) {
-    for (let frame = 0; frame < rest; frame++) {
-      if (at + durs[frame] > 0) frames.push({ frame, at: Math.max(0, at) })
-      at += durs[frame]
-    }
-  }
-  const travel = Math.min(Math.max(0, at), SWAP_MS - REST_MS)
-  if (at > travel) {
-    // Shorten the long holds and accelerate towards rest. Even the shortest
-    // drawings get a share of the time independent of their original length.
-    frames.forEach((entry, index) => {
-      entry.at = travel * (index / frames.length + motionEaseAt('--dsh-claude-ease-out', entry.at / at)) / 2
-    })
-  }
-  frames.push({ frame: phase < durs[0] ? 0 : rest % durs.length, at: travel })
-  const hold = next.priority <= current.priority ? current.start + MIN_SHOW_MS - now : 0
-  current.exitAt = now + Math.min(SWAP_MS, Math.max(hold, travel > 0 ? travel + REST_MS : 0))
+export function beginMascotExit(current: NonNullable<MascotStage['current']>, next: MascotPick, now: number, elapsed: number, repeating = false) {
+  if (current.exitAt !== undefined || current.mode !== 'loop') return null
+  const landing = current.key === 'drag' && next.key === 'drag-land'
+  if (!landing && (current.priority === REACTION_PRIORITY || next.priority === REACTION_PRIORITY)) return null
+  const frames = actionExit(current.key, elapsed, repeating)
+  const travel = frames[frames.length - 1].at
+  const hold = !landing && next.priority <= current.priority ? current.start + MIN_SHOW_MS - now : 0
+  current.exitAt = now + Math.max(Math.min(SWAP_MS, hold), travel)
   return frames
 }
 

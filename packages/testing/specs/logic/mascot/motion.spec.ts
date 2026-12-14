@@ -4,7 +4,7 @@
  * @risk Claude girl's state changes cut a loop short or wait forever, and a repeated poke or a quick release can replay the wrong gesture.
  */
 import { expect, test } from 'vitest'
-import { CLAUDE_GIRL_SHEETS, REACTION_PRIORITY, beginMascotExit, finishStage, freshStage, mascotDragTarget, nextDecisionAt, pokeSeekMs, switchSettles } from '@dsh-claude-style/client/pure'
+import { CLAUDE_GIRL_SHEETS, REACTION_PRIORITY, actionCycles, beginMascotExit, finishStage, freshStage, mascotDragTarget, nextDecisionAt, pokeSeekMs, switchSettles } from '@dsh-claude-style/client/pure'
 import type { MascotStage } from '@dsh-claude-style/client/pure'
 
 const work = { key: 'typing', mode: 'loop', priority: 3 } as const
@@ -12,29 +12,43 @@ const idle = { key: 'idle', mode: 'loop', priority: 1 } as const
 const poke = { key: 'poke-left', mode: 'once', priority: REACTION_PRIORITY } as const
 const playMs = (key: string) => CLAUDE_GIRL_SHEETS[key].durs.reduce((sum, ms) => sum + ms, 0)
 
-test('a request from each frame finishes the current loop in order and rests within the 300ms budget', () => {
-  const bookended = ['idle', 'thinking', 'happy', 'error', 'music', 'conducting']
-  for (const key of [...bookended, 'typing', 'building', 'sleeping', 'notification', 'compacting']) {
+test('every entry and sustained pose has a paced route to rest within 300ms', () => {
+  for (const [key, range] of Object.entries({ ...actionCycles, idle: null, sleeping: null })) {
     const { durs } = CLAUDE_GIRL_SHEETS[key]
-    const rest = bookended.includes(key) ? durs.length - 1 : 0
-    let elapsed = playMs(key)
-    for (const [frame, duration] of durs.entries()) {
+    const [start, end] = range ?? [0, durs.length - 1]
+    const period = durs.slice(start, end + 1).reduce((sum, ms) => sum + ms, 0)
+    let elapsed = 0
+    for (let frame = 0; frame <= end; frame++) {
+      const repeating = frame >= start
+      if (frame === start) elapsed = period * 2
       const current: NonNullable<MascotStage['current']> = { ...work, key, start: 0 }
-      const now = elapsed + duration / 2
-      const exit = beginMascotExit(current, key === 'idle' ? work : idle, now, now)!
+      const next = key === 'drag' ? { ...poke, key: 'drag-land' } : idle
+      const exit = beginMascotExit(current, next, 2000, elapsed + durs[frame] / 2, repeating)!
       expect(exit[0]).toEqual({ frame, at: 0 })
+      if (range && repeating) expect(exit.length).toBeGreaterThanOrEqual(3)
       for (let index = 1; index < exit.length; index++) {
-        expect(exit[index].frame).toBe((exit[index - 1].frame + 1) % durs.length)
-        expect(exit[index].at).toBeGreaterThan(exit[index - 1].at)
+        const beat = exit[index].at - exit[index - 1].at
+        expect(beat).toBeGreaterThanOrEqual(66)
+        expect(beat).toBeLessThanOrEqual(83)
+        expect(exit[index].frame).not.toBe(exit[index - 1].frame)
+        expect(durs[exit[index].frame]).toBeDefined()
       }
-      if (frame === 0 || frame === rest) expect(current.exitAt).toBe(now)
-      else {
-        expect(exit.at(-1)!.frame).toBe(rest)
-        expect(exit.at(-1)!.at).toBeLessThan(current.exitAt! - now)
-      }
-      expect(current.exitAt! - now).toBeLessThanOrEqual(300)
-      elapsed += duration
+      expect([0, durs.length - 1]).toContain(exit.at(-1)!.frame)
+      expect(current.exitAt! - 2000).toBe(exit.at(-1)!.at)
+      expect(current.exitAt! - 2000).toBeLessThanOrEqual(300)
+      elapsed += durs[frame]
     }
+  }
+})
+
+test('thinking stays on the cheek poses, with a separate lowering arc from every blink phase', () => {
+  const { durs } = CLAUDE_GIRL_SHEETS.thinking
+  expect(actionCycles.thinking).toEqual([5, 11])
+  let elapsed = 0
+  for (let frame = 5; frame <= 11; frame++) {
+    const exit = beginMascotExit({ ...work, key: 'thinking', start: 0 }, work, 2000, elapsed, true)!
+    expect(exit.map(step => step.frame)).toEqual([frame, 12, 13, 14, 15])
+    elapsed += durs[frame]
   }
 })
 

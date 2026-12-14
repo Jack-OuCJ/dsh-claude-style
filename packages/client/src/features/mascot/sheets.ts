@@ -153,27 +153,27 @@ export const WHALE_GIRL_SHEETS: Record<string, { frames: number, box: number[], 
  * slips while she reads, and Claude's star spun like a pinwheel until she is
  * dizzy; `idle-yawn` is her doze, a yawn behind the fan on the way to sleep.
  *
- * Thinking, happy, error, music, conducting and the three drag strips share
- * idle's opening and closing pose. `still` selects the expressive middle
- * pose for reduced motion, independently of the transition back to idle.
+ * Sustained actions and gestures share idle's opening and closing pose.
+ * Their inner ranges and exits live in action-cycle.ts. `still` selects
+ * the expressive pose for reduced motion independently of the exit.
  */
 export const CLAUDE_GIRL_FRAME_MS = 100
 const CLAUDE_GIRL_DRAWN = {
   'idle': { frames: 13, box: [0, 0, 69, 66], still: 0, columns: 13, durs: [400, 80, 320, 80, 380, 80, 160, 60, 70, 60, 160, 80, 400] },
-  'thinking': { frames: 16, box: [0, 0, 69, 66], still: 6, columns: 16, durs: [82, 80, 76, 72, 70, 74, 320, 78, 72, 220, 76, 70, 72, 76, 80, 82] },
+  'thinking': { frames: 16, box: [0, 0, 69, 66], still: 6, columns: 16, durs: [78, 76, 72, 70, 78, 280, 360, 540, 76, 80, 74, 380, 72, 72, 78, 80] },
   'happy': { frames: 16, box: [0, 0, 69, 66], still: 7, columns: 16, durs: [80, 78, 72, 70, 68, 70, 74, 220, 78, 72, 70, 68, 70, 74, 78, 80] },
   'sleeping': { frames: 12, box: [0, 0, 69, 66], still: 0, columns: 12, durs: [150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150] },
   'error': { frames: 17, box: [0, 0, 69, 66], still: 6, columns: 17, durs: [80, 74, 70, 68, 68, 72, 220, 70, 70, 70, 80, 76, 72, 72, 76, 80, 82] },
-  'typing': { frames: 10, box: [0, 0, 69, 66], still: 0, columns: 10, durs: [170, 170, 170, 170, 170, 170, 170, 260, 560, 200] },
+  'typing': { frames: 24, box: [0, 0, 69, 66], still: 7, columns: 24, durs: [80, 78, 74, 72, 82, 76, 74, 80, 76, 74, 80, 200, 72, 74, 78, 360, 78, 74, 72, 80, 72, 74, 78, 80] },
   'music': { frames: 15, box: [0, 0, 69, 66], still: 5, columns: 15, durs: [82, 78, 74, 70, 68, 80, 76, 70, 68, 80, 76, 70, 72, 78, 82] },
   'conducting': { frames: 18, box: [0, 0, 69, 66], still: 7, columns: 18, durs: [82, 80, 76, 72, 70, 68, 74, 82, 74, 68, 68, 72, 80, 74, 70, 74, 78, 82] },
-  'building': { frames: 9, box: [0, 0, 69, 66], still: 0, columns: 9, durs: [520, 160, 420, 160, 110, 140, 140, 120, 420] },
-  'compacting': { frames: 11, box: [0, 0, 69, 66], still: 0, columns: 11, durs: [240, 120, 120, 160, 260, 160, 110, 140, 140, 140, 520] },
-  'notification': { frames: 7, box: [0, 0, 69, 66], still: 0, columns: 7, durs: [120, 120, 120, 120, 120, 120, 520] },
+  'building': { frames: 22, box: [0, 0, 69, 66], still: 4, columns: 22, durs: [80, 78, 74, 72, 280, 80, 220, 76, 74, 78, 80, 76, 74, 80, 260, 74, 76, 80, 72, 74, 78, 80] },
+  'compacting': { frames: 26, box: [0, 0, 69, 66], still: 14, columns: 26, durs: [80, 78, 74, 72, 220, 74, 76, 80, 220, 70, 72, 76, 80, 74, 72, 76, 80, 300, 76, 72, 70, 78, 72, 74, 78, 80] },
+  'notification': { frames: 22, box: [0, 0, 69, 66], still: 6, columns: 22, durs: [80, 78, 74, 72, 82, 70, 78, 70, 82, 70, 78, 70, 82, 70, 78, 220, 76, 210, 72, 74, 78, 80] },
   'waking': { frames: 11, box: [0, 0, 69, 66], still: 10, columns: 11, durs: [420, 110, 120, 520, 160, 420, 300, 90, 240, 80, 500] },
-  'poke-left': { frames: 11, box: [0, 0, 69, 66], still: 4, columns: 11, durs: [110, 110, 90, 90, 220, 140, 160, 260, 220, 90, 400] },
-  'poke-right': { frames: 11, box: [0, 0, 69, 66], still: 4, columns: 11, durs: [110, 110, 90, 90, 220, 140, 160, 260, 220, 90, 400] },
-  'tickle': { frames: 14, box: [0, 0, 69, 66], still: 12, columns: 14, durs: [90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 200, 400] },
+  'poke-left': { frames: 18, box: [0, 0, 69, 66], still: 9, columns: 18, durs: [80, 66, 66, 68, 72, 76, 70, 68, 70, 220, 76, 200, 76, 80, 420, 78, 80, 82] },
+  'poke-right': { frames: 18, box: [0, 0, 69, 66], still: 9, columns: 18, durs: [80, 66, 66, 68, 72, 76, 70, 68, 70, 220, 76, 200, 76, 80, 420, 78, 80, 82] },
+  'tickle': { frames: 25, box: [0, 0, 69, 66], still: 20, columns: 25, durs: [80, 68, 66, 66, 68, 70, 68, 68, 70, 68, 70, 68, 66, 68, 68, 70, 68, 70, 68, 72, 200, 72, 76, 80, 82] },
   'drag-lift': { frames: 9, box: [0, 0, 69, 66], still: 4, columns: 9, durs: [72, 70, 68, 68, 76, 68, 68, 70, 72] },
   'drag': { frames: 16, box: [0, 0, 69, 66], still: 7, columns: 16, durs: [80, 76, 72, 70, 68, 74, 80, 72, 70, 78, 72, 68, 70, 74, 78, 80] },
   'drag-land': { frames: 9, box: [0, 0, 69, 66], still: 4, columns: 9, durs: [68, 68, 68, 72, 80, 72, 70, 74, 80] },
