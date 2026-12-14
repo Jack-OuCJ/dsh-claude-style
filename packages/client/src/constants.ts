@@ -106,6 +106,7 @@ export const PALETTE_ATTR = 'data-dsh-claude-palette'
  * A picked card stands on its own whatever the brand mark is. */
 export const PALETTE_CARD_ATTR = 'data-dsh-claude-palette-card'
 export const TYPEFACE_ATTR = 'data-dsh-claude-typeface'
+export const CHAT_STYLE_ATTR = 'data-dsh-claude-chat-style'
 export const MASCOT_ATTR = 'data-dsh-claude-mascot'
 /** The composer stack a mascot stands in, valued with the character's name (features/mascot/mascot-player.ts); the home layout keeps the hero context row's right end clear while it stands. */
 export const MASCOT_STANDING_ATTR = 'data-dsh-claude-mascot-standing'

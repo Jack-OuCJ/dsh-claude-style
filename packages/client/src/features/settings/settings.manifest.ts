@@ -1,3 +1,4 @@
+import { CHAT_STYLE_CLASSIC, CHAT_STYLE_DESKTOP, CHAT_STYLE_HOST } from '../../constants'
 import type { FeatureManifest } from '../../core/feature'
 
 export default {
@@ -19,6 +20,18 @@ export default {
     { file: 'brand-cards.css', rank: 323 },
     { file: 'typeface-cards.css', rank: 327 },
   ],
+  settingsRows: [{
+    tab: 'appearance',
+    rank: 21,
+    pref: 'chatStyle',
+    title: 'chatStyleTitle',
+    desc: 'chatStyleDesc',
+    choiceLabels: {
+      [CHAT_STYLE_DESKTOP]: 'chatStyleDesktop',
+      [CHAT_STYLE_CLASSIC]: 'chatStyleClassic',
+      [CHAT_STYLE_HOST]: 'chatStyleHost',
+    },
+  }],
   cases: ['settings', 'late-forms', 'host-palette', 'skin-center-handoff', 'skin-center-arrival'],
-  scenarios: ['remoteSettings'],
+  scenarios: ['remoteSettings', 'chatTypography'],
 } satisfies FeatureManifest

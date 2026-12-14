@@ -22,7 +22,7 @@ export default {
       actual.length === target.length && new Set(actual).size === target.length && target.every((item) => actual.includes(item))
     const expected = {
       general: ['brand', 'username', 'pageZoom', 'interfaceFontSize', 'sodium', 'soundCues', 'systemNotifications', 'statsFooterTokenFormat', 'billingCurrency', 'billingTable'],
-      appearance: ['sidebarBrand', 'brandLockup', 'typeface', 'homeLayout', 'homeSessionScope', 'homeRipple', 'mascot', 'mascotScope', 'palette', 'paletteCards', 'backgroundOpacity'],
+      appearance: ['sidebarBrand', 'brandLockup', 'typeface', 'chatStyle', 'homeLayout', 'homeSessionScope', 'homeRipple', 'mascot', 'mascotScope', 'palette', 'paletteCards', 'backgroundOpacity'],
       conversation: ['viewTabs', 'hideToolbarOutsideConversation', 'headerBand', 'processRows', 'questionCard', 'answerAnchor', 'turnNavPosition', 'messageActions'],
       composer: ['composerScope', 'composerBottomGap', 'composerMarkdown', 'permissionsControl', 'modelPicker', 'effortSlider', 'effortAccent', 'defaultEffort', 'modelDescriptions', 'modelGroupsFolded', 'quickProviders', 'peakrate', 'contextDisplay', 'statsPosition'],
       sidebar: ['collapseFooter', 'banLocale', 'sidebarSearch', 'searchStyle', 'workspaceView', 'sidebarPeek', 'sidebarEntries', 'sidebarLayout', 'sessionPanel'],

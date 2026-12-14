@@ -114,6 +114,12 @@ export const TYPEFACE_SYSTEM = 'system'
 export const TYPEFACE_HOST = 'host'
 export const TYPEFACES = [TYPEFACE_CLAUDE, TYPEFACE_SYSTEM, TYPEFACE_HOST] as const
 
+/** Transcript layout is independent of the reader's typeface and colour choices. */
+export const CHAT_STYLE_DESKTOP = 'desktop'
+export const CHAT_STYLE_CLASSIC = 'classic'
+export const CHAT_STYLE_HOST = 'host'
+export const CHAT_STYLES = [CHAT_STYLE_DESKTOP, CHAT_STYLE_CLASSIC, CHAT_STYLE_HOST] as const
+
 /** The mascot on the composer, chosen apart from the brand: follow the brand, pick one of the four, or show none. */
 export const MASCOT_BRAND = 'brand'
 export const MASCOT_CRAB = 'crab'
@@ -381,6 +387,7 @@ export const PREFS = {
   palette: { type: 'choice', values: PALETTES, default: PALETTE_CLAUDE },
   /** The background fill's opacity as a percentage, between BACKGROUND_OPACITY_MIN and BACKGROUND_OPACITY_MAX. */
   backgroundOpacity: { type: 'text', default: BACKGROUND_OPACITY_DEFAULT, max: 3 },
+  chatStyle: { type: 'choice', values: CHAT_STYLES, default: CHAT_STYLE_DESKTOP },
   typeface: { type: 'choice', values: TYPEFACES, default: TYPEFACE_CLAUDE },
   /** Prioritized custom font families prepended to each typography role; empty follows `typeface`. */
   fontProse: { type: 'list', default: [], max: FONT_STACK_MAX, entryMax: FONT_NAME_MAX, drop: [] },

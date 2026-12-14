@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-14",
+  "group": "new",
+  "order": 0,
+  "external": false,
+  "zh": "聊天记录默认采用 Claude Code Desktop 排版，表格只保留行间分隔线，短代码块随内容收窄。在「外观」的「聊天记录样式」中可切换到 Claude Classic 或 DSH 原生，保留已有字体和字号。",
+  "en": "Chats now use the Claude Code Desktop layout by default, with horizontal table dividers and code blocks that fit short snippets. Switch to Claude Classic or DSH native under Appearance → Chat history style without changing your fonts or text size."
+}

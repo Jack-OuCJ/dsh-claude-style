@@ -4,6 +4,7 @@ import { conversationScroller } from '@dsh-claude-style/engine/chat-dom'
 import { rendered } from '@dsh-claude-style/engine/dom'
 import { requestFrame } from '@dsh-claude-style/engine/frame'
 import { INTERFACE_FONT_SIZE_ATTR } from '../../constants'
+import { readPrefs, subscribePrefs } from '../../core/prefs'
 import { createRowHeightCache, rowHeightKey } from './row-heights'
 
 /**
@@ -25,8 +26,8 @@ import { createRowHeightCache, rowHeightKey } from './row-heights'
  * it before the page lays anything out, and the stylesheet skips it from the
  * first frame. Without that, a switch lays every row of a long transcript out
  * only to skip it afterwards, which is the expensive half of the switch. A
- * height holds only for the layout it was taken at, so a change of the column's
- * width or of the interface text's size drops every one of them.
+ * height holds only for the layout it was taken at, so a change of column
+ * width, interface text size or chat style drops every one of them (D90).
  *
  * A row under a `hidden` element (a folded process group's body, a folded
  * turn's members) has no layout to remember, so it carries no mark: one marked
@@ -288,9 +289,17 @@ export function install() {
   // Register beforePaint cached-height stamping ahead of onArrivals so small synchronous batches skip re-measuring cached rows.
   const stopCachedArrivals = subscribeMutations(document.body, { subtree: true, childList: true, beforePaint: true }, onCachedArrivals)
   const stopArrivals = subscribeMutations(document.body, { subtree: true, childList: true }, onArrivals)
+  // A style change can rewrap every row without changing the column width (D90).
+  let chatStyle = readPrefs().chatStyle
+  const stopPrefs = subscribePrefs(next => {
+    if (next.chatStyle === chatStyle) return
+    chatStyle = next.chatStyle
+    relayAll()
+  })
   collect()
 
   return () => {
+    stopPrefs()
     stopHidden()
     stopArrivals()
     stopCachedArrivals()

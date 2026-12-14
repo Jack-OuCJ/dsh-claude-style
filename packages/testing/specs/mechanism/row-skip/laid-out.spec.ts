@@ -10,7 +10,8 @@
  */
 import { expect, test, vi } from 'vitest'
 import { CHAT_GROUP_PART_ATTRIBUTE, CHAT_NODE_KEY_ATTRIBUTE, CONVERSATION_SCROLL_SELECTOR, CONVERSATION_SESSION_ATTRIBUTE, FLOW_KIND_ATTRIBUTE, ASSISTANT_STEP_KIND, TURN_PROCESS_MEMBER_ATTRIBUTE, TURN_PROCESS_ROW_KIND } from '@dsh-claude-style/contracts/dom'
-import { installRowSkip, WIDTH_SETTLE_MS } from '@dsh-claude-style/client/mechanisms'
+import { clampPrefs } from '@dsh-claude-style/contracts/prefs'
+import { adoptPrefs, CHAT_STYLE_ATTR, clearPrefsAttributes, installRowSkip, WIDTH_SETTLE_MS } from '@dsh-claude-style/client/mechanisms'
 import { cleanupWith, frames } from '../../fixtures/teardown'
 import { attach } from '../../fixtures/host-markup'
 import { surfaceAttribute } from '../../fixtures/surface'
@@ -80,16 +81,52 @@ test('a row arriving later waits for a layout of its own', async () => {
   expect(late.hasAttribute(LAID_OUT)).toBe(true)
 })
 
-test('switching between sessions with the same assistant key keeps each reply at its own height', async () => {
-  function mountReply(sessionId: string, height: number) {
-    const { scroller, rows: [row] } = conversation(1)
-    scroller.setAttribute(CONVERSATION_SESSION_ATTRIBUTE, sessionId)
-    row.setAttribute(CHAT_NODE_KEY_ATTRIBUTE, '14:assistant-step5:3')
-    row.setAttribute(CHAT_GROUP_PART_ATTRIBUTE, 'response')
-    row.style.height = `${height}px`
-    return { scroller, row }
-  }
+function mountReply(sessionId: string, height: number) {
+  const { scroller, rows: [row] } = conversation(1)
+  scroller.setAttribute(CONVERSATION_SESSION_ATTRIBUTE, sessionId)
+  row.setAttribute(CHAT_NODE_KEY_ATTRIBUTE, '14:assistant-step5:3')
+  row.setAttribute(CHAT_GROUP_PART_ATTRIBUTE, 'response')
+  row.style.height = `${height}px`
+  return { scroller, row }
+}
 
+test('changing chat style remeasures mounted replies and discards heights kept for other sessions', async () => {
+  installed()
+  cleanupWith(() => {
+    adoptPrefs(clampPrefs({}))
+    clearPrefsAttributes()
+  })
+  adoptPrefs(clampPrefs({}))
+  expect(document.body.getAttribute(CHAT_STYLE_ATTR)).toBe('desktop')
+  const first = mountReply('first', 132)
+  await frames(3)
+  first.scroller.remove()
+  const second = mountReply('second', 96)
+  await frames(3)
+  expect(second.row.hasAttribute(LAID_OUT)).toBe(true)
+
+  adoptPrefs(clampPrefs({ chatStyle: 'classic' }))
+  expect(document.body.getAttribute(CHAT_STYLE_ATTR)).toBe('classic')
+  expect(second.row.hasAttribute(LAID_OUT)).toBe(false)
+  second.row.style.height = '156px'
+  await frames(3)
+  second.scroller.remove()
+  const returned = mountReply('first', 180)
+  await Promise.resolve()
+  expect(returned.row.hasAttribute(LAID_OUT)).toBe(false)
+  returned.scroller.remove()
+  const measured = mountReply('second', 156)
+  await Promise.resolve()
+  expect(measured.row.style.containIntrinsicSize).toBe('auto 156px')
+
+  adoptPrefs(clampPrefs({ chatStyle: 'classic', palette: 'host' }))
+  expect(measured.row.hasAttribute(LAID_OUT)).toBe(true)
+  adoptPrefs(clampPrefs({ chatStyle: 'host', palette: 'host' }))
+  expect(document.body.getAttribute(CHAT_STYLE_ATTR)).toBe('host')
+  expect(measured.row.style.containIntrinsicSize).toBe('')
+})
+
+test('switching between sessions with the same assistant key keeps each reply at its own height', async () => {
   const first = mountReply('first', 132)
   installed()
   await frames(3)

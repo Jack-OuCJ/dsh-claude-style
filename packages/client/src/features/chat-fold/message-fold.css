@@ -1,5 +1,14 @@
+/* The submission echo and the settled message share this bubble (D3, D95),
+   so the flight measures the same box the reader sees when it lands. */
+body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow] [data-message-bubble] {
+  box-sizing: border-box;
+  padding: 12px 16px;
+  border-radius: 12px;
+  line-height: 1.4;
+}
+
 /* message-fold.ts reads these tokens for its threshold so measurement and clamping agree.
-   Rules apply only while the feature owns the page (D74). */
+   Fold rules apply only while the feature owns the page (D74). */
 
 body[data-dsh-claude-style][data-dsh-claude-chat-fold] {
   --dsh-claude-message-fold-cap: 320px;
