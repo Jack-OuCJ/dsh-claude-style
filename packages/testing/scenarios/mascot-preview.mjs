@@ -17,6 +17,20 @@ async function play(page, preview, button) {
   return frame.evaluate(element => element.contentDocument.images[0].currentSrc)
 }
 
+async function thinkingLoop(page, preview, pause) {
+  const frame = await preview.getByTitle(copy['action-thinking'].zh, { exact: true }).elementHandle()
+  // Pause after the opening and follow playback across a loop boundary (D92).
+  const loop = await page.waitForFunction(element => element.contentDocument.images[0].getAnimations().find(animation =>
+    animation.playState === 'running' && animation.effect.getTiming().iterations === Infinity), frame)
+  await pause.click()
+  await page.waitForFunction(animation => animation.playState === 'paused' && !animation.pending, loop)
+  const iteration = await loop.evaluate(animation => animation.effect.getComputedTiming().currentIteration)
+  await preview.getByRole('button', { name: copy.mascotPlay.zh, exact: true }).click()
+  await page.waitForFunction(({ loop, iteration }) => loop.playState === 'running'
+    && loop.effect.getComputedTiming().currentIteration > iteration, { loop, iteration })
+  return loop.evaluate(animation => animation.effect.getKeyframes().every(frame => !new DOMMatrixReadOnly(frame.transform).isIdentity))
+}
+
 export function mascotPreviewScenario({ check }) {
   return {
     script: 'greeting',
@@ -30,16 +44,19 @@ export function mascotPreviewScenario({ check }) {
       await page.getByRole('button', { name: copy.mascotPreview.zh, exact: true }).click()
       const preview = page.getByRole('dialog', { name: copy.mascotPreviewTitle.zh })
       const actions = preview.getByRole('group')
+      const pause = preview.getByRole('button', { name: copy.mascotPause.zh, exact: true })
       const expected = readdirSync(directory).filter(file => file.endsWith('.png'))
       const mismatches = []
+      let holdsChin = false
       for (const file of expected) {
         const label = copy[`action-${file.slice(0, -4)}`].zh
         const source = await play(page, preview, actions.getByRole('button', { name: label, exact: true }))
         const bytes = await (await page.request.get(source)).body()
         const pressed = await actions.getByRole('button', { pressed: true }).innerText()
         if (pressed !== label || !bytes.equals(readFileSync(new URL(file, directory)))) mismatches.push(label)
+        if (file === 'thinking.png') holdsChin = await thinkingLoop(page, preview, pause)
       }
-      await preview.getByRole('button', { name: copy.mascotPause.zh, exact: true }).click()
+      await pause.click()
       const frame = await preview.locator('iframe').elementHandle()
       await page.waitForFunction(element => element.contentDocument.images[0].getAnimations()[0].playState === 'paused', frame)
       await play(page, preview, actions.getByRole('button', { pressed: true }))
@@ -47,6 +64,7 @@ export function mascotPreviewScenario({ check }) {
       await preview.waitFor({ state: 'detached' })
       return [
         check('每个动作播放对应的图集', mismatches.length === 0, `${expected.length} 项，异常 ${JSON.stringify(mismatches)}`),
+        check('思考预览持续托腮，暂停后可继续播放', holdsChin, copy['action-thinking'].zh),
         check('关闭预览后保留原来的吉祥物', await selected.getAttribute('aria-label') === initial, initial),
         check('控制台没有异常', session.problems.length === 0, session.problems.slice(0, 3).join(' | ')),
       ]

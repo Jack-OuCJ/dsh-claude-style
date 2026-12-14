@@ -80,9 +80,11 @@ export default spec({ page: 'automode-hero' }, ({ test }) => {
       if (motion === 'full') {
         t.expectThat.equal(dx > 0 && dy < 0 && [dx, dy].every(Number.isInteger), true, 'the whole mascot lifts and follows in whole pixels')
       } else t.expectThat.equal([dx, dy], origin, 'reduced motion leaves the container in place')
-      const looping = await t.page.locator(strip).evaluate(node => node.getAnimations().some(animation =>
-        animation.playState === 'running' && animation.effect.getTiming().iterations === Infinity))
-      t.expectThat.equal(looping, true, 'the hanging pose loops while the pointer stays down')
+      // The first swing enters once before the sustained part repeats.
+      await t.page.waitForFunction(selector => document.querySelector(selector).getAnimations().some(animation => {
+        const timing = animation.effect.getComputedTiming()
+        return animation.playState === 'running' && timing.iterations === Infinity && timing.currentIteration > 0
+      }), strip, { timeout: 10000 })
       await t.page.mouse.up()
       const expected = motion === 'full' ? ['drag-lift', 'drag', 'drag-land', 'idle'] : ['drag', 'idle']
       t.expectThat.equal(await throughIdle(), expected, 'only full motion adds a lift and landing, and releasing never pokes')

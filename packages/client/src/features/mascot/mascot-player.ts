@@ -1,6 +1,7 @@
 import { COMPOSER_STACK, conversationSessionId, findComposerCard, findComposerSeat, findConversationSession, findHeroRoot } from '@dsh-claude-style/engine/host'
 import { motionReduced } from '../../core/prefs'
 import { MASCOT_STANDING_ATTR } from '../../constants'
+import { playActionCycle, poseKeyframes } from './action-cycle'
 import { beginMascotExit, createMascotDrag, mascotDragTarget, pokeSeekMs } from './claude-girl-motion'
 import { createMascotBubble } from './mascot-bubble'
 import { createMascotSignals } from './mascot-signals'
@@ -308,6 +309,12 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
       return
     }
     strip.style.transform = ''
+    // A held drag remains a manual reaction even when motion is reduced.
+    // Use the same pose range if the motion preference changes mid-press.
+    if (claudeGirl && mode === 'loop') {
+      stage.animation = playActionCycle(strip, key, frame => frameOffset(sheet, frame))
+      if (stage.animation !== null) return
+    }
     const keyframes: Keyframe[] = []
     let duration: number
     if (sheet.durs === undefined) {
@@ -343,15 +350,16 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
 
   /** Read the frame actually on screen, even after a background tab was throttled. */
   function exitLoop(strip: HTMLElement, current: NonNullable<typeof stage.current>, next: MascotPick, now: number) {
-    const frames = beginMascotExit(current, next, now, Number(stage.animation?.currentTime ?? 0))
+    const repeating = stage.animation?.effect?.getTiming().iterations === Infinity
+    const frames = beginMascotExit(current, next, now, Number(stage.animation?.currentTime ?? 0), repeating)
     if (frames === null) return
     const sheet = SHEETS[current.key]
     const last = frames[frames.length - 1]
     stage.animation?.cancel()
     strip.style.transform = frameOffset(sheet, last.frame)
-    stage.animation = last.at === 0 ? null : strip.animate(frames.map(({ frame, at }) => ({
-      offset: at / last.at, transform: frameOffset(sheet, frame), easing: 'steps(1)',
-    })), { duration: last.at, fill: 'both' })
+    stage.animation = last.at === 0 ? null : strip.animate(poseKeyframes(frames, frame => frameOffset(sheet, frame)), {
+      duration: last.at, fill: 'both',
+    })
   }
 
   function reduceMotion(strip: HTMLElement) {
@@ -424,7 +432,7 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
       } else if (!still() && stage.animation === null) {
         play(strip, stage.current.key, stage.current.mode)
         const playing = stage.animation as Animation | null
-        if (playing !== null && stage.current.mode === 'loop') {
+        if (playing?.effect?.getTiming().iterations === Infinity) {
           playing.currentTime = (now - stage.current.start) % playMs(stage.current.key)
         }
       }
@@ -472,7 +480,8 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
 
   /** Capture the repeat at contact: the previous poke may finish during decode. */
   function react(key: string, mode: PlayMode) {
-    const seekMs = enhanced() ? pokeSeekMs(stage, key, Date.now()) : 0
+    // Reactions start on the first moving drawing; their idle lead-in is for preview replay.
+    const seekMs = enhanced() && mode === 'once' ? pokeSeekMs(stage, key, Date.now()) || SHEETS[key].durs![0] : 0
     stage.reaction = { key, mode, fresh: true, seekMs }
     step()
   }
