@@ -1,18 +1,20 @@
-/* RunningStatus (D3, D43): the flow has no row gap. Its last item owns
-   the 12px margin, the content's 4px margin and the font-adjusted line.
-   A holding row occupies this same seat. CSS zoom scales the column once. */
-body[data-dsh-claude-style] [data-chat-flow][data-dsh-claude-wait-arrival="reserve"]::after {
-  content: "";
-  flex: none;
-  height: calc(12px + 4px + 28px + var(--dsh-content-font-delta, 0px));
+/* Keep the live region mounted without committing its height or the host's
+   row gap before its turn. Only the local send's records are staged (D43). */
+body[data-dsh-claude-style] [data-chat-flow][data-dsh-claude-wait-arrival="message"] [data-chat-running],
+body[data-dsh-claude-style] [data-chat-flow][data-dsh-claude-wait-arrival="records"] [data-chat-running],
+body[data-dsh-claude-style] [data-chat-flow] [data-dsh-claude-context-pending] {
+  height: 0;
+  min-height: 0;
+  /* The host's adjacent-row gap selectors carry different specificity by
+     layout (D114). Hold their gap at zero throughout the pending state. */
+  animation: dsh-claude-no-arrival-gap forwards;
+  overflow: clip;
+  opacity: 0;
   pointer-events: none;
 }
 
-/* The whole pin, including its canvas and mask, stays transparent while the
-   message passes through it. The host's status remains in the accessibility tree. */
-body[data-dsh-claude-style] [data-dsh-claude-wait-arrival] [data-chat-running] {
-  opacity: 0;
-  pointer-events: none;
+@keyframes dsh-claude-no-arrival-gap {
+  from, to { margin-block-start: 0; }
 }
 
 /* The host draws the live turn's row as the flow's LAST row, where every burst

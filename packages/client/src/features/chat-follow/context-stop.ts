@@ -1,25 +1,16 @@
-import { CONTEXT_ROW_KIND, FLOW_KIND_ATTRIBUTE, PROCESS_ACTIVITY_SELECTOR, PROCESS_BODY_SELECTOR, PROCESS_CONTENT_SELECTOR, PROCESS_EXPANDED_MODE_ATTRIBUTE, PROCESS_GROUP_SELECTOR, TURN_PROCESS_ROW_KIND, TURN_TAIL_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { PROCESS_ACTIVITY_SELECTOR, PROCESS_BODY_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { liveContext, processHeading, processTail, stoppedContext } from '../../shared/context-records'
 import { inPagePixels } from '../../shared/page-zoom'
-
-function onlyContext(content: Element) {
-  if (!content.childElementCount) return false
-  for (const row of content.children) {
-    if (row.getAttribute(FLOW_KIND_ATTRIBUTE) !== CONTEXT_ROW_KIND) return false
-  }
-  return true
-}
 
 // A stopped turn keeps the same open context list. Two headings take space
 // above it while the waiting row leaves below it. Only their difference moves
 // the scroll pin; the list itself needs the full change above it (D95).
 function liveRecords(running: HTMLElement | undefined) {
-  const group = running?.previousElementSibling
-  if (!group?.matches(PROCESS_GROUP_SELECTOR) || !group.hasAttribute(PROCESS_EXPANDED_MODE_ATTRIBUTE)) return null
-  const heading = group.previousElementSibling
-  if (heading?.getAttribute(FLOW_KIND_ATTRIBUTE) !== TURN_PROCESS_ROW_KIND) return null
+  const records = liveContext(running?.previousElementSibling)
+  if (!records) return null
+  const { group, heading, content } = records
   const body = group.querySelector<HTMLElement>(PROCESS_BODY_SELECTOR)
-  const content = body?.querySelector(PROCESS_CONTENT_SELECTOR)
-  if (!body || !content || !onlyContext(content)) return null
+  if (!body) return null
   // Measure relative to the row before both headings, so scroll and any
   // in-flight translation of the column cancel from the measurement.
   const anchor = heading.previousElementSibling
@@ -30,43 +21,54 @@ function liveRecords(running: HTMLElement | undefined) {
 
 export function createContextStop() {
   let live: ReturnType<typeof liveRecords> = null
+  let bare: Element | null = null
   let animations: Animation[] = []
   const cancel = () => {
     for (const animation of animations) animation.cancel()
     animations = []
   }
+  const play = (effects: Animation[]) => {
+    cancel()
+    animations = effects
+    effects[0].onfinish = () => { if (animations === effects) cancel() }
+  }
   return {
     cancel,
+    retained: () => processTail(bare) !== null || stoppedContext(live?.group) !== null,
     reset() {
       cancel()
-      live = null
+      live = bare = null
     },
     // Read on the column's existing size subscription, after the host pin.
     measure(running: HTMLElement | undefined) {
       const previous = live
+      const empty = bare
       live = liveRecords(running)
+      bare = processHeading(running?.previousElementSibling)
+      // With no injections the heading itself replaces the wait. An answer
+      // or a tool between it and the tail keeps its ordinary stream timing.
+      if (!running && empty?.isConnected && processTail(empty)) {
+        return (timing: KeyframeAnimationOptions) => play([empty.animate([{ opacity: 0 }, { opacity: 1 }], timing)])
+      }
       if (!previous || live !== null) return null
       const { group, heading, body, content, anchor, before, gap } = previous
       // A final tool row or answer can arrive in the same commit as the tail.
-      if (!content.isConnected || body.hidden || group.hasAttribute(PROCESS_EXPANDED_MODE_ATTRIBUTE)
-        || group.previousElementSibling !== heading || heading.previousElementSibling !== anchor
-        || !group.nextElementSibling?.matches(TURN_TAIL_SELECTOR) || !onlyContext(content)) return null
+      const stopped = stoppedContext(group)
+      if (!stopped || body.hidden || stopped.content !== content || stopped.heading !== heading
+        || heading.previousElementSibling !== anchor) return null
       const summary = group.querySelector(PROCESS_ACTIVITY_SELECTOR)
       const shift = gap() - before
       if (!summary || shift <= 0) return null
       return (timing: KeyframeAnimationOptions) => {
-        cancel()
         // Reveal each title only as the moving records clear its text.
         const reveal = (node: Element, offset: number) => node.animate([
           { opacity: 0 }, { opacity: 0, offset }, { opacity: 1 },
         ], timing)
-        animations = [
+        play([
           body.animate([{ transform: `translateY(${-shift}px)` }, { transform: 'translateY(0px)' }], timing),
           reveal(heading, 0.6),
           reveal(summary, 0.9),
-        ]
-        const records = animations[0]
-        records.onfinish = () => { if (animations[0] === records) cancel() }
+        ])
       }
     },
   }

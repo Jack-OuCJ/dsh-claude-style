@@ -1,6 +1,7 @@
 {
   "note": "Every `!important` declaration verified by the importance scenario, keyed by `selector|property` with its recorded cascade opponents (D9). Regenerate with `DSH_IMPORTANCE_LEDGER=write node packages/testing/e2e.mjs --scenario importance`.",
   "entries": {
+    "body[data-dsh-claude-style][data-dsh-claude-process-column] [data-step-process-content] [data-variant=think] [data-disclosure-row]:hover>:first-child>span|opacity": {"verdict":"third-party"},
     "body[data-dsh-claude-style] [data-dsh-claude-part~=table-scroll] thead th,body[data-dsh-claude-style] [data-dsh-claude-part~=table-scroll] thead td|background": {"verdict":"unmatched"},
     "body[data-dsh-claude-style][data-ds-dark-theme] [data-dsh-claude-part~=table-scroll] thead th,body[data-dsh-claude-style][data-ds-dark-theme] [data-dsh-claude-part~=table-scroll] thead td|background": {"verdict":"unmatched"},
     "body[data-dsh-claude-style] [data-dsh-claude-part~=table-scroll]|padding-left": {"verdict":"unmatched"},

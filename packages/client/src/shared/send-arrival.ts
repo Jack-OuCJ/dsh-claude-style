@@ -1,4 +1,4 @@
-import { CHAT_RUNNING_HOLDING_ATTRIBUTE, CHAT_RUNNING_SELECTOR, CHAT_TURN_ATTRIBUTE, FOLLOWING_TAIL_SELECTOR, SUBMISSION_ECHO_SELECTOR, TURN_ERROR_SELECTOR, TURN_TAIL_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { CHAT_RUNNING_HOLDING_ATTRIBUTE, CHAT_RUNNING_SELECTOR, CHAT_TURN_ATTRIBUTE, SUBMISSION_ECHO_SELECTOR, TURN_ERROR_SELECTOR, TURN_TAIL_SELECTOR } from '@dsh-claude-style/contracts/dom'
 import { subscribeMutations } from '@dsh-claude-style/engine/bus'
 import { conversationColumn, conversationScroller } from '@dsh-claude-style/engine/chat-dom'
 import { conversationSession, findChatTarget, inCurrentConversation, observeSession, readTurnActivity } from '@dsh-claude-style/engine/host'
@@ -8,6 +8,7 @@ import { READER_HOLD_ATTR } from '../constants'
 import { motionReduced, readPrefs, subscribePrefs } from '../core/prefs'
 import { observeSendPress, CHAT_ORIGIN_TTL_MS } from './send-press'
 import { CHAT_HANDOVER_WAIT_MS, currentRow, lastUserRow } from './send-rows'
+import { messageContext } from './context-records'
 
 interface Arrival {
   sequence: number
@@ -19,13 +20,16 @@ interface Arrival {
   flow: HTMLElement | null
   running: HTMLElement | null
   answered: boolean
-  fading?: boolean
+  ended?: boolean
+  landing?: boolean
+  ready?: boolean
 }
 
 interface Presentation {
   moving(): boolean
-  hold(flow: HTMLElement, reserve: boolean): void
-  reveal(row: HTMLElement, done: () => void): void
+  hold(flow: HTMLElement, group: HTMLElement | null, row: HTMLElement | null, answered: boolean): 'ready' | 'pending' | 'done' | 'handover'
+  holdStop(): boolean
+  advance(row: HTMLElement, done: () => void): void
   clear(): void
 }
 
@@ -50,11 +54,6 @@ export function observeSendArrival(ctx: HostContext, view: Presentation) {
     view.clear()
   }
 
-  function reveal(send: Arrival, row: HTMLElement) {
-    send.fading = true
-    view.reveal(row, () => { if (active === send) clear() })
-  }
-
   function checkPosition(send: Arrival) {
     if (cancelFrame !== undefined) return
     let moving = false
@@ -63,17 +62,22 @@ export function observeSendArrival(ctx: HostContext, view: Presentation) {
       write() {
         cancelFrame = undefined
         if (active?.sequence !== send.sequence) return
-        if (!send.message?.isConnected || !send.running?.isConnected) return
+        if (send.landing) return moving ? checkPosition(send) : clear()
+        if (!send.ready || send.ended || !send.message?.isConnected || !send.running?.isConnected) return
         if (moving) return checkPosition(send)
-        // A fast answer owns its ordinary streaming status without an entrance.
-        if (send.answered) return clear()
-        reveal(send, send.running)
+        view.advance(send.running, () => sync(send))
       },
     })
   }
 
+  function finish(send: Arrival) {
+    if (send.answered || !view.holdStop()) return clear()
+    send.landing = true
+    checkPosition(send)
+  }
+
   function sync(send: Arrival) {
-    if (active !== send || send.session === null) return
+    if (active !== send || send.session === null || send.landing) return
     const flow = conversationColumn()
     if (flow === null || !inCurrentConversation(flow)) return
     const target = findChatTarget(ctx, send.session)
@@ -82,22 +86,18 @@ export function observeSendArrival(ctx: HostContext, view: Presentation) {
     if (latest !== undefined && latest !== send.priorTurn) {
       send.turn ??= latest
       const turn = snapshot?.timeline.turns.get(send.turn)
-      if (latest !== send.turn || turn?.end !== undefined) return clear()
+      if (latest !== send.turn) return clear()
       if (snapshot && turn) {
+        // The snapshot can lead React by a frame. Keep a pending status out
+        // of layout until its DOM replacement has actually arrived (D43).
+        send.ended = turn.end !== undefined
         const activity = readTurnActivity(snapshot, turn)
-        if (activity?.kind === 'assistant' && activity.newest === 'text') send.answered = true
-        if (send.answered && send.running === null) return clear()
+        send.answered = activity?.kind === 'assistant' && activity.newest === 'text'
       }
     }
     const row = flow.querySelector<HTMLElement>(CHAT_RUNNING_SELECTOR)
-    if (row?.hasAttribute(CHAT_RUNNING_HOLDING_ATTRIBUTE)) return clear()
-    if (send.fading) {
-      if (row !== null && row !== send.running) {
-        send.running = row
-        reveal(send, row)
-      }
-      return
-    }
+    if (row?.hasAttribute(CHAT_RUNNING_HOLDING_ATTRIBUTE)) send.ended = true
+    if (send.ended && row === null) return finish(send)
     if (stopTarget === undefined && target !== null) stopTarget = target.subscribe(() => sync(send))
     if (!send.message?.isConnected) {
       const row = currentRow(send.previous)
@@ -120,12 +120,18 @@ export function observeSendArrival(ctx: HostContext, view: Presentation) {
     }
     if (send.turn !== undefined) {
       const turn = `[${CHAT_TURN_ATTRIBUTE}="${send.turn}"]`
-      if (flow.querySelector(`${TURN_TAIL_SELECTOR}${turn}, ${TURN_ERROR_SELECTOR}${turn}`)) return clear()
+      if (flow.querySelector(`${TURN_TAIL_SELECTOR}${turn}, ${TURN_ERROR_SELECTOR}${turn}`)) return finish(send)
     }
-    if (send.running !== null && row === null && send.turn === undefined) return clear()
+    if (send.running !== null && row === null && send.turn === undefined) return finish(send)
     send.running = row
-    view.hold(flow, row === null && !send.answered && flow.closest(FOLLOWING_TAIL_SELECTOR) !== null)
-    if (row !== null) checkPosition(send)
+    const action = view.hold(flow, messageContext(send.message), row, send.answered)
+    if (action === 'done') return clear()
+    if (action === 'handover') {
+      send.landing = true
+      return checkPosition(send)
+    }
+    send.ready = action === 'ready'
+    if (send.ready && row !== null && !send.ended) checkPosition(send)
   }
 
   const enabled = () => !motionReduced() && (readPrefs().chatAnimations || readPrefs().chatSend)
