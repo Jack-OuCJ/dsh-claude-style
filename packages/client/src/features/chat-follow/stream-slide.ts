@@ -3,7 +3,7 @@ import { observeMarker, observeMatches, observeSize } from '@dsh-claude-style/en
 import { requestFrame } from '@dsh-claude-style/engine/frame'
 import { conversationColumn } from '@dsh-claude-style/engine/chat-dom'
 import { readerScrollPosition, readerScrollRevision, SCROLL_EASE_LEAD_PX, submissionArrivedWithin, writeScroll } from '@dsh-claude-style/engine/scroll-owner'
-import { FOLLOW_HOLD_ATTR } from '../../constants'
+import { FOLLOW_HOLD_ATTR, WAIT_ARRIVAL_ATTR, WAIT_STAGE } from '../../constants'
 import { motionReduced } from '../../core/prefs'
 import { motionEase, motionEaseAt, motionMs } from '../../shared/motion'
 import { createContextStop } from './context-stop'
@@ -44,6 +44,8 @@ export interface StreamSlide {
   sync(): void
   /** End the running slide where it is, before its offset outlives the state it was measured in. */
   stop(): void
+  /** Carry a retained list's last offset through the stop commit (D95). */
+  endTurn(): void
   /** Read in the shared frame, before this frame's size delivery (D40). */
   isMoving(): boolean
   /** Keep or drop the door's hold mark for the height change now in flight. */
@@ -103,7 +105,7 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
    * time the arrival before it glides until (startDuration). A slide that holds
    * its distance first (holdForEcho) spends `holdMs` of its duration standing.
    */
-  let glide: { column: Animation, counters: Animation[], syncPin(): void, from: number, duration: number, holdMs: number, arrival: boolean, arrivalEnds: number } | null = null
+  let glide: { column: Animation, counters: Animation[], syncPin(): void, staged: boolean, from: number, duration: number, holdMs: number, arrival: boolean, arrivalEnds: number } | null = null
   /** The column the hold mark (FOLLOW_HOLD_ATTR) is on, or null while no door holds it. */
   let heldColumn: HTMLElement | null = null
 
@@ -141,8 +143,9 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     return runningMarks.all().some((mark) => flow.contains(mark) && mark.matches(selector))
   }
 
-  /** A context-only stop grows the tail after the running mark has gone (D95). */
-  const slideWanted = (flow: HTMLElement, stopping: boolean) => {
+  /** A late list can arrive after the send window; the stopped titles arrive
+   * after the host removes the running mark (D95). */
+  const slideWanted = (flow: HTMLElement, records: boolean) => {
     // The reader's animation choice means "no animation": nothing to slide.
     if (motionReduced()) return false
     // The reader's own message arriving grows the tail in several commits
@@ -152,7 +155,7 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     // like a streamed piece and the transcript glides up in one direction. The
     // entrance reads the row's box with the offset included (send-flight.ts's
     // measureFlight), so a flight keeps landing on the row.
-    if (!stopping && !submissionEntering() && !streaming()) return false
+    if (!records && !submissionEntering() && !streaming()) return false
     if (readerAway()) return false
     if (foldBusy()) return false
     // The host's own mark that it follows the end, an attribute read: without
@@ -257,14 +260,17 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
    * compositor (D95), so a new growth restarts from the distance still carried
    * — up to the longest stretch a slide carries, so a burst is glided as far as
    * that and no farther. Its length follows the pace the pieces arrive at, so
-   * the distance carried never outgrows one piece. The live turn's row is pinned
-   * to the scroller's bottom (chat-wait.css) and would ride the column's offset,
-   * so it gets the same slide reversed, started in the same frame: the two
-   * cancel and it stands.
+   * the distance carried never outgrows one piece. The waiting line enters
+   * with the column. After its entrance, the reverse slide keeps it pinned.
    */
   const startSlide = (flow: HTMLElement, scroller: Element | null, grew: number, arrival: boolean) => {
     const from = Math.min(SCROLL_EASE_LEAD_PX, slideCarried() + grew)
-    const { duration, arrivalEnds } = startDuration(arrival)
+    const phase = flow.getAttribute(WAIT_ARRIVAL_ATTR)
+    const { duration, arrivalEnds } = phase === WAIT_STAGE.waiting
+      ? { duration: motionMs('--dsh-claude-duration-move'), arrivalEnds: 0 }
+      : phase === WAIT_STAGE.message && arrival && !streaming(STREAMING_SELECTOR)
+        ? { duration: motionMs('--dsh-claude-duration-enter'), arrivalEnds: 0 }
+        : startDuration(arrival)
     animateSlide(flow, scroller, { from, duration, holdMs: 0, arrival, arrivalEnds })
   }
 
@@ -290,11 +296,12 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     const columnSlide = flow.animate(frames(from), timing)
     const counter = (element: HTMLElement) => element.animate(frames(-from), timing)
     const counters = headers.map(counter)
-    // The live row can replace an equal-height reservation without another
-    // resize. Join the current slide's timeline without restarting it (D95).
+    // The waiting row travels with the column on its own entrance. Once
+    // visible it stands still through later growth, including late records.
+    const phase = flow.getAttribute(WAIT_ARRIVAL_ATTR)
     let pinned: HTMLElement | undefined
     const syncPin = () => {
-      const row = runningRow(flow)
+      const row = phase === WAIT_STAGE.waiting ? undefined : runningRow(flow)
       if (row === pinned) return
       if (pinned !== undefined) counters.pop()?.cancel()
       pinned = row
@@ -304,7 +311,7 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
       counters.push(pin)
     }
     syncPin()
-    const running = { column: columnSlide, counters, syncPin, ...slide }
+    const running = { column: columnSlide, counters, syncPin, staged: phase !== null && slide.arrival, ...slide }
     columnSlide.onfinish = columnSlide.oncancel = () => {
       if (glide === running) stopSlide()
     }
@@ -556,11 +563,12 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
       }
       return
     }
-    if (!slideWanted(flow, settle !== null)) return
-    if (settle) {
-      awaitingFirstPiece = false
+    const late = flow.getAttribute(WAIT_ARRIVAL_ATTR) === WAIT_STAGE.late
+    if (!slideWanted(flow, settle !== null || late)) return
+    if (settle || late) {
+      if (settle) awaitingFirstPiece = false
       if (moved > 0) startSlide(flow, scroller, moved, true)
-      settle({ duration: motionMs('--dsh-claude-duration-slide'), easing: motionEase(GLIDE_TOKEN) })
+      settle?.({ duration: motionMs('--dsh-claude-duration-slide'), easing: motionEase(GLIDE_TOKEN) })
       return
     }
     // A sent draft can shrink the composer by more than its echo adds in the
@@ -580,6 +588,12 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
 
   return {
     sync,
+    endTurn() {
+      // Pending records are still at zero height, so their insertion may
+      // have produced no size report. Carry the active entrance through
+      // that commit even if the phase mark has already been cleared.
+      if (!glide?.staged && !contextStop.retained()) stopSlide()
+    },
     stop() {
       stopSlide()
       contextStop.cancel()

@@ -103,7 +103,7 @@ test('an equal-height status replacement joins the current arrival and its cance
 
 // DSH retains the same records, adds both headings and removes the waiting
 // row. The pin only moves by the net growth, unlike the records themselves.
-async function stopWithRecords(entering: boolean, options: { finalKind?: string, following?: boolean } = {}) {
+async function stopWithRecords(entering: boolean, options: { finalKind?: string, following?: boolean, empty?: boolean } = {}) {
   const { following = true, finalKind } = options
   const page = conversation({ entering: () => entering })
   const heading = document.createElement('div')
@@ -125,9 +125,11 @@ async function stopWithRecords(entering: boolean, options: { finalKind?: string,
   const status = hostElement(CHAT_RUNNING_SELECTOR)
   status.style.height = '40px'
   page.column.append(heading, group, status)
+  if (options.empty) group.remove()
   if (following) page.pin()
   else page.column.parentElement!.removeAttribute(hostAttribute(FOLLOWING_TAIL_SELECTOR))
   await frames(3)
+  const waitHeight = status.offsetHeight
   heading.style.height = '48px'
   summary.style.cssText = 'display:block;height:18px'
   summary.hidden = false
@@ -141,7 +143,7 @@ async function stopWithRecords(entering: boolean, options: { finalKind?: string,
   status.replaceWith(hostElement(TURN_TAIL_SELECTOR))
   if (following) page.pin()
   await frames(1)
-  return { ...page, body, heading, summary }
+  return { ...page, body, heading, summary, waitHeight }
 }
 
 for (const entering of [true, false]) {
@@ -156,6 +158,12 @@ for (const entering of [true, false]) {
     expect(column.getAnimations({ subtree: true })).toHaveLength(0)
   })
 }
+
+test('the stop heading replaces a settled wait smoothly even without records', async () => {
+  const { column, heading, waitHeight } = await stopWithRecords(false, { empty: true })
+  expect(slideOf(column)).toEqual({ from: heading.offsetHeight - waitHeight, duration: SLIDE_MS })
+  expect(heading.getAnimations()).toHaveLength(1)
+})
 
 for (const finalKind of [TOOL_CALL_KIND, ASSISTANT_STEP_KIND]) {
   test(`a final ${finalKind} arriving with the tail keeps its own motion`, async () => {

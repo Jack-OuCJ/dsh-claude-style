@@ -111,6 +111,7 @@ async function startSampler(page) {
         mascot: document.querySelector(host.mascot)?.getBoundingClientRect().bottom ?? null,
         running: column.querySelector(host.running) !== null,
         live: running !== null,
+        seat: running ? running.getBoundingClientRect().height + parseFloat(getComputedStyle(running).marginTop) : 0,
         wait: waitPaint(running, input),
         echo: candidates.some((row) => row.matches(host.echo)),
         user: candidates.some((row) => row.matches(host.userRow)),
@@ -251,18 +252,28 @@ function waitChecks(check, name, mode, frames) {
   const entered = silent.findIndex((frame) => frame.exposed > 0 || frame.flight > 0)
   const broken = silent.find((frame, index) => index >= entered &&
     (frame.masked || (frame.exposed > 0) === (frame.flight > 0)))
-  const moving = (frame) => frame.sliding || frame.growing || frame.ghost || Math.abs(frame.offset) > DOWN_PX
-  const overlap = shown.find((frame) => moving(frame) || frame.exposed === 0)
-  const settled = silent.findLastIndex(moving)
+  const opening = silent.findIndex((frame) => frame.seat > 0)
+  const bubbleMoving = (frame) => frame.growing || frame.ghost || frame.exposed === 0
+  const overlap = silent.slice(opening).find(bubbleMoving)
+  const settled = silent.slice(0, opening).findLastIndex((frame) => bubbleMoving(frame) || frame.sliding || Math.abs(frame.offset) > DOWN_PX)
   // A frame to confirm the landing, then the fade's zero and first painted
   // samples. A fixed wait after landing would leave extra blank frames.
   const ready = silent.slice(settled + 1, first).filter((frame) => frame.live && frame.exposed > 0)
   const frameMs = silent.slice(1).map((frame, index) => frame.t - silent[index].t).sort((a, b) => a - b)
   const blankMs = ready.length > 0 ? ready.at(-1).t - ready[0].t : 0
-  const before = silent[first - 1]
-  const positions = ['top', 'height', 'column', 'input', 'mascot', 'bubble']
+  const before = silent[opening - 1]
+  const last = shown.at(-1)
+  const positions = ['input', 'mascot']
   const shifted = before && positions.filter((key) => shown.some((frame) =>
     frame[key] === null || before[key] === null || Math.abs(frame[key] - before[key]) > DOWN_PX))
+  // The host commits the seat once; the bubble and the history pay back that
+  // exact distance with the fade. A hidden reservation fails both checks.
+  const travels = before && last && before.bubble !== null && last.bubble !== null &&
+    ['top', 'height', 'column'].every(key => Math.abs(last[key] - before[key] - last.seat) <= DOWN_PX) &&
+    Math.abs(before.bubble - last.bubble - last.seat) <= DOWN_PX &&
+    shown.some(frame => frame.sliding && frame.offset > 0 && frame.offset < last.seat) &&
+    shown.every(frame => frame.rows.every((top, i) => top === null || before.rows[i] === null ||
+      Math.abs((before.rows[i] - top) - (before.bubble - frame.bubble)) <= DOWN_PX))
   const opacity = shown.map((frame) => frame.wait?.opacity ?? 0)
   return [
     check(`${name}: 等待行出现前读到本轮消息，随后读到正文`,
@@ -278,8 +289,8 @@ function waitChecks(check, name, mode, frames) {
         opacity.some((value) => value > 0 && value < 1) && opacity.at(-1) === 1 &&
         opacity.every((value, i) => i === 0 || value >= opacity[i - 1]),
       `first=${elapsed(shown[0])}, blank=${blankMs}ms, overlap=${overlap ? JSON.stringify(overlap) : 'none'}, opacity=${[...new Set(opacity)].join(',')}`),
-    check(`${name}: 等待行显现时，列表、气泡、输入框和桌宠基座保持原位`,
-      shifted?.length === 0 && shown.some((frame) => frame.rows.some((top) => top !== null)),
+    check(`${name}: 等待行出现时列表和气泡同步移出对应高度，输入框和桌宠基座保持原位`,
+      travels && shifted?.length === 0 && shown.some((frame) => frame.rows.some((top) => top !== null)),
       `shifted=${shifted?.join(',') ?? 'no preceding frame'}, before=${JSON.stringify(before)}, visible=${JSON.stringify(shown[0])}`),
   ]
 }
