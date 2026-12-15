@@ -1,4 +1,5 @@
 import { BAND_ANIMATION, check, basicChecks, commonChecks } from './_shared.mjs'
+import settingsCopy from '../../../client/src/features/settings/settings.copy.json' with { type: 'json' }
 
 export default {
   'late-forms'(r) {
@@ -63,6 +64,11 @@ export default {
         matchesGroups(pages.conversation || {}, conversationGroups) &&
         matchesGroups(pages.composer || {}, composerGroups),
       JSON.stringify({ general: (pages.general || {}).groups, conversation: (pages.conversation || {}).groups, composer: (pages.composer || {}).groups }))
+    const handedOff = settings.handedOff || {}
+    check('after notification handoff only the theme settings remain under Basics',
+      handedOff.groups?.[0]?.label === settingsCopy.groupBasics.en &&
+        sameMembers(handedOff.rows, expected.general.filter(key => key !== 'soundCues' && key !== 'systemNotifications')),
+      JSON.stringify(handedOff))
     const messageActionsOn = settings.messageActionsOn || {}
     check('turning message actions on unfolds its three checkpoint rows at the end of the transcript group',
       sameMembers(messageActionsOn.rows, [...expected.conversation, ...REWIND_CHILDREN]) &&

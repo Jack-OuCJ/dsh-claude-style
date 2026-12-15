@@ -643,6 +643,8 @@
         document.documentElement.setAttribute('data-windows-titlebar', '')
         r.settings.onWindows = renderTab('conversation')
         document.documentElement.removeAttribute('data-windows-titlebar')
+        window.__pushForm({ notificationsRetired: true, systemNotifications: true, soundCues: 'clear' })
+        r.settings.handedOff = renderTab('general')
       }
     })
   })

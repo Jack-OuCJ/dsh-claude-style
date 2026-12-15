@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-15",
+  "group": "improvements",
+  "order": 0,
+  "external": false,
+  "zh": "dsh-notifications 接管系统通知和提示音后，主题移除这两项设置并停止提醒。交接失败时，主题仍按原设置提醒。",
+  "en": "Once dsh-notifications takes over system notifications and sounds, the theme removes both controls and stops sending alerts. If the handoff fails, the theme keeps using your existing preferences."
+}

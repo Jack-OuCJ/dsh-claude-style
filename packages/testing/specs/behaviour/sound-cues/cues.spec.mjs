@@ -70,6 +70,35 @@ export default spec({ page: 'late-forms' }, ({ test }) => {
     t.expectThat.equal(host.posts.length, 2, 'off stands the feature down')
   })
 
+  test('handoff cancels a queued cue even before the updated settings arrive', async (t) => {
+    await t.prefs({ soundCues: 'soft' })
+    const initial = { a: { running: true } }
+    const host = await setup(t, { status: initial, list: sessionList(initial) })
+    await host.status({ a: { running: false } })
+    const before = [...await host.waitPosts(1)]
+    t.expectThat.equal(before.length, 1, 'the theme plays one completion before handoff')
+    await host.status(initial, 0)
+    await host.retire({ a: { running: false } })
+    await t.prefs({ soundCues: 'clear' })
+    await host.status({ a: { pendingInteraction: { kind: 'permission' } } })
+    t.expectThat.equal(host.posts, before, 'only the pre-handoff completion sounded')
+  })
+
+  test('handoff while checking system playback cancels the in-flight sound', async (t) => {
+    await t.prefs({ soundCues: 'clear' })
+    const initial = { a: { running: true } }
+    const checked = t.page.waitForResponse(response => response.url().endsWith('/dsh-claude-style/sound'))
+    const host = await setup(t, {
+      status: initial,
+      list: sessionList(initial),
+      beforeCapability: () => host.retire(),
+    })
+    await host.status({ a: { running: false } }, 0)
+    await (await checked).finished()
+    await t.settle()
+    t.expectThat.equal(host.posts, [], 'the disposed player does not start playback after the capability read')
+  })
+
   test('a prompt already pending at load is the baseline', async (t) => {
     await t.prefs({ soundCues: 'soft' })
     const initial = { a: { running: true, pendingInteraction: { kind: 'permission' } } }

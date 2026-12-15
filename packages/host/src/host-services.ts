@@ -8,7 +8,12 @@
  * The type says what a present member answers, not that a host must mount it.
  */
 
-import type { DshContext } from '@dsh-claude-style/engine/node/dsh'
+import type { DshContext, DshEntry } from '@dsh-claude-style/engine/node/dsh'
+
+/** Notification handoff awaits profile reconciliation before yielding delivery (DSH 0.3.0-rc.2, D3, D75). */
+export interface HostConfigEditor {
+  edit(entry: DshEntry, change: (current: Record<string, unknown>) => Record<string, unknown>): Promise<void>
+}
 
 /** One session the host holds open, as the deletion route and the rewind recorder read it. */
 export interface HostLiveSession<Event = unknown> {

@@ -9,7 +9,7 @@ export { ClaudeStyleSwitch } from '../../shared/settings-switch'
 import { windowsDesktop } from '@dsh-claude-style/engine/desktop-band'
 import { headerRowsOf, prefYielded, settingsRowsOf } from '../../core/feature'
 import { featureCopy } from '../../core/i18n'
-import { motionReduced } from '../../core/prefs'
+import { motionReduced, notificationRetired } from '../../core/prefs'
 import { peerPresent } from '../../shared/peer-plugin'
 import { copy, sharedLine } from './copy'
 import type { Feature, FeatureSettingsRow } from '../../core/feature'
@@ -279,6 +279,7 @@ function featureRows(slot: SettingsRowSlot, view: SettingsView): SettingsRow[] {
   const controls = view.controls
   const rowsByPref = rowsByPrefOf(slot)
   return settingsRowsOf(slot)
+    .filter(({ row }) => !notificationRetired(row.pref))
     .filter(({ row }) => row.placement !== 'header' && !(row.title !== undefined && ancestorOff(row, new Set(), view.prefs, rowsByPref)))
     .map(({ feature, row }) => {
       const depth = parentDepth(row, new Set(), rowsByPref)

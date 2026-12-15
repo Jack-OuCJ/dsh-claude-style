@@ -80,6 +80,14 @@ Also available from the [plugin market](https://github.com/dsh-market/dsh-market
 
 On DSH builds that provide conversation speed settings, open the restyled model menu and choose **Speed**. Use **Back to model menu** or press Esc to return. DSH shows the selected speed in the composer footer.
 
+## System notifications and sounds
+
+When enabled, `dsh-notifications` imports the theme’s notification and sound preferences and keeps any settings you’ve already saved in the plugin.
+
+After the handoff, manage alerts under Settings → General → Notifications. The theme removes both controls and stays silent even if you disable the plugin.
+
+If the handoff fails, the theme keeps using your existing preferences. Once you’ve fixed the problem, retry from the notification settings.
+
 ## Sidebar
 
 On DSH builds with native sidebar sections, collapse Pinned, Projects, Tasks, and Recent separately. Open **View options** beside Projects for the single-list view and archive filters.
