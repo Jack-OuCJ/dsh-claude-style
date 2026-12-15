@@ -10,7 +10,7 @@ import { adoptSkin } from '@dsh-claude-style/engine/skin'
 import { joinScrollOwner, holdReader, readerHolds, readerScrollPosition, submissionHolds } from '@dsh-claude-style/engine/scroll-owner'
 import { isScrollEasing } from '@dsh-claude-style/engine/scroll-ease'
 import { easeScrollFor } from '@dsh-claude-style/engine/scroll-owner'
-import { CONVERSATION_SCROLL_SELECTOR, CONVERSATION_SESSION_ATTRIBUTE, PHASE_ATTRIBUTE, STREAMING_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
+import { CHAT_FLOW_SELECTOR, SUBMISSION_ECHO_SELECTOR, CONVERSATION_SCROLL_SELECTOR, CONVERSATION_SESSION_ATTRIBUTE, PHASE_ATTRIBUTE, STREAMING_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
 import { hostElement } from '../../fixtures/host-markup'
 import { frames } from '../../fixtures/frames'
 import { TEST_SKIN } from '../../fixtures/vocabulary'
@@ -28,13 +28,13 @@ function session(id: string) {
   column.setAttribute(CONVERSATION_SESSION_ATTRIBUTE, id)
   const scroller = hostElement(CONVERSATION_SCROLL_SELECTOR)
   scroller.style.cssText = 'height:100px;overflow:auto'
-  const content = document.createElement('div')
+  const content = hostElement(CHAT_FLOW_SELECTOR)
   content.style.height = '2000px'
   scroller.append(content)
   column.append(scroller)
   root.append(column)
   document.body.append(root)
-  return { root, column, scroller }
+  return { root, column, scroller, content }
 }
 const highlighted = (container: Element) => [...CSS.highlights.values()]
   .some(highlight => [...highlight].some(range => container.contains(range.startContainer)))
@@ -46,13 +46,25 @@ test('a broadcast releases old connected scroll containers and running springs w
   easeScrollFor(old.scroller, 'jump', () => 500, () => true)
   expect(readerHolds(old.scroller)).toBe(true)
   old.root.setAttribute(PHASE_ATTRIBUTE, 'hero')
-  session('b')
+  const next = session('b')
   await frames(2)
   expect(old.scroller.isConnected).toBe(true)
   expect(readerHolds(old.scroller)).toBe(false)
   expect(readerScrollPosition(old.scroller)).toBeNull()
   expect(isScrollEasing(old.scroller)).toBe(false)
   expect(submissionHolds()).toBe(false)
+  next.scroller.scrollTop = next.scroller.scrollHeight
+  next.scroller.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -120 }))
+  expect(readerHolds(next.scroller)).toBe(true)
+  expect(readerHolds(old.scroller)).toBe(false)
+  old.content.append(hostElement(SUBMISSION_ECHO_SELECTOR))
+  await frames(1)
+  expect(readerHolds(next.scroller)).toBe(true)
+  expect(submissionHolds()).toBe(false)
+  next.content.append(hostElement(SUBMISSION_ECHO_SELECTOR))
+  await frames(1)
+  expect(readerHolds(next.scroller)).toBe(false)
+  expect(submissionHolds()).toBe(true)
 })
 
 test('a session switch clears old highlights and inactive streaming mutations cannot rearm them', async () => {

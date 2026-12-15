@@ -31,6 +31,10 @@ export function isChatFoldBusy() {
   return performance.now() < chatFoldBusyUntil
 }
 
+export function releaseChatFold() {
+  chatFoldBusyUntil = 0
+}
+
 /** Reserve a stretch in which the position belongs to the animation. */
 export function markChatFoldBusy() {
   chatFoldBusyUntil = performance.now() + FOLD_ROLL_MS + FOLD_BUSY_GRACE_MS

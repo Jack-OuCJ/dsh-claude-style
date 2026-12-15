@@ -1,4 +1,5 @@
 import { requestFrame } from '@dsh-claude-style/engine/frame'
+import { mountingHistory } from '../../shared/chat-history'
 import { observeMatches } from '@dsh-claude-style/engine/bus'
 import { motionReduced, readPrefs, subscribePrefs } from '../../core/prefs'
 import { REASONING_DISPLAY_STEPPED } from '../../constants'
@@ -191,6 +192,7 @@ export function createReasoningStream() {
     const stepPx = stepPxOf(state, style)
     const measure = measureOf(row, state, style, stepPx)
     if (!measure.capped) return { heightPx: measure.heightPx, capped: false, offset: 0, stepPx }
+    if (mountingHistory(row)) return { heightPx: measure.heightPx, capped: true, offset: measure.reachable, stepPx }
     const steps = Math.max(1, Math.floor((measure.reachable - state.offset) / Math.max(1, stepPx)))
     return { heightPx: measure.heightPx, capped: true, offset: Math.min(state.offset + steps * stepPx, measure.reachable), stepPx }
   }
@@ -327,6 +329,15 @@ export function createReasoningStream() {
   return {
     sync,
     queueRow: queue,
+    // Automatic expansion commits in the fold write phase. The new body can
+    // only be measured in the next read phase (D40).
+    hasPendingWindow(flow: Element) {
+      if (motionReduced() || readPrefs().reasoningDisplay !== REASONING_DISPLAY_STEPPED) return false
+      for (const row of pending) {
+        if (row.getAttribute(ROW_PHASE_ATTRIBUTE) === RUNNING_STATE && !windows.has(row) && flow.contains(row)) return true
+      }
+      return false
+    },
     stop() {
       // A row the frame was about to window would otherwise be given a window
       // and a repeating wait after the teardown, with nothing left to clear it.

@@ -1,12 +1,14 @@
 import { CHAT_RUNNING_SELECTOR, CONVERSATION_SCROLL_SELECTOR, DISCLOSURE_HEADER_SELECTOR, DISCLOSURE_ROW_SELECTOR, EXPANDED_ATTRIBUTE, FOLLOWING_TAIL_SELECTOR, PROCESS_BODY_SELECTOR, PROCESS_EXPANDED_MODE_ATTRIBUTE, SHIMMER_SELECTOR, STREAMING_SELECTOR, THINK_ROW_SELECTOR } from '@dsh-claude-style/contracts/dom'
 import { observeMarker, observeMatches, observeSize } from '@dsh-claude-style/engine/bus'
 import { requestFrame } from '@dsh-claude-style/engine/frame'
-import { conversationColumn } from '@dsh-claude-style/engine/chat-dom'
+import { conversationColumn, followingScroller, tailGap } from '@dsh-claude-style/engine/chat-dom'
 import { readerScrollPosition, readerScrollRevision, SCROLL_EASE_LEAD_PX, submissionArrivedWithin, writeScroll } from '@dsh-claude-style/engine/scroll-owner'
 import { FOLLOW_HOLD_ATTR, WAIT_ARRIVAL_ATTR, WAIT_STAGE } from '../../constants'
 import { motionReduced } from '../../core/prefs'
 import { motionEase, motionEaseAt, motionMs } from '../../shared/motion'
 import { createContextStop } from './context-stop'
+import { HISTORY_MOUNT } from '../../shared/chat-history'
+import { observeSession } from '@dsh-claude-style/engine/host'
 
 /** Content is streaming: the host writes both marks, and only then is there a follow to lose. */
 const FOLLOW_RUNNING_SELECTOR = STREAMING_SELECTOR + ', ' + SHIMMER_SELECTOR
@@ -134,7 +136,7 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
    */
   const runningMarks = observeMarker<HTMLElement>(FOLLOW_RUNNING_SELECTOR)
   const streaming = (selector = FOLLOW_RUNNING_SELECTOR) => {
-    const flow = conversationColumn()
+    const flow = column
     if (flow === null) return false
     let block = flow.lastElementChild
     for (let at = 0; at < 3 && block !== null; at += 1, block = block.previousElementSibling) {
@@ -354,6 +356,17 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     heldColumn = flow
   }
 
+  const releaseColumn = () => {
+    stopDropWatch?.()
+    stopSize?.()
+    stopScroll?.()
+    stopDropWatch = stopSize = stopScroll = null
+    releaseHold()
+    stopSlide()
+    contextStop.reset()
+    column = null
+  }
+
   /**
    * Watch the flow column the slide reads growth from; a session switch
    * replaces it.
@@ -377,17 +390,11 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
    * changing size.
    */
   const sync = () => {
-    // The column is kept by packages/engine/src/chat-dom.ts: asking the document
-    // for it on every frame of a stream forced a style pass over the whole page
-    // (D9).
+    // The session broadcast invalidates even a connected column (D91).
+    if (column?.isConnected) return
+    releaseColumn()
     const flow = conversationColumn()
-    if (flow === column) return
-    if (stopSize !== null) stopSize()
-    stopSize = null
-    if (stopScroll !== null) stopScroll()
-    stopScroll = null
-    stopSlide()
-    contextStop.reset()
+    if (flow === null) return
     column = flow
     armed = false
     height = 0
@@ -398,7 +405,6 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     grewAt = 0
     grewEvery = 0
     awaitingFirstPiece = false
-    if (flow === null) return
     stopSize = observeSize(flow, onResize, { afterHost: true })
     const scroller = flow.closest(CONVERSATION_SCROLL_SELECTOR)
     if (scroller === null) return
@@ -431,9 +437,8 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
    * away from the end is the reader's own and stays where the reader put it.
    */
   const holdGrowth = (flow: HTMLElement, previousScrollTop: number | null, readerMoved: boolean) => {
-    const scroller = flow.closest(CONVERSATION_SCROLL_SELECTOR)
-    if (scroller === null || flow.closest(FOLLOWING_TAIL_SELECTOR) === null) return
-    if (scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop > 0.5) return
+    const scroller = followingScroller(flow)
+    if (scroller === null || tailGap(scroller) > 0.5) return
     if (foldBusy()) return
     // New travel since the previous growth belongs to the reader and is kept.
     // Otherwise restore the position the previous growth actually ended at:
@@ -504,11 +509,10 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     for (const entry of entries) {
       if (flow === null || entry.target !== flow) continue
       const box = blockSize(entry)
-      // The subscription's first report for a column is its height as mounted:
-      // the baseline a later growth is measured against, never a growth itself.
-      // The size report comes after layout, so the box is read without forcing one.
+      // The first report may be just a loading hint. Keep replacing the
+      // baseline through the host's restore and the initial folds (D91, D95).
       boxHeight = flow.getBoundingClientRect().height
-      if (!armed) {
+      if (!armed || flow.hasAttribute(HISTORY_MOUNT)) {
         armed = true
         height = box
         const scroller = flow.closest(CONVERSATION_SCROLL_SELECTOR)
@@ -554,7 +558,7 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     holdCheck()
     if (flow === null) return
     const settle = contextStop.measure(runningRow(flow))
-    if (grew === 0 && !settle) return
+    if (flow.hasAttribute(HISTORY_MOUNT) || (grew === 0 && !settle)) return
     if (readerAway()) {
       holdGrowth(flow, previousScrollTop, readerMoved)
       if (scroller !== null) {
@@ -586,6 +590,10 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     startSlide(flow, scroller, moved, arrival)
   }
 
+  const stopSession = observeSession(id => {
+    releaseColumn()
+    if (id !== null) sync()
+  })
   return {
     sync,
     endTurn() {
@@ -612,21 +620,11 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     holdCheck,
     watchDrop,
     release() {
-      // The subscription and the hold mark go; a slide still running is
-      // cancelled in this same pass, so no frame writes after the feature is off.
-      if (stopSize !== null) stopSize()
-      stopSize = null
-      if (stopScroll !== null) stopScroll()
-      stopScroll = null
-      if (stopDropWatch !== null) stopDropWatch()
-      stopDropWatch = null
-      releaseHold()
-      stopSlide()
-      contextStop.reset()
+      stopSession()
+      releaseColumn()
       runningRows.release()
       openThinkRows.release()
       runningMarks.release()
-      column = null
     },
   }
 }

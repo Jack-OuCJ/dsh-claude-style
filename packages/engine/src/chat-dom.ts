@@ -1,19 +1,40 @@
-import { CHAT_FLOW_SELECTOR, FLOW_KIND_ATTRIBUTE, MESSAGE_BUBBLE_SELECTOR, PENDING_STEERING_SELECTOR, STEERING_ROW_KIND, SUBMISSION_ECHO_SELECTOR, USER_ROW_KIND } from '@dsh-claude-style/contracts/dom'
+import { CHAT_FLOW_SELECTOR, CONVERSATION_SCROLL_SELECTOR, FOLLOWING_TAIL_SELECTOR, FLOW_KIND_ATTRIBUTE, MESSAGE_BUBBLE_SELECTOR, PENDING_STEERING_SELECTOR, STEERING_ROW_KIND, SUBMISSION_ECHO_SELECTOR, USER_ROW_KIND } from '@dsh-claude-style/contracts/dom'
 import { resolveColour } from './colour'
-import { findConversationScroller } from './host-seats'
+import { findConversationScroller, findConversationSession, inCurrentConversation } from './host-seats'
 
 /** Chat DOM helpers over host-owned literals (D3); skin-owned marks remain with their features. */
 /** The keys that scroll the viewport; the same set the host reads. */
 export const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '])
 
-/** The host scroller, shared with `host-seats.ts` so every caller reads one cache (D9, D40). */
-export const conversationScroller = findConversationScroller
+/** A retained inactive view can precede the active scroller in DOM order (D91). */
+export function conversationScroller() {
+  const first = findConversationScroller()
+  if (!first || inCurrentConversation(first)) return first
+  const owner = findConversationSession()
+  if (owner?.matches(CONVERSATION_SCROLL_SELECTOR)) return owner
+  return owner?.querySelector<HTMLElement>(CONVERSATION_SCROLL_SELECTOR) ?? null
+}
 
-/** Cache the column for stream frames; session replacement invalidates it through `isConnected`. */
+export function followingScroller(flow: HTMLElement) {
+  return flow.closest(FOLLOWING_TAIL_SELECTOR) ? flow.closest(CONVERSATION_SCROLL_SELECTOR) : null
+}
+
+export function tailGap(scroller: Element) {
+  return scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop
+}
+
+export function sessionColumn(owner: Element) {
+  return owner.querySelector<HTMLElement>(CHAT_FLOW_SELECTOR)
+}
+
+/** A broadcast can change the owner without disconnecting the previous column (D91). */
 let column: HTMLElement | null = null
 
 export function conversationColumn() {
-  if (column === null || !column.isConnected) column = document.querySelector<HTMLElement>(CHAT_FLOW_SELECTOR)
+  if (column?.isConnected && inCurrentConversation(column)) return column
+  const owner = findConversationSession()
+  column = owner ? sessionColumn(owner) : document.querySelector<HTMLElement>(CHAT_FLOW_SELECTOR)
+  if (column && !inCurrentConversation(column)) column = null
   return column
 }
 

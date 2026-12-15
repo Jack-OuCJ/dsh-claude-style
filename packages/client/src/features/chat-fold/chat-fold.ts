@@ -15,6 +15,7 @@ import { prefsFromForm, subscribePrefs } from '../../core/prefs'
 /** What the follow reads off the folding (ui.chatFold): whether a door is rolling. */
 export interface ChatFoldHandle extends FeatureHandle {
   isBusy(): boolean
+  hasPendingWindow(flow: Element): boolean
 }
 
 /* One preference controls every fold behaviour. Install only while dsh-chat-ux is absent (D76);
@@ -39,6 +40,7 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   const stopGlide = installChatFoldGlide()
   ui.chatFold = {
     isBusy: isChatFoldBusy,
+    hasPendingWindow: stream.hasPendingWindow,
     measure: () => messageFold.measure(),
     sync: () => messageFold.sync(),
     // Assistant text cannot change a user bubble; structural and size changes

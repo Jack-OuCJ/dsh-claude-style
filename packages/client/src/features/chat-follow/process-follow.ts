@@ -1,6 +1,8 @@
 import { observeMatches, observeSizeGroup, subscribeMutations } from '@dsh-claude-style/engine/bus'
 import { PROCESS_BODY_SELECTOR, PROCESS_CONTENT_SELECTOR, PROCESS_EXPANDED_MODE_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
-import { easeScrollToEndFor, joinScrollOwner, readerHolds, releaseReader, stopScrollFor } from '@dsh-claude-style/engine/scroll-owner'
+import { easeScrollToEndFor, joinScrollOwner, readerHolds, releaseReader, stopScrollFor, writeScroll } from '@dsh-claude-style/engine/scroll-owner'
+import { mountingHistory } from '../../shared/chat-history'
+import { tailGap } from '@dsh-claude-style/engine/chat-dom'
 
 /**
  * Keep a capped process body at its end while content streams. Beyond the
@@ -27,14 +29,15 @@ export function createChatProcessFollow() {
     return body.scrollHeight - body.clientHeight > 0
   }
 
-  /** How far this body still is from its own end. */
-  const gapOf = (body: Element) => body.scrollHeight - body.clientHeight - body.scrollTop
-
   /** Past the threshold, walk the body's position to its end on a curve. */
   const catchUp = (body: Element) => {
     if (readerHolds(body)) return
     if (!followable(body)) return
-    if (gapOf(body) <= CATCH_UP_GAP_PX) return
+    if (mountingHistory(body)) {
+      if (tailGap(body) > 0) writeScroll(body, body.scrollHeight, 'process')
+      return
+    }
+    if (tailGap(body) <= CATCH_UP_GAP_PX) return
     // Ease rather than jump; reduced motion writes the position directly.
     easeScrollToEndFor(body, 'process', () => !stopped && followable(body))
   }

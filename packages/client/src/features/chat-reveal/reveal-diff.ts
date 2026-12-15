@@ -1,4 +1,5 @@
 import { STREAMING_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { mountingHistory } from '../../shared/chat-history'
 import { appendRevealSnapshot, revealEntryAt, revealTextSlice } from './reveal-text'
 import {
   CHAT_REVEAL_ACTIVE_LIMIT,
@@ -192,6 +193,8 @@ export function createRevealScanner(state: RevealState, hooks: RevealScanHooks) 
         }
       }
       state.textSnapshots.set(container, { length, entries })
+      // An empty hint can consume the session scan before history arrives (D91).
+      if (mountingHistory(container)) continue
 
       // The first sight of this container. One that was on the page when the
       // engine installed is history; one that appears already long (a session
