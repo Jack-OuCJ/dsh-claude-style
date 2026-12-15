@@ -8,8 +8,9 @@ import { HISTORY_MOUNT } from '../../shared/chat-history'
 import type { FeatureUi } from '../../core/feature'
 import type manifest from './chat-history.manifest'
 import { observeSendPress, sendPressRecent } from '../../shared/send-press'
+import { installPanelSnapshot } from './panel-snapshot'
 
-/** Only the host's loading hint waits this long. */
+/** A slow open may reveal the host hint; layout has its own completion signal. */
 const HINT_DELAY_MS = 150
 
 /** ChatView mounts the column before open, then restores the saved position in
@@ -22,6 +23,8 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   let stopLayout: (() => void) | undefined
   let cancelFrame: (() => void) | undefined
 
+  const snapshot = installPanelSnapshot(HINT_DELAY_MS, () => !stopLoading && !cancelFrame)
+
   function clear() {
     window.clearTimeout(hintTimer)
     stopLoading?.()
@@ -30,6 +33,11 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     stopLoading = stopLayout = cancelFrame = undefined
     column?.removeAttribute(HISTORY_MOUNT)
     column = null
+  }
+
+  function show() {
+    clear()
+    snapshot.release()
   }
 
   // The ordinary delivery of the mark follows the row, fold and header
@@ -42,13 +50,15 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
       // Observe after the host pin and the stream baseline, before paint (D95).
       const scroll = followingScroller(flow)
       const landed = () => {
-        if (!scroll || !followingScroller(flow) || tailGap(scroll) <= 1) clear()
+        if (scroll && followingScroller(flow) && tailGap(scroll) > 1) return
+        clear()
+        snapshot.landed(flow)
       }
       const stopSize = observeSize(scroll ? [flow, scroll] : flow, landed, { afterHost: true })
       // A reader can take over while a pin is pending. A follow change may
       // commit without another resize or scroll (D40).
       const stopFollow = scroll && subscribeMutations(scroll, { subtree: true, attributeFilter: [FOLLOWING_TAIL_ATTRIBUTE] }, () => {
-        if (!followingScroller(flow)) clear()
+        if (!followingScroller(flow)) show()
       })
       scroll?.addEventListener('scroll', landed, { passive: true })
       stopLayout = () => {
@@ -65,11 +75,12 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     })
   })
 
-  const stopPress = observeSendPress(clear)
+  const stopPress = observeSendPress(show)
   const stopSession = observeSession(id => {
     clear()
+    snapshot.selected(id)
     const owner = findConversationSession()
-    if (!id || !owner || sendPressRecent()) return
+    if (!id || !owner || sendPressRecent()) return snapshot.release()
     let showHint = false
     const mounted = () => {
       const flow = sessionColumn(owner)
@@ -77,9 +88,9 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
       if (column !== flow) column?.removeAttribute(HISTORY_MOUNT)
       column = flow
       const state = sessionById(ctx, id)?.getSnapshot?.().openState
-      if (state === 'error') return clear()
+      if (state === 'error') return show()
       if (flow.querySelector(`[${FLOW_KIND_ATTRIBUTE}]`) === null) {
-        if (state === 'open' && !flow.textContent) return clear()
+        if (state === 'open' && !flow.textContent) return show()
         if (!showHint && !flow.hasAttribute(HISTORY_MOUNT)) flow.setAttribute(HISTORY_MOUNT, 'loading')
         return
       }
@@ -91,6 +102,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     hintTimer = window.setTimeout(() => {
       showHint = true
       column?.removeAttribute(HISTORY_MOUNT)
+      snapshot.release()
     }, HINT_DELAY_MS)
     stopLoading = subscribeMutations(owner, { childList: true, subtree: true, beforePaint: true }, mounted)
     mounted()
@@ -99,6 +111,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     stopSession()
     stopPress()
     stopReady()
+    snapshot.dispose()
     clear()
   }
 }

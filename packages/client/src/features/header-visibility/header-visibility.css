@@ -49,6 +49,7 @@ body[data-dsh-claude-style] [data-dsh-header-session-menu]::before {
   }
 
   body[data-dsh-claude-style][data-dsh-claude-motion="reduced"] [data-dsh-header-visibility],
+  body[data-dsh-claude-style] [data-dsh-header-placing],
   body[data-dsh-claude-style] [data-dsh-header-visibility]:has(:focus-visible) {
     --dsh-header-controls-transition: none;
   }

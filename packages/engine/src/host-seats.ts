@@ -281,10 +281,16 @@ export function watchNativeSidebarSections(onChange: () => void) {
   return { present: () => seats.all().length > 0, release: seats.release }
 }
 
+/** A retained row may have been detached or reassigned since the press (D3). */
+export function sidebarSessionId(row: Element): string | null {
+  const key = row.getAttribute(SESSION_ROW_KEY_ATTRIBUTE)
+  return row.isConnected && key?.startsWith('session:') ? key.slice('session:'.length) : null
+}
+
 /** Read the actual native sidebar row for a menu opener, excluding search results and collapsed content (D3). */
 export function nativeSidebarSessionRow(element: Element | null, id: string): HTMLElement | null {
   const row = element?.closest<HTMLElement>(SESSION_ROW_SELECTOR)
-  if (!row?.isConnected || row.getAttribute(SESSION_ROW_KEY_ATTRIBUTE) !== `session:${id}`) return null
+  if (!row || sidebarSessionId(row) !== id) return null
   if (row.closest(NATIVE_SIDEBAR_SECTIONS_SELECTOR) === null || row.closest('[hidden], [inert]') !== null) return null
   return row
 }

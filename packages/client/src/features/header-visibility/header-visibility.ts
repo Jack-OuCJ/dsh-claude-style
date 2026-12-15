@@ -5,6 +5,7 @@ import {
 import { subscribeMutations } from '@dsh-claude-style/engine/bus'
 import { createStamp, setAttributeIfChanged } from '@dsh-claude-style/engine/dom'
 import { cacheFirstMatch, conversationHeaderMore, conversationHeaderTitle, conversationHeaderTools, findMainConversationFrame } from '@dsh-claude-style/engine/host'
+import { requestFrame } from '@dsh-claude-style/engine/frame'
 import { readPrefs } from '../../core/prefs'
 import type { HostContext } from '@dsh-claude-style/engine/host'
 import type { FeatureUi } from '../../core/feature'
@@ -39,6 +40,8 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   const rightbarHandle = cacheFirstMatch<HTMLElement>(RIGHTBAR_HANDLE_SELECTOR)
   const schedule = () => ui.schedule?.()
   let reading: ReturnType<typeof readRegions> | null = null
+  const placing = createStamp<HTMLElement>('data-dsh-header-placing')
+  let cancelSeat: (() => void) | undefined
   let watchedHeader: HTMLElement | null = null
   let stopMenuWatch: (() => void) | null = null
   let menuOpen = false
@@ -108,6 +111,11 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     const header = reading?.header ?? null
     if (watchedHeader !== header) {
       stopMenuWatch?.()
+      // The host may have laid out the new toolbar at full opacity. Its first
+      // placement must land before hover transitions are enabled (D40).
+      cancelSeat?.()
+      placing.mark(header, '')
+      if (header) cancelSeat = requestFrame({ write: () => placing.release() })
       watchedHeader = header
       stopMenuWatch = header === null
         ? null
@@ -154,6 +162,8 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   document.documentElement.addEventListener('pointerleave', onWindowLeave, { passive: true, signal: listeners.signal })
   return () => {
     listeners.abort()
+    cancelSeat?.()
+    placing.release()
     stopMenuWatch?.()
     markUtilities([])
     menuStamp.release()
