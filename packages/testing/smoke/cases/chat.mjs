@@ -401,6 +401,9 @@ export default {
       correction.delta < 0 && correction.reading?.offset === correction.delta &&
         correction.reading.frames?.[0] === 0 && correction.reading.frames[1] === correction.delta,
       JSON.stringify(correction))
+    const next = send.nextPin || {}
+    check('a second pin continues from the painted flight position',
+      next.offset < correction.delta && Math.abs(next.painted - next.start) < 1, JSON.stringify(next))
     check('when the flight lands the stand-in is gone', landed.ghost === false, JSON.stringify(landed))
     check('the row becomes visible as the stand-in leaves, with no overlap',
       landed.hidden === false && landed.visibility === 'visible' && landed.overlap === false, JSON.stringify(landed))

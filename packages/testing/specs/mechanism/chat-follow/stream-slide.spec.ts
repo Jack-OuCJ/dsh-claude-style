@@ -80,6 +80,58 @@ test('the reader\'s own message arriving slides its growth before any text strea
   expect(slideOf(page.column)?.from).toBeGreaterThan(130)
 })
 
+async function pauseArrival(column: HTMLElement) {
+  await expect.poll(() => column.getAnimations().length).toBe(1)
+  const first = column.getAnimations()[0]!
+  first.pause()
+  return first
+}
+
+test('a second arrival keeps the screen position and speed of the moving history', async () => {
+  const page = conversation({ entering: () => true })
+  page.pin()
+  await frames(2)
+  const history = page.column.firstElementChild!
+  const y = (animation: Animation, ms: number) => {
+    animation.currentTime = ms
+    return history.getBoundingClientRect().top
+  }
+  page.commit(120)
+  const first = await pauseArrival(page.column)
+  const before = y(first, SLIDE_MS / 2 - 1)
+  const join = y(first, SLIDE_MS / 2)
+  page.commit(100)
+  await expect.poll(() => first.playState).toBe('idle')
+  const next = page.column.getAnimations()[0]!
+  next.pause()
+  const start = y(next, 0)
+  expect(start).toBeCloseTo(join, 2)
+  expect(start - y(next, 1)).toBeCloseTo(before - join, 1)
+  expect(y(next, SLIDE_MS - 1) - y(next, SLIDE_MS)).toBeCloseTo(0, 1)
+})
+
+test('a fast reply removing the live row spends only its own height from the arrival', async () => {
+  const page = conversation({ entering: () => true })
+  page.pin()
+  await frames(2)
+  const history = page.column.firstElementChild!
+  // Keep the translating column out of the scroll extent, as in the host.
+  page.column.parentElement!.style.overflow = 'clip'
+  const row = page.commit(140)
+  const first = await pauseArrival(page.column)
+  first.currentTime = SLIDE_MS / 3
+  const before = history.getBoundingClientRect().top
+  page.slide.endTurn()
+  row.style.height = '120px'
+  page.pin()
+  await expect.poll(() => first.playState).toBe('idle')
+  const last = page.column.getAnimations()[0]!
+  expect(last).toBeDefined()
+  last.currentTime = 0
+  expect(history.getBoundingClientRect().top).toBeCloseTo(before, 2)
+  expect(Number(last.effect!.getTiming().duration)).toBeLessThan(SLIDE_MS)
+})
+
 test('the selected session takes the slide while the previous column stays connected', async () => {
   const page = conversation({ entering: () => false })
   const owner = document.createElement('section')
