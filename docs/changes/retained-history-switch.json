@@ -3,6 +3,6 @@
   "group": "improvements",
   "order": 0,
   "external": false,
-  "zh": "从侧边栏切回宿主保留的上一段会话时，直接显示原阅读位置的消息。打开其他会话时，按下鼠标即可开始准备过渡画面。",
-  "en": "Return directly to your reading position when the host keeps the previous conversation open. For other conversations, the sidebar starts preparing the transition on mouse press."
+  "zh": "从侧边栏切回宿主保留的上一段会话时，直接显示原阅读位置的消息。点击宿主正在预读的会话时直接打开历史。对于尚未预读或保留的会话，按下鼠标即可开始准备过渡画面。",
+  "en": "Return directly to your reading position when the host keeps the previous conversation open. Click a conversation the host is preloading to open it directly. For conversations the host has neither preloaded nor kept open, the sidebar starts preparing the transition on mouse press."
 }
