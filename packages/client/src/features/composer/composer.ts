@@ -379,17 +379,21 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
    * delayed registry cannot hide a new card or text node (D40).
    */
   function affectedCards(records: readonly MutationRecord[]) {
-    const cards = new Set<HTMLElement>()
+    // A detached card keeps its marks while its live controls follow the main
+    // composer. Returning it to the page needs a mount even with intact marks (D91).
+    const cards = new Map<HTMLElement, 'mounted' | 'changed'>()
     for (const record of records) {
       const owner = closestComposerCard(record.target instanceof Element ? record.target : record.target.parentElement)
-      if (owner instanceof HTMLElement) cards.add(owner)
+      if (owner instanceof HTMLElement && !cards.has(owner)) cards.set(owner, 'changed')
       for (const node of record.addedNodes) {
         if (!(node instanceof Element)) continue
-        if (node instanceof HTMLElement && node.matches(COMPOSER_CARD_SELECTOR)) cards.add(node)
-        for (const card of node.querySelectorAll<HTMLElement>(COMPOSER_CARD_SELECTOR)) cards.add(card)
+        if (node instanceof HTMLElement && node.matches(COMPOSER_CARD_SELECTOR)) cards.set(node, 'mounted')
+        for (const card of node.querySelectorAll<HTMLElement>(COMPOSER_CARD_SELECTOR)) cards.set(card, 'mounted')
       }
     }
-    return [...cards].filter(card => card.isConnected)
+    const affected = [...cards.keys()].filter(card => card.isConnected)
+    const pending = affected.filter(card => cards.get(card) === 'mounted' || !markedForPaint(card))
+    return { affected, pending }
   }
 
   /**
@@ -417,8 +421,7 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
       return element !== null && element.closest(TRAILING_SELECTOR) !== null
     })
     if (controlsChanged) responsive.measure()
-    const affected = affectedCards(records)
-    const pending = affected.filter(card => !markedForPaint(card))
+    const { affected, pending } = affectedCards(records)
     if (pending.length === 0) {
       if (active) placeholderCopy.beforePaint(affected, hero)
       return

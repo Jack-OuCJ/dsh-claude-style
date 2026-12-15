@@ -36,6 +36,8 @@ export default spec({ page: 'context-stats' }, ({ test }) => {
     for (const selector of [...kept, ...drawn]) await t.page.locator(selector).first().waitFor({ state: 'visible' })
     await t.settle()
 
+    const model = t.page.locator(t.surface('model.trigger'))
+    const label = await model.getAttribute('aria-label')
     const layout = t.surface.attribute('composer.responsive-layout')
     const frames = await t.page.evaluate(async ({ session, card, kept, drawn, right, layout }) => {
       const previous = document.querySelector(`[${session}="smoke-stats"]`)
@@ -61,22 +63,29 @@ export default spec({ page: 'context-stats' }, ({ test }) => {
         }
       }
       const before = positions(previous)
-      const sample = () => ({
-        positions: positions(next),
-        same: nodes.map((node, i) => node !== null && node === next.querySelector(kept[i])),
-        visible: [...kept, ...drawn].map(selector => (next.querySelector(selector)?.getBoundingClientRect().width ?? 0) > 0),
-      })
-      const first = await new Promise(resolve => requestAnimationFrame(() => {
+      const switchTo = (from, to) => new Promise(resolve => requestAnimationFrame(() => {
         // Mount enough transcript rows to defer the shared registry's delivery.
-        next.prepend(...Array.from({ length: 128 }, () => document.createElement('div')))
-        previous.replaceWith(next)
-        queueMicrotask(() => queueMicrotask(() => resolve(sample())))
+        to.prepend(...Array.from({ length: 128 }, () => document.createElement('div')))
+        from.replaceWith(to)
+        queueMicrotask(() => queueMicrotask(() => resolve({
+          positions: positions(to),
+          same: nodes.map((node, i) => node !== null && node === to.querySelector(kept[i])),
+          visible: [...kept, ...drawn].map(selector => (to.querySelector(selector)?.getBoundingClientRect().width ?? 0) > 0),
+        })))
       }))
-      return { first, before }
+      // The host can return the detached card, complete with its original marks.
+      window.restoreComposer = () => switchTo(next, previous)
+      return { first: await switchTo(previous, next), before }
     }, { session, kept, drawn, right, layout, card: t.host('composer.card') })
 
     t.expectThat.equal(frames.first.same, [true, true, true], 'the model seat, statistics line and mascot retain their live nodes')
     t.expectThat.equal(frames.first.visible, [true, true, true, true, true], 'all bottom controls are drawn before the scheduler pass')
     t.expectThat.equal(frames.first.positions, frames.before, 'the add button and speed indicator keep their first-frame positions')
+    await t.settle()
+    const returned = await t.page.evaluate(() => window.restoreComposer())
+    await t.settle()
+    t.expectThat.equal({ label: await model.getAttribute('aria-label'), same: returned.same, visible: returned.visible },
+      { label, same: frames.first.same, visible: frames.first.visible }, 'the retained card gets its live controls and model prompt back')
+    t.expectThat.visible(await t.read.box(t.surface('model.seat-name')), 'the model prompt has a visible hit area')
   })
 })

@@ -2,7 +2,8 @@ import { FLOW_KIND_ATTRIBUTE, FOLLOWING_TAIL_ATTRIBUTE } from '@dsh-claude-style
 import { sessionColumn, followingScroller, tailGap } from '@dsh-claude-style/engine/chat-dom'
 import { observeSize, subscribeMutations } from '@dsh-claude-style/engine/bus'
 import { requestFrame } from '@dsh-claude-style/engine/frame'
-import { findConversationSession, observeSession, sessionById } from '@dsh-claude-style/engine/host'
+import type { HostSession } from '@dsh-claude-style/contracts/services'
+import { conversationSession, findConversationSession, observeSession, retainsConversationView, sessionById } from '@dsh-claude-style/engine/host'
 import type { HostContext } from '@dsh-claude-style/engine/host'
 import { HISTORY_MOUNT } from '../../shared/chat-history'
 import type { FeatureUi } from '../../core/feature'
@@ -12,21 +13,30 @@ import { installPanelSnapshot } from './panel-snapshot'
 
 /** A slow open may reveal the host hint; layout has its own completion signal. */
 const HINT_DELAY_MS = 150
+/** A lost host pin must eventually give the reader control of the loaded rows. */
+const LAYOUT_TIMEOUT_MS = 2000
 
 /** ChatView mounts the column before open, then restores the saved position in
  * the layout effect of the first open commit. A running turn can already have
  * a status line in the loading commit, but has no transcript rows yet (D91). */
 export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   let column: HTMLElement | null = null
-  let hintTimer = 0
+  let mountTimer = 0
   let stopLoading: (() => void) | undefined
   let stopLayout: (() => void) | undefined
   let cancelFrame: (() => void) | undefined
 
-  const snapshot = installPanelSnapshot(HINT_DELAY_MS, () => !stopLoading && !cancelFrame)
+  // Per session generation: only the host keeps the detached DOM alive. A
+  // prefetched session may be open without ever having laid out a row (D91).
+  const ready = new WeakMap<HostSession, WeakRef<HTMLElement>>()
+  const snapshot = installPanelSnapshot(HINT_DELAY_MS, () => !stopLoading && !cancelFrame, id => {
+    const session = sessionById(ctx, id)
+    if (session?.getSnapshot?.().openState !== 'open' || !retainsConversationView(ctx, id, 'recent')) return false
+    return ready.get(session)?.deref()?.isConnected === false
+  })
 
   function clear() {
-    window.clearTimeout(hintTimer)
+    window.clearTimeout(mountTimer)
     stopLoading?.()
     stopLayout?.()
     cancelFrame?.()
@@ -51,8 +61,12 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
       const scroll = followingScroller(flow)
       const landed = () => {
         if (scroll && followingScroller(flow) && tailGap(scroll) > 1) return
+        const id = conversationSession()
+        const session = id && sessionById(ctx, id)
         clear()
-        snapshot.landed(flow)
+        snapshot.landed(flow, () => {
+          if (session && session.getSnapshot?.().openState === 'open') ready.set(session, new WeakRef(flow))
+        })
       }
       const stopSize = observeSize(scroll ? [flow, scroll] : flow, landed, { afterHost: true })
       // A reader can take over while a pin is pending. A follow change may
@@ -87,19 +101,29 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
       if (!flow) return
       if (column !== flow) column?.removeAttribute(HISTORY_MOUNT)
       column = flow
-      const state = sessionById(ctx, id)?.getSnapshot?.().openState
+      const session = sessionById(ctx, id)
+      const state = session?.getSnapshot?.().openState
       if (state === 'error') return show()
       if (flow.querySelector(`[${FLOW_KIND_ATTRIBUTE}]`) === null) {
         if (state === 'open' && !flow.textContent) return show()
         if (!showHint && !flow.hasAttribute(HISTORY_MOUNT)) flow.setAttribute(HISTORY_MOUNT, 'loading')
         return
       }
-      window.clearTimeout(hintTimer)
+      window.clearTimeout(mountTimer)
       stopLoading?.()
       stopLoading = undefined
+      if (session && state === 'open' && ready.get(session)?.deref() === flow && retainsConversationView(ctx, id, 'active')) {
+        // The host restores this column in its layout effect. Keep the mount
+        // signal for stream effects without hiding the restored panel (D95).
+        flow.setAttribute(HISTORY_MOUNT, 'restored')
+        snapshot.release()
+        cancelFrame = requestFrame({ write: clear })
+        return
+      }
+      mountTimer = window.setTimeout(show, LAYOUT_TIMEOUT_MS)
       flow.setAttribute(HISTORY_MOUNT, 'layout')
     }
-    hintTimer = window.setTimeout(() => {
+    mountTimer = window.setTimeout(() => {
       showHint = true
       column?.removeAttribute(HISTORY_MOUNT)
       snapshot.release()
