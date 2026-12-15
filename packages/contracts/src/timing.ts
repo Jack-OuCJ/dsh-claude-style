@@ -20,6 +20,12 @@ interface HostTimingEntry {
 
 export const HOST_TIMING: HostTimingEntry[] = [
   {
+    id: 'host.history-mount',
+    assumption: 'DSH 0.3.0-rc.2 can mount the chat column with a hint and running status before any flow rows. The first open commit restores the saved reading position in its layout effect.',
+    use: 'Until the host exposes a restore-complete signal, the first rows and post-layout tail pin delimit history. Earlier rows or later restoration could expose a second landing (D91, D95).',
+    checks: ['scenario:longSession', 'spec:behaviour/chat-follow/history mounts at rest and the next streamed line moves and fades'],
+  },
+  {
     id: 'host.column-observer',
     assumption: 'The host creates its own ResizeObserver when it mounts a message column and writes the scroll position to the bottom inside that callback.',
     use: 'The skin\u2019s afterHost subscription is made later, so it runs after the host\u2019s in the same frame and can take the pin back before the frame paints (D74, D40).',

@@ -4,14 +4,14 @@
    (identical ancestors) and the subject is keyed on block container tags. The resolved body
    attribute excludes explicit and system reduced motion without a separate rule (D40). */
 @starting-style {
-  body[data-dsh-claude-style][data-dsh-claude-chat-fold]:not([data-dsh-claude-motion="reduced"]) [data-chat-flow] :is([data-disclosure-header], :not([data-disclosure-header]) > [data-disclosure-row]):not([data-turn-process-member] *, [data-turn-trigger] *) + :is(div, section, pre, ul) {
+  body[data-dsh-claude-style][data-dsh-claude-chat-fold]:not([data-dsh-claude-motion="reduced"]) [data-chat-flow] :is([data-disclosure-header], :not([data-disclosure-header]) > [data-disclosure-row]):not([data-turn-process-member] *, [data-turn-trigger] *) + :is(div, section, pre, ul):not([data-dsh-claude-history-mount] *) {
     opacity: 0;
     translate: 0 -2px;
   }
 }
 
 /* Reveal timing and the feature switch follow D9. */
-body[data-dsh-claude-style][data-dsh-claude-chat-fold]:not([data-dsh-claude-motion="reduced"]) [data-chat-flow] :is([data-disclosure-header], :not([data-disclosure-header]) > [data-disclosure-row]):not([data-turn-process-member] *, [data-turn-trigger] *) + :is(div, section, pre, ul) {
+body[data-dsh-claude-style][data-dsh-claude-chat-fold]:not([data-dsh-claude-motion="reduced"]) [data-chat-flow] :is([data-disclosure-header], :not([data-disclosure-header]) > [data-disclosure-row]):not([data-turn-process-member] *, [data-turn-trigger] *) + :is(div, section, pre, ul):not([data-dsh-claude-history-mount] *) {
   transition: opacity var(--dsh-claude-duration-reveal) var(--dsh-claude-ease-out), translate var(--dsh-claude-duration-reveal) var(--dsh-claude-ease-out);
 }
 
@@ -48,6 +48,9 @@ body[data-dsh-claude-style] [data-dsh-claude-reason-window][data-dsh-claude-reas
 body[data-dsh-claude-style] [data-dsh-claude-reason-window] [data-dsh-claude-reason-text] {
   transform: translateY(0);
   transition: transform var(--dsh-claude-reason-step) var(--dsh-claude-reason-ease);
+}
+body[data-dsh-claude-style] [data-dsh-claude-history-mount] [data-dsh-claude-reason-window] [data-dsh-claude-reason-text] {
+  transition-property: none;
 }
 body[data-dsh-claude-style] [data-dsh-claude-reason-window][data-dsh-claude-reason-capped] [data-dsh-claude-reason-text] {
   will-change: transform;
