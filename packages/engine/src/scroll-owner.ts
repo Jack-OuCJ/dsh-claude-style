@@ -1,5 +1,5 @@
 import { subscribeMutations } from './bus'
-import { conversationSession, observeSession } from './host'
+import { conversationSession, inCurrentConversation, observeSession } from './host'
 import { skin } from './skin'
 import { CHAT_RUNNING_SELECTOR, COMPOSER_SELECTOR, CONVERSATION_SCROLL_SELECTOR, FOLLOW_THRESHOLD_PX, PROCESS_BODY_SELECTOR, SIDEBAR_SLOT_SELECTOR, STREAMING_SELECTOR, SUBMISSION_ECHO_SELECTOR } from '@dsh-claude-style/contracts/dom'
 import { SCROLL_KEYS, SUBMISSION_ROW_SELECTOR, conversationColumn, conversationScroller, findFollowTailButton, isScrollbarStrip } from './chat-dom'
@@ -497,7 +497,10 @@ function noteSubmission(records: MutationRecord[]) {
       }
       if (lastSkipped) continue
     }
-    if (!arrived && (hasSubmissionNode(record.addedNodes) || hasSubmissionNode(record.removedNodes))) arrived = true
+    if (!arrived && (hasSubmissionNode(record.addedNodes) || hasSubmissionNode(record.removedNodes))) {
+      if (target instanceof Element && !inCurrentConversation(target)) continue
+      arrived = true
+    }
     if (!echoed && hasSubmissionNode(record.addedNodes, SUBMISSION_ECHO_SELECTOR) && conversationColumn()?.contains(record.target) === true) echoed = true
   }
   if (arrived) {

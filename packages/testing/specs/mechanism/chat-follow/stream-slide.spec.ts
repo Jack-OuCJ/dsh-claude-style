@@ -6,7 +6,7 @@
  */
 import { expect, test } from 'vitest'
 import { createStreamSlide } from '@dsh-claude-style/client/mechanisms'
-import { ASSISTANT_STEP_KIND, CHAT_FLOW_SELECTOR, CHAT_RUNNING_SELECTOR, CONTEXT_ROW_KIND, CONVERSATION_SCROLL_SELECTOR, FLOW_KIND_ATTRIBUTE, FOLLOWING_TAIL_SELECTOR, PROCESS_ACTIVITY_SELECTOR, PROCESS_BODY_SELECTOR, PROCESS_CONTENT_SELECTOR, PROCESS_EXPANDED_MODE_ATTRIBUTE, PROCESS_GROUP_SELECTOR, SHIMMER_SELECTOR, STREAMING_SELECTOR, TURN_PROCESS_ROW_KIND, TURN_TAIL_SELECTOR, TOOL_CALL_KIND } from '@dsh-claude-style/contracts/dom'
+import { ASSISTANT_STEP_KIND, CHAT_FLOW_SELECTOR, CHAT_RUNNING_SELECTOR, CONTEXT_ROW_KIND, CONVERSATION_SCROLL_SELECTOR, CONVERSATION_SESSION_ATTRIBUTE, PHASE_ATTRIBUTE, FLOW_KIND_ATTRIBUTE, FOLLOWING_TAIL_SELECTOR, PROCESS_ACTIVITY_SELECTOR, PROCESS_BODY_SELECTOR, PROCESS_CONTENT_SELECTOR, PROCESS_EXPANDED_MODE_ATTRIBUTE, PROCESS_GROUP_SELECTOR, SHIMMER_SELECTOR, STREAMING_SELECTOR, TURN_PROCESS_ROW_KIND, TURN_TAIL_SELECTOR, TOOL_CALL_KIND } from '@dsh-claude-style/contracts/dom'
 import { frames } from '../../fixtures/frames'
 import { hostAttribute, hostElement } from '../../fixtures/host-markup'
 import { pageCleanups } from '../../fixtures/page'
@@ -78,6 +78,38 @@ test('the reader\'s own message arriving slides its growth before any text strea
   await frames(1)
   expect(slideOf(page.column)?.duration).toBe(SLIDE_MS)
   expect(slideOf(page.column)?.from).toBeGreaterThan(130)
+})
+
+test('the selected session takes the slide while the previous column stays connected', async () => {
+  const page = conversation({ entering: () => false })
+  const owner = document.createElement('section')
+  owner.setAttribute(PHASE_ATTRIBUTE, 'active')
+  owner.append(page.scroller)
+  page.scroller.setAttribute(CONVERSATION_SESSION_ATTRIBUTE, 'one')
+  document.body.append(owner)
+  page.pin()
+  await frames(2)
+  page.commit(60, true)
+  await frames(1)
+  expect(slideOf(page.column)).not.toBeNull()
+  const next = owner.cloneNode(true) as HTMLElement
+  const scroller = next.querySelector<HTMLElement>(CONVERSATION_SCROLL_SELECTOR)!
+  scroller.setAttribute(CONVERSATION_SESSION_ATTRIBUTE, 'two')
+  const column = scroller.querySelector<HTMLElement>(CHAT_FLOW_SELECTOR)!
+  owner.setAttribute(PHASE_ATTRIBUTE, 'hero')
+  document.body.append(next)
+  scroller.scrollTop = scroller.scrollHeight
+  await frames(2)
+  expect(slideOf(page.column)).toBeNull()
+  expect(slideOf(column)).toBeNull()
+  page.slide.sync()
+  const before = scroller.scrollTop
+  column.append(page.commit(60, true).cloneNode(true))
+  scroller.scrollTop = scroller.scrollHeight
+  await frames(1)
+  expect(slideOf(page.column)).toBeNull()
+  expect(scroller.scrollTop).toBeGreaterThan(before)
+  expect(slideOf(column)?.from).toBe(scroller.scrollTop - before)
 })
 
 test('an equal-height status replacement joins the current arrival and its cancellation', async () => {

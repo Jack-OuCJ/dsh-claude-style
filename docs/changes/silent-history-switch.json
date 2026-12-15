@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-15",
+  "group": "fixes",
+  "order": 0,
+  "external": false,
+  "zh": "切换会话时，历史消息在原阅读位置直接显示，正在生成的回答只为新增内容播放动效。",
+  "en": "Show conversation history at its restored reading position when switching sessions and animate only new output in a running reply."
+}

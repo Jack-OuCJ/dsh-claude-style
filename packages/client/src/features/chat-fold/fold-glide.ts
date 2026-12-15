@@ -1,10 +1,12 @@
 import { subscribeMutations } from '@dsh-claude-style/engine/bus'
 import { motionReduced, systemPrefersReducedMotion } from '../../core/prefs'
-import { FOLD_INTENT_TTL_MS, FOLD_POPUP_SELECTOR, FOLD_ROLL_MS, FOLD_SKIPPED_CONTROL_SELECTOR, FOLD_VISIBLE_SHARE, foldBeginHeightClip, foldConfirmCollapsed, foldControlAt, foldControlAtBottom, foldExpandedBody, foldHoldThroughStalls, foldProcessBody, foldSettleAfter, foldVisibleReach, foldWatchReader, markChatFoldBusy } from './fold-glide-parts'
+import { FOLD_INTENT_TTL_MS, FOLD_POPUP_SELECTOR, FOLD_ROLL_MS, FOLD_SKIPPED_CONTROL_SELECTOR, FOLD_VISIBLE_SHARE, foldBeginHeightClip, foldConfirmCollapsed, foldControlAt, foldControlAtBottom, foldExpandedBody, foldHoldThroughStalls, foldProcessBody, foldSettleAfter, foldVisibleReach, foldWatchReader, markChatFoldBusy, releaseChatFold } from './fold-glide-parts'
 import type { FoldWatch } from './fold-glide-parts'
 import { beginChatFoldToggle, chatFoldPressReading, endChatFoldToggle, isChatFoldToggle } from '../../shared/fold-toggle'
 import { CHAT_FLOW_SELECTOR, CHAT_MOTION_SCOPE_SELECTOR, PROCESS_GROUP_SELECTOR, THINK_ROW_SELECTOR } from '@dsh-claude-style/contracts/dom'
 import { joinScrollOwner } from '@dsh-claude-style/engine/scroll-owner'
+import { observeSession } from '@dsh-claude-style/engine/host'
+import { mountingHistory } from '../../shared/chat-history'
 import { motionEase } from '../../shared/motion'
 import { inPageBox, inPagePixels } from '../../shared/page-zoom'
 
@@ -38,6 +40,19 @@ export function installChatFoldGlide() {
   let stopStallWatch: (() => void) | null = null
   let stopSettleWait: (() => void) | null = null
   let stopConfirmWait: (() => void) | null = null
+  // A completed close can still own its clip until React removes the body.
+  const rolls = new Set<() => void>()
+  function track(roll: Animation, restore: () => void, timer?: number) {
+    const finish = () => {
+      rolls.delete(finish)
+      window.clearTimeout(timer)
+      roll.onfinish = null
+      roll.cancel()
+      restore()
+    }
+    rolls.add(finish)
+    return finish
+  }
 
   function replaceWait(current: (() => void) | null, next: () => void) {
     if (current !== null) current()
@@ -93,10 +108,7 @@ export function installChatFoldGlide() {
       { duration: FOLD_ROLL_MS, easing: motionEase('--dsh-claude-ease-out') },
     )
     stopStallWatch = replaceWait(stopStallWatch, foldHoldThroughStalls(growing))
-    growing.onfinish = () => {
-      growing.cancel()
-      restore()
-    }
+    growing.onfinish = track(growing, restore)
     return growing
   }
 
@@ -132,15 +144,13 @@ export function installChatFoldGlide() {
       { duration: FOLD_ROLL_MS, easing: motionEase('--dsh-claude-ease-out'), fill: 'forwards' },
     )
     stopStallWatch = replaceWait(stopStallWatch, foldHoldThroughStalls(shrinking))
+    const finish = track(shrinking, restore, release)
     shrinking.onfinish = () => {
       window.clearTimeout(release)
       replay(fold.control, fold.own)
       // The DOM should have collapsed by now; if it has not, the animation
       // cannot be withdrawn — see foldConfirmCollapsed.
-      stopConfirmWait = replaceWait(stopConfirmWait, foldConfirmCollapsed(fold.collapsed, () => {
-        shrinking.cancel()
-        restore()
-      }))
+      stopConfirmWait = replaceWait(stopConfirmWait, foldConfirmCollapsed(fold.collapsed, finish))
       stopSettleWait = replaceWait(stopSettleWait, foldSettleAfter(fold.watch))
     }
   }
@@ -179,7 +189,7 @@ export function installChatFoldGlide() {
     // toggle several groups, and the collapse is exclusive (glideShutting), so
     // a second click arriving together would be swallowed and that group would
     // never get its turn.
-    if (isChatFoldToggle() && target.closest(THINK_ROW_SELECTOR) === null) return
+    if (isChatFoldToggle() && (mountingHistory(target) || target.closest(THINK_ROW_SELECTOR) === null)) return
     // Only the chat area is taken over. aria-expanded is used page-wide — the
     // model picker, the settings dropdowns, the sidebar's rows, the task panel
     // — and their opening has nothing to do with the chat flow's movement;
@@ -259,9 +269,7 @@ export function installChatFoldGlide() {
   // arrives with no intent pending and returns at once.
   const stopMutations = subscribeMutations(document.body, { childList: true, subtree: true, attributeFilter: ['hidden'] }, flush)
 
-  return () => {
-    document.removeEventListener('click', onClick, true)
-    stopMutations()
+  const reset = () => {
     // The waits go before the intent does: each of them ends by writing the
     // scroll position or pressing the host's button.
     if (stopStallWatch !== null) stopStallWatch()
@@ -272,6 +280,16 @@ export function installChatFoldGlide() {
     stopConfirmWait = null
     glideIntent = null
     queuedPress = null
+    glideShutting = false
+    for (const finish of rolls) finish()
+    releaseChatFold()
+  }
+  const stopSession = observeSession(reset)
+  return () => {
+    document.removeEventListener('click', onClick, true)
+    stopMutations()
+    stopSession()
+    reset()
     leaveOwner()
   }
 }

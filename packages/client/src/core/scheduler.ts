@@ -61,6 +61,7 @@ export interface Handles {
   sessionPanel: FeatureHandle
   bottomPanelFit: FeatureHandle
   rowSkip: FeatureHandle
+  chatHistory: FeatureHandle
   sessionTitle: FeatureHandle
   settingsNav: FeatureHandle
   soundCues: FeatureHandle
