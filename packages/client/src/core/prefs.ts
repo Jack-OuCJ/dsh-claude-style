@@ -7,6 +7,7 @@ import { clearCustomTypefaces, projectCustomTypefaces } from '../shared/typeface
 import type { PrefKey, Prefs } from '../constants'
 import type { HostContext } from '@dsh-claude-style/engine/host'
 import { APPEARANCE_OVERLAY_KEYS, APPEARANCE_RECORD_KEYS } from '@dsh-claude-style/contracts/appearance-overlays'
+import { NOTIFICATION_HANDOFF } from '@dsh-claude-style/contracts/package'
 import { clampPrefs, migrationWriteBack, PALETTE_PRESETS } from '@dsh-claude-style/contracts/prefs'
 import { parsePaletteScheme } from '@dsh-claude-style/contracts/palette-schemes'
 import { parseBrandingPreset } from '@dsh-claude-style/contracts/branding-presets'
@@ -89,6 +90,21 @@ export function retireFooterTakeover() {
 export function retireComposerRestyle() {
   composerRestyleRetired = true
   document.body.removeAttribute(COMPOSER_ATTR)
+}
+
+/** The importer confirms the durable host edit before starting its first delivery.
+ * The form mirror can still carry the previous revision at this point (D75). */
+export function registerNotificationHandoff(ctx: HostContext) {
+  ctx.provide?.(NOTIFICATION_HANDOFF, {
+    retire() {
+      if (!prefs.notificationsRetired) adoptPrefs({ ...prefs, notificationsRetired: true })
+    },
+  })
+}
+
+/** The same handoff removes both the feature and its settings row (D76). */
+export function notificationRetired(key: PrefKey) {
+  return prefs.notificationsRetired && (key === 'soundCues' || key === 'systemNotifications')
 }
 
 /** The current preferences (live object; treat as read-only). */
@@ -192,6 +208,8 @@ let stopDocumentMarks: (() => void) | null = null
 
 /** Update state even while yielded, but write attributes only while this theme owns the page; notify after mirroring (D74). */
 export function adoptPrefs(next: Prefs) {
+  // A delayed snapshot must never restore delivery after this page acknowledged handoff.
+  if (prefs.notificationsRetired && !next.notificationsRetired) next = { ...next, notificationsRetired: true }
   prefs = next
   if (pageOwner() === null) {
     for (const mirror of MIRRORS) {

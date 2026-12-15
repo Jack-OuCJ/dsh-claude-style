@@ -11,6 +11,8 @@ export interface HostContext {
   readonly fiber?: { entry?: { id?: unknown } }
   /** A service by name, or undefined when the host carries none (D12). */
   get(name: string): HostValue
+  /** A service owned and removed by the current Cordis fiber. */
+  provide?(name: string, service: object): () => void
   /** Listen to a context event (`connection/reset`); the function it returns stops listening. */
   on?(name: string, listener: () => void): () => void
   /** Run `effect` now; the function it returns runs when the context is disposed. */

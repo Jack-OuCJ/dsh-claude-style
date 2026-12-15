@@ -13,6 +13,7 @@ import { brotliDecompressSync } from 'zlib'
 import { ROOT, HOST, same, check } from './shared.mjs'
 import { hostUsage } from './host-half-usage.mjs'
 import { hostSound } from './host-half-sound.mjs'
+import { hostNotificationHandoff } from './host-half-notifications.mjs'
 import { hostPanel } from './host-half-panel.mjs'
 import { hostSearch, said } from './host-half-search.mjs'
 import { hostBrand } from './host-half-brand.mjs'
@@ -44,6 +45,7 @@ import { hostProperties } from './host-half-properties.mjs'
 
 async function hostHalf() {
   const mod = await import(pathToFileURL(HOST).href)
+  await hostNotificationHandoff(mod)
   const PREFS = '/dsh-claude-style/prefs'
   const USER = '/dsh-claude-style/username'
   const browser = { host: '127.0.0.1:43120', origin: 'http://127.0.0.1:43120', 'sec-fetch-site': 'same-origin', cookie: 'dsh-auth-x=1' }

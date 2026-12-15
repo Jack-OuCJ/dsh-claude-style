@@ -7,6 +7,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 
 export interface DshContext {
   get(name: string): any
+  provide?(name: string, service: object): () => void
   /** Wait for services and hand back a scope that declares them. */
   inject?(deps: string[], run: (scope: DshScope) => void): void
   logger?: { warn?(message: string): void, info?(message: string): void, error?(message: string): void }
@@ -15,7 +16,25 @@ export interface DshContext {
   /** Listen for one host event; the listener drops with this generation. */
   on?(name: string, listener: (...args: any[]) => void, options?: { prepend?: boolean }): unknown
   /** The loader fiber, which carries the entry that mounted this half. */
-  fiber?: { entry?: { id?: unknown, options?: unknown } }
+  fiber?: { entry?: DshEntry }
+}
+
+export interface DshEntry {
+  id?: unknown
+  options?: unknown
+}
+
+export type HostConfigSource = Record<string, unknown> | undefined
+
+/** Loader wraps volatile fields in live accessors. A bare entry still carries raw values (D73). */
+export function readField(ctx: DshContext, config: HostConfigSource, key: string): unknown {
+  const source = config ?? (ctx.fiber?.entry?.options as { config?: unknown } | undefined)?.config
+  if (source === null || typeof source !== 'object' || !(key in source)) return undefined
+  const value = (source as Record<string, unknown>)[key]
+  if (value !== null && typeof value === 'object' && typeof (value as { get?: unknown }).get === 'function') {
+    return (value as { get(): unknown }).get()
+  }
+  return value
 }
 
 export interface DshScope extends DshContext {

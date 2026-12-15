@@ -480,6 +480,8 @@ export const PREFS = {
   soundCues: { type: 'choice', values: SOUND_LEVELS, default: SOUND_LEVEL_OFF },
   /** Background system notifications; the reader grants permission from the settings switch. */
   systemNotifications: { type: 'boolean', default: false },
+  /** A completed handoff survives removal of dsh-notifications. No user-facing switch. */
+  notificationsRetired: { type: 'boolean', default: false },
 } as const satisfies Record<string, PrefSpec>
 
 /** One preference's key. */

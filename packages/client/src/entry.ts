@@ -5,7 +5,7 @@ import { installParts } from '@dsh-claude-style/engine/parts'
 import { installPageScale } from './shared/page-scale'
 import { resetAppearanceOverlay } from './shared/appearance-overlays'
 import { adoptSkin } from '@dsh-claude-style/engine/skin'
-import { motionReduced } from './core/prefs'
+import { motionReduced, notificationRetired, registerNotificationHandoff } from './core/prefs'
 import { setHostContext } from './core/host-context'
 import { loadUsername } from './shared/identity'
 import { installWebfonts } from './shared/webfonts'
@@ -62,6 +62,7 @@ function switchedOffHere(id: string): boolean {
 /** Boolean switches default on; choice switches require a listed value and no yielding peer. */
 function isWanted(feature: Feature) {
   if (feature.pref !== undefined) {
+    if (notificationRetired(feature.pref)) return false
     const value = readPrefs()[feature.pref]
     const on = feature.prefValues === undefined
       ? value !== false
@@ -474,6 +475,7 @@ export function apply(ctx: HostContext) {
   }
 
   setHostContext(ctx)
+  registerNotificationHandoff(ctx)
   stopExternalControls = installExternalControls({ 'model-picker': options => mountModelPicker(ctx, options), 'effort-card': options => mountEffortCard(options) })
   // Bind the official settings form before anything reads a preference:
   // the host serves namespaces through `ctx.configForms`. Bound once here,
