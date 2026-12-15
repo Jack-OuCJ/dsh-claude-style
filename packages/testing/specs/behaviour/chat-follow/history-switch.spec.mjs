@@ -52,7 +52,7 @@ export default spec({ page: 'chat-follow' }, ({ test }) => {
       previous.replaceWith(column)
       owner.setAttribute(session, 'opening')
       await Promise.resolve()
-      const flashed = visible(hint)
+      const hintVisible = visible(hint)
       await frame()
       await frame()
       const row = document.createElement('div')
@@ -90,11 +90,11 @@ export default spec({ page: 'chat-follow' }, ({ test }) => {
         await frame()
         live.push(sample())
       } while (performance.now() < deadline && !(live.some(x => x.slides) && live.some(x => x.fades)))
-      return { flashed, premature, replayed, pinned, slides: live.some(x => x.slides), fades: live.some(x => x.fades) }
+      return { hintVisible, premature, replayed, pinned, slides: live.some(x => x.slides), fades: live.some(x => x.fades) }
     }, {
       flow: t.host('chat.flow'), scroll: t.host('chat.scroller'), session: CONVERSATION_SESSION_ATTRIBUTE,
       follow: FOLLOWING_TAIL_ATTRIBUTE, phase: PHASE_ATTRIBUTE, kind: FLOW_KIND_ATTRIBUTE, answer: ASSISTANT_STEP_KIND, streaming: STREAMING_ATTRIBUTE,
     })
-    t.expectThat.equal(result, { flashed: false, premature: false, replayed: false, pinned: true, slides: true, fades: true }, 'only live growth is animated')
+    t.expectThat.equal(result, { hintVisible: true, premature: false, replayed: false, pinned: true, slides: true, fades: true }, 'only live growth is animated')
   })
 })

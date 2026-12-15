@@ -40,10 +40,11 @@ interface Selection {
   id: string
   row: HTMLElement
   captured: boolean
+  clicked: boolean
   release(): void
 }
 
-export function installPanelSnapshot(hintDelay: number, panelReady: () => boolean) {
+export function installPanelSnapshot(hintDelay: number, panelReady: () => boolean, useDirectClick: (id: string) => boolean) {
   let current: Selection | null = null
   let timer = 0
   let stopCode: (() => void) | void
@@ -56,15 +57,25 @@ export function installPanelSnapshot(hintDelay: number, panelReady: () => boolea
     current = null
   }
 
-  // A row may decline navigation (for example, an archived session). Once
+  // A press may produce no click, or a row may decline navigation. Once
   // selected, only the history mount owns the hint and layout boundaries.
   function awaitSelection() {
     window.clearTimeout(timer)
     timer = window.setTimeout(release, hintDelay)
   }
 
-  function onClick(event: MouseEvent) {
-    if (!event.isTrusted || event.defaultPrevented || event.detail < 1 || event.button !== 0 ||
+  function cancelPress() {
+    if (current && !current.clicked) release()
+  }
+
+  function onPointerUp(event: PointerEvent) {
+    if (current && !current.row.contains(event.target as Node)) cancelPress()
+  }
+
+  function onChoice(event: MouseEvent) {
+    const press = event.type === 'pointerdown'
+    if (press && (current || !(event instanceof PointerEvent) || event.pointerType !== 'mouse')) return
+    if (!event.isTrusted || event.defaultPrevented || (!press && event.detail < 1) || event.button !== 0 ||
         event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return
     const target = event.target
     if (!(target instanceof Element) || target.closest('button, a, input, [role="button"], [data-dsh-claude-part~="row-actions"]')) return
@@ -73,8 +84,8 @@ export function installPanelSnapshot(hintDelay: number, panelReady: () => boolea
     const id = sidebarSessionId(row)
     const panel = findConversationSession()?.closest<SnapshotScope>('[data-dsh-claude-part~="center-column"]')
     if (!id || !panel?.startViewTransition || !('waitUntil' in ViewTransition.prototype)) return
-    if (id === conversationSession()) {
-      if (!current?.captured) release()
+    if (id === conversationSession() || useDirectClick(id)) {
+      if (!current?.captured || !current.clicked) release()
       return
     }
     // Reuse the same image across rapid selections. Never capture a panel
@@ -82,6 +93,8 @@ export function installPanelSnapshot(hintDelay: number, panelReady: () => boolea
     if (current) {
       stopCode?.()
       stopCode = undefined
+      window.clearTimeout(timer)
+      current.clicked = true
       current.id = id
       current.row = row
       if (current.captured) awaitSelection()
@@ -93,19 +106,21 @@ export function installPanelSnapshot(hintDelay: number, panelReady: () => boolea
     if (!panelReady() || panel.activeViewTransition || document.activeViewTransition) return
     const held = Promise.withResolvers<void>()
     panel.setAttribute(SNAPSHOT, '')
-    // Capture runs after the click task. Let the row perform its own action
-    // once the image is saved, before the host replaces the old panel (D43).
+    // Overlap capture with the mouse gesture. Only a click that beat the
+    // image needs replay; a press alone must never open the session (D43).
     const transition = panel.startViewTransition(() => {
       if (current !== pending) return
       pending.captured = true
+      if (!pending.clicked) return
       const next = pending.row
-      if (sidebarSessionId(next) !== pending.id) return release()
+      if (!next.isConnected || sidebarSessionId(next) !== pending.id) return release()
       awaitSelection()
       next.click()
     })
-    event.stopPropagation()
+    if (press) awaitSelection()
+    else event.stopPropagation()
     const pending: Selection = {
-      id, row, captured: false,
+      id, row, captured: false, clicked: !press,
       release() {
         held.resolve()
         transition.skipTransition()
@@ -122,19 +137,37 @@ export function installPanelSnapshot(hintDelay: number, panelReady: () => boolea
     void transition.finished.then(() => { if (current === pending) release() })
   }
 
-  document.addEventListener('click', onClick, true)
+  const listeners = new AbortController()
+  const options = { capture: true, signal: listeners.signal }
+  document.addEventListener('pointerdown', onChoice, options)
+  document.addEventListener('pointerup', onPointerUp, options)
+  document.addEventListener('pointercancel', cancelPress, options)
+  document.addEventListener('dragstart', cancelPress, options)
+  document.addEventListener('click', onChoice, options)
+  window.addEventListener('blur', cancelPress, { signal: listeners.signal })
   return {
     release,
-    landed(column: HTMLElement) {
-      if (current?.id === conversationSession()) stopCode = waitForCode(column, release)
+    get covering() { return current?.captured === true && current.clicked },
+    landed(column: HTMLElement, ready: () => void) {
+      const selection = current
+      if (!selection) return ready()
+      const id = selection.id
+      if (id !== conversationSession()) return
+      // A detached fence may never receive an intersection delivery.
+      timer = window.setTimeout(release, hintDelay)
+      stopCode = waitForCode(column, () => {
+        if (current !== selection || selection.id !== id) return
+        ready()
+        release()
+      })
     },
     selected(id: string | null) {
       if (!current) return
-      if (id !== current.id) return release()
+      if (!current.clicked || id !== current.id) return release()
       window.clearTimeout(timer)
     },
     dispose() {
-      document.removeEventListener('click', onClick, true)
+      listeners.abort()
       release()
     },
   }

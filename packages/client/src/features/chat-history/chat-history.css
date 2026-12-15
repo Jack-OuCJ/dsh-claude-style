@@ -1,5 +1,5 @@
 /* Keep the host's layout, anchor measurements and scroll range intact (D95). */
-body[data-dsh-claude-style] [data-dsh-claude-history-mount] {
+body[data-dsh-claude-style] [data-dsh-claude-history-mount="layout"] {
   opacity: 0;
   pointer-events: none;
 }
