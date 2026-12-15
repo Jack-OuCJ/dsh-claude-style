@@ -3,7 +3,7 @@ import { sessionColumn, followingScroller, tailGap } from '@dsh-claude-style/eng
 import { observeSize, subscribeMutations } from '@dsh-claude-style/engine/bus'
 import { requestFrame } from '@dsh-claude-style/engine/frame'
 import type { HostSession } from '@dsh-claude-style/contracts/services'
-import { conversationSession, findConversationSession, observeSession, retainsConversationView, sessionById } from '@dsh-claude-style/engine/host'
+import { conversationRetention, conversationSession, findConversationSession, observeSession, sessionById } from '@dsh-claude-style/engine/host'
 import type { HostContext } from '@dsh-claude-style/engine/host'
 import { HISTORY_MOUNT } from '../../shared/chat-history'
 import type { FeatureUi } from '../../core/feature'
@@ -30,8 +30,12 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   // prefetched session may be open without ever having laid out a row (D91).
   const ready = new WeakMap<HostSession, WeakRef<HTMLElement>>()
   const snapshot = installPanelSnapshot(HINT_DELAY_MS, () => !stopLoading && !cancelFrame, id => {
+    const held = conversationRetention(ctx, id)
+    // The pointer can leave between a trusted click and its replay. Hand over
+    // a passive follow synchronously, while the row still owns it (D43).
+    if (held.preloading) return true
     const session = sessionById(ctx, id)
-    if (session?.getSnapshot?.().openState !== 'open' || !retainsConversationView(ctx, id, 'recent')) return false
+    if (!held.recent || session?.getSnapshot?.().openState !== 'open') return false
     return ready.get(session)?.deref()?.isConnected === false
   })
 
@@ -54,7 +58,9 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   // subscriptions even when the bus splits a large mount across tasks (D40).
   const stopReady = subscribeMutations(document.body, { subtree: true, attributeFilter: [HISTORY_MOUNT] }, records => {
     const flow = column
-    if (!flow || flow.getAttribute(HISTORY_MOUNT) !== 'layout' || !records.some(record => record.target === flow)) return
+    if (!flow || !records.some(record => record.target === flow)) return
+    const phase = flow.getAttribute(HISTORY_MOUNT)
+    if (phase !== 'layout' && phase !== 'native') return
     if (cancelFrame) return
     const afterLayout = () => {
       // Observe after the host pin and the stream baseline, before paint (D95).
@@ -112,7 +118,8 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
       window.clearTimeout(mountTimer)
       stopLoading?.()
       stopLoading = undefined
-      if (session && state === 'open' && ready.get(session)?.deref() === flow && retainsConversationView(ctx, id, 'active')) {
+      const committed = state === 'open' && conversationRetention(ctx, id).mounted
+      if (session && committed && ready.get(session)?.deref() === flow) {
         // The host restores this column in its layout effect. Keep the mount
         // signal for stream effects without hiding the restored panel (D95).
         flow.setAttribute(HISTORY_MOUNT, 'restored')
@@ -121,7 +128,9 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
         return
       }
       mountTimer = window.setTimeout(show, LAYOUT_TIMEOUT_MS)
-      flow.setAttribute(HISTORY_MOUNT, 'layout')
+      // Without an old image, keep the host's first open commit visible while
+      // the observers establish the streaming baseline (D91, D95).
+      flow.setAttribute(HISTORY_MOUNT, committed && !snapshot.covering ? 'native' : 'layout')
     }
     mountTimer = window.setTimeout(() => {
       showHint = true

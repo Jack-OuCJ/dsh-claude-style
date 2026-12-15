@@ -38,7 +38,7 @@ export interface HostSessionListSnapshot {
 export interface HostSessionSummary {
   id: string
   /** The host counts retained conversation panels separately from recent history (D3). */
-  retainedBy?: { conversationView?: number, recentViews?: number }
+  retainedBy?: { conversationView?: number, recentViews?: number, sessionPreload?: number }
   /** Whether it runs right now (the mascot's crowd count). */
   running?: boolean
   /** `subagent` or `side` for child/side conversations hidden from the main sidebar and search lists. */

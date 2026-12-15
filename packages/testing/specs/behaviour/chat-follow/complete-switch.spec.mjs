@@ -88,6 +88,24 @@ export default spec({ page: 'chat-follow' }, ({ test }) => {
     t.expectThat.equal(await page.evaluate(() => window.firstLayout), supported, 'the snapshot covers the loading commit')
   })
 
+  test('the host takes over a passive follow before the pointer can leave', async t => {
+    const page = t.page
+    await page.evaluate(() => {
+      const get = window.__ctx.get
+      const sessions = window.__dshSmokeHost.emptySessions()
+      const second = { id: 'second', retainedBy: { sessionPreload: 1 } }
+      sessions.list.getSnapshot = () => ({ ids: ['second'], byId: { second }, projectionsBySession: {} })
+      window.__ctx.get = name => name === 'sessions' ? sessions : get(name)
+    })
+    const row = await mountSidebar(t)
+    await waitForPanel(t)
+    await row.click()
+    await page.mouse.move(0, 100)
+    await page.evaluate(() => window.firstLayout)
+    t.expectThat.equal(await page.evaluate(() => window.prepared), false, 'a preload never queues the click behind image capture')
+    t.expectThat.equal(await page.evaluate(() => window.direct), true, 'an in-flight preload gets the trusted click without replay')
+  })
+
   test('a retained transcript receives the original click and is visible on its first layout', async t => {
     const page = t.page
     await page.evaluate(() => {
@@ -181,18 +199,22 @@ export default spec({ page: 'chat-follow' }, ({ test }) => {
     t.expectThat.equal(covered.beforeTokens, supported, 'the viewport can color the code before the panel appears')
     await waitForPanel(t)
 
-    // A keyboard switch has no retained image. A mouse choice made while its
-    // hint is pending must go straight through, never capture that empty panel.
+    // A keyboard switch has no retained image. Keep the host hint visible,
+    // and let a mouse choice go straight through while it is pending.
     await row.evaluate((item, { flow, session }) => {
       item.tabIndex = 0
-      item.onkeydown = () => {
-        const column = document.querySelector(flow)
-        column.closest(`[${session}]`).setAttribute(session, 'keyboard')
-        column.textContent = 'Loading history'
-      }
+      window.hintFrame = new Promise(resolve => {
+        item.onkeydown = () => {
+          const column = document.querySelector(flow)
+          column.closest(`[${session}]`).setAttribute(session, 'keyboard')
+          column.textContent = 'Loading history'
+          requestAnimationFrame(() => resolve(column.checkVisibility({ opacityProperty: true })))
+        }
+      })
       item.onclick = event => { item.textContent = event.isTrusted ? 'Opened directly' : 'Deferred' }
     }, { flow: t.host('chat.flow'), session: CONVERSATION_SESSION_ATTRIBUTE })
     await row.press('Enter')
+    t.expectThat.equal(await page.evaluate(() => window.hintFrame), true, 'a keyboard open has no snapshot to cover the hint')
     await row.click()
     await page.getByText('Opened directly', { exact: true }).waitFor({ timeout: 3000 })
   })

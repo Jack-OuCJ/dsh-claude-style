@@ -44,7 +44,7 @@ interface Selection {
   release(): void
 }
 
-export function installPanelSnapshot(hintDelay: number, panelReady: () => boolean, canRestore: (id: string) => boolean) {
+export function installPanelSnapshot(hintDelay: number, panelReady: () => boolean, useDirectClick: (id: string) => boolean) {
   let current: Selection | null = null
   let timer = 0
   let stopCode: (() => void) | void
@@ -84,7 +84,7 @@ export function installPanelSnapshot(hintDelay: number, panelReady: () => boolea
     const id = sidebarSessionId(row)
     const panel = findConversationSession()?.closest<SnapshotScope>('[data-dsh-claude-part~="center-column"]')
     if (!id || !panel?.startViewTransition || !('waitUntil' in ViewTransition.prototype)) return
-    if (id === conversationSession() || canRestore(id)) {
+    if (id === conversationSession() || useDirectClick(id)) {
       if (!current?.captured || !current.clicked) release()
       return
     }
@@ -147,6 +147,7 @@ export function installPanelSnapshot(hintDelay: number, panelReady: () => boolea
   window.addEventListener('blur', cancelPress, { signal: listeners.signal })
   return {
     release,
+    get covering() { return current?.captured === true && current.clicked },
     landed(column: HTMLElement, ready: () => void) {
       const selection = current
       if (!selection) return ready()

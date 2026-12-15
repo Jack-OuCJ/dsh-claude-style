@@ -19,9 +19,10 @@ export function currentSessionId(ctx: HostContext): string | null {
 
 /** A recent history can outlive its detached panel. During eviction the panel
  * may also briefly outlive the history reference (D3, D91). */
-export function retainsConversationView(ctx: HostContext, sessionId: string, phase: 'active' | 'recent'): boolean {
+export function conversationRetention(ctx: HostContext, sessionId: string) {
   const held = hostSnapshot(hostSessions(ctx)?.list)?.byId[sessionId]?.retainedBy
-  return (held?.conversationView ?? 0) > 0 && (phase === 'active' || (held?.recentViews ?? 0) > 0)
+  const mounted = (held?.conversationView ?? 0) > 0
+  return { mounted, recent: mounted && (held?.recentViews ?? 0) > 0, preloading: (held?.sessionPreload ?? 0) > 0 }
 }
 
 export function currentSession(ctx: HostContext): HostSession | null {
