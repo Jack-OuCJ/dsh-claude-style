@@ -23,6 +23,7 @@ export function createSoundPlayer() {
   const synth = createSynth()
   let mode: 'system' | 'browser' | null = null
   let warned = false
+  let disposed = false
 
   async function resolveMode(): Promise<'system' | 'browser'> {
     if (mode !== null) return mode
@@ -39,7 +40,10 @@ export function createSoundPlayer() {
   }
 
   async function play(name: SoundName, gain: number) {
-    if (await resolveMode() === 'system') {
+    const playback = await resolveMode()
+    // A handoff can dispose this player while its capability read is in flight.
+    if (disposed) return
+    if (playback === 'system') {
       try {
         await readHostJson(SOUND_PATH, {
           method: 'POST',
@@ -48,8 +52,9 @@ export function createSoundPlayer() {
         })
         return
       } catch (error) {
-        // The cue is decorative: one failed play must not reach the status
-        // feed. The synth plays it, and the downgrade is reported once (D12).
+        // A failed cue must not interrupt the status feed. Only a live player
+        // may fall back to the synth after the host request settles (D12).
+        if (disposed) return
         mode = 'browser'
         if (!warned) {
           warned = true
@@ -60,5 +65,11 @@ export function createSoundPlayer() {
     synth.play(name, gain)
   }
 
-  return { play, dispose: synth.dispose }
+  return {
+    play,
+    dispose() {
+      disposed = true
+      synth.dispose()
+    },
+  }
 }

@@ -182,9 +182,9 @@ body[data-dsh-claude-style] [data-dsh-claude-part~="project-row"][data-dsh-claud
   order: 2;
   margin-inline-end: 2px;
 }
-/* The title uses flex order 1 and the chevron and actions follow it. */
+/* The appended ring must lead both the name and any inline workspace decorations. */
 body[data-dsh-claude-style][data-dsh-claude-ongoing-indicator="ring"] [data-dsh-claude-part~="project-row"][data-dsh-claude-workspace-running] > .dsh-claude-sidebar-group-seat {
-  order: 0;
+  order: -1;
   margin: 0;
 }
 /* The trailing dot reserves the same column as a session row's status seat. */

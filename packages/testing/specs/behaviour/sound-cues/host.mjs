@@ -8,11 +8,12 @@
  * host can play, and every POST is recorded. No process is started, so the
  * spec hears no system sound.
  */
-export async function setup(t, { status, list }) {
+export async function setup(t, { status, list, beforeCapability }) {
   const posts = []
   await t.page.route('**/dsh-claude-style/sound', async (route) => {
     const request = route.request()
     if (request.method() === 'GET') {
+      await beforeCapability?.()
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, playback: 'system', sounds: ['pop', 'tink'] }) })
       return
     }
@@ -41,6 +42,10 @@ export async function setup(t, { status, list }) {
       refresh: () => Promise.resolve(),
     }
     const services = { uiSession, sessions }
+    window.__ctx.provide = (name, service) => {
+      services[name] = service
+      return () => { delete services[name] }
+    }
     const originalGet = window.__ctxOriginalGet ?? window.__ctx.get.bind(window.__ctx)
     window.__ctxOriginalGet = originalGet
     window.__ctx.get = (name) => Object.hasOwn(services, name) ? services[name] : originalGet(name)
@@ -76,6 +81,13 @@ export async function setup(t, { status, list }) {
   await t.settle()
   return {
     posts,
+    /** Queue the last status and retire in one page task, before the batch can play. */
+    retire(next) {
+      return t.page.evaluate(status => {
+        if (status) window.__soundHost.setStatus(status)
+        window.__ctx.get('claudeStyleNotifications').retire()
+      }, next)
+    },
     /** Wait until the route has recorded `count` posts: a slow runner's fetch lands past any fixed pause. */
     async waitPosts(count, timeoutMs = 8000) {
       const deadline = Date.now() + timeoutMs

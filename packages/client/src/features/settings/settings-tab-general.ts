@@ -170,8 +170,8 @@ export function createSettingsGeneralTab(): SettingsTab {
   return {
     id: 'general',
     label: () => copy('tabGeneral'),
-    groups: () => [
-      { id: 'general', label: () => copy('groupGeneral'), rows },
+    groups: view => [
+      { id: 'general', label: () => copy(view.prefs.notificationsRetired ? 'groupBasics' : 'groupGeneral'), rows },
       { id: 'billing', label: () => copy('groupBilling') },
     ],
   }

@@ -5,6 +5,7 @@ function fakeHost(mod, options = {}) {
   const { fenced, home, live = [], events, stored, reads, releases, lists, listCalls, registry, tails, queryShapes, broken, onRead, projections, jobs, agents, commands, directories = {}, filesystem, loader, listen = false, config } = options
   const shapes = queryShapes ?? ['observeSession', 'readTitleSnapshots']
   const routes = {}
+  const services = new Map([['configEditor', options.configEditor]])
   const listeners = {}
   const cleanups = []
   const runEffect = (fn) => {
@@ -35,7 +36,12 @@ function fakeHost(mod, options = {}) {
   const ctx = {
     fiber: { entry: { id: 'include:ui-skin-claude-style' } },
     logger: { warn() {} },
+    provide(name, service) {
+      services.set(name, service)
+      cleanups.push(() => services.delete(name))
+    },
     get: (name) => {
+      if (services.has(name)) return services.get(name)
       if (name === 'connection' && fenced) return connection
       if (name === 'dshHomePath' && home !== undefined) return (...segments) => path.join(home, ...segments)
       if (name === 'sessions') return {

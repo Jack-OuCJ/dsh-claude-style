@@ -5,10 +5,8 @@ import {
   REWIND_STORAGE_DIR_MAX,
   rewindStorageLimitBytes,
 } from '@dsh-claude-style/contracts/prefs'
-import type { DshContext } from '@dsh-claude-style/engine/node/dsh'
+import { readField, type DshContext, type HostConfigSource } from '@dsh-claude-style/engine/node/dsh'
 import { pluginPath } from './paths.js'
-
-export type HostConfigSource = Record<string, unknown> | undefined
 
 export interface RewindRuntimeConfig {
   /** Whether new turn checkpoints should be recorded at all. */
@@ -19,30 +17,7 @@ export interface RewindRuntimeConfig {
   storageDir: string
 }
 
-function unwrap(value: unknown): unknown {
-  if (value !== null && typeof value === 'object' && typeof (value as { get?: unknown }).get === 'function') {
-    return (value as { get(): unknown }).get()
-  }
-  return value
-}
-
-function configRecord(ctx: DshContext, config: HostConfigSource): Record<string, unknown> | null {
-  if (config !== null && config !== undefined && typeof config === 'object') return config
-  const options = ctx.fiber?.entry?.options
-  if (options !== null && options !== undefined && typeof options === 'object') {
-    const nested = (options as { config?: unknown }).config
-    if (nested !== null && nested !== undefined && typeof nested === 'object') {
-      return nested as Record<string, unknown>
-    }
-  }
-  return null
-}
-
-function readField(ctx: DshContext, config: HostConfigSource, key: string): unknown {
-  const source = configRecord(ctx, config)
-  if (source === null || !(key in source)) return undefined
-  return unwrap(source[key])
-}
+export type { HostConfigSource }
 
 export function readRewindConfig(ctx: DshContext, config: HostConfigSource, fallbackStorage?: string): RewindRuntimeConfig {
   const defaultStorage = fallbackStorage ?? pluginPath(ctx, 'rewind')

@@ -110,8 +110,7 @@ test('the trailing dot stands in the reserved column and the leading dot follows
   expect(leading.position).toBe('static')
   expect(leading.order).toBe('2')
   expect(getComputedStyle(view.row).paddingRight).not.toBe('26px')
-  // order 2 follows the text (order 1) and precedes the actions (order 3): the
-  // appended seat reads after the name, inside the row, clear of the actions.
+  // The appended seat follows the name and stays clear of the row actions.
   const leadingBox = seat.getBoundingClientRect()
   expect(leadingBox.left).toBeGreaterThanOrEqual(view.title.getBoundingClientRect().right)
   expect(leadingBox.right).toBeLessThanOrEqual(view.actions.getBoundingClientRect().left)
@@ -134,6 +133,20 @@ test('the ring leads the workspace name on either marker side, leaving room for 
     expect(view.title.getBoundingClientRect().right).toBeLessThanOrEqual(view.actions.getBoundingClientRect().left)
     expect(getComputedStyle(view.row).paddingInlineEnd).toBe(restingInset)
   }
+  view.mark.dispose()
+})
+
+test('the workspace mute icon follows the name between the running ring and the actions', () => {
+  bodyAttribute(INDICATOR, 'ring')
+  const view = mountRow()
+  const badge = document.createElement('span')
+  badge.textContent = 'Muted'
+  view.actions.before(badge)
+  view.mark.update(true, 'ring')
+  const name = view.title.getBoundingClientRect()
+  const icon = badge.getBoundingClientRect()
+  expect(icon.left).toBeGreaterThanOrEqual(name.right)
+  expect(icon.right).toBeLessThanOrEqual(view.actions.getBoundingClientRect().left)
   view.mark.dispose()
 })
 

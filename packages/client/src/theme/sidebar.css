@@ -502,14 +502,13 @@ body[data-dsh-claude-style] [data-dsh-claude-part~="project-row"] [data-dsh-clau
 body[data-dsh-claude-style] [data-dsh-claude-part~="project-row"] [data-dsh-claude-part~="row-folder"] {
   display: none;
 }
-/* Title left, dropdown arrow beside it. The label takes its content width and
-   yields past it, which keeps the hover actions inside the column. */
+/* Keep the name and the host's inline workspace decorations in document order.
+   The label yields width to both the decorations and the hover actions. */
 body[data-dsh-claude-style] [data-dsh-claude-part~="project-row"] {
   display: flex;
   align-items: center;
 }
 body[data-dsh-claude-style] [data-dsh-claude-part~="project-row"] [data-dsh-claude-part~="row-project-text"] {
-  order: 1;
   flex: 0 1 auto;
   margin-right: 2px;
 }
