@@ -4,7 +4,7 @@ import { conversationColumn, conversationScroller } from '@dsh-claude-style/engi
 import { conversationSession, findChatTarget, inCurrentConversation, observeSession, readTurnActivity } from '@dsh-claude-style/engine/host'
 import type { HostContext } from '@dsh-claude-style/engine/host'
 import { requestFrame } from '@dsh-claude-style/engine/frame'
-import { READER_HOLD_ATTR } from '../constants'
+import { skin } from '@dsh-claude-style/engine/skin'
 import { motionReduced, readPrefs, subscribePrefs } from '../core/prefs'
 import { observeSendPress, CHAT_ORIGIN_TTL_MS } from './send-press'
 import { CHAT_HANDOVER_WAIT_MS, currentRow, lastUserRow } from './send-rows'
@@ -26,10 +26,10 @@ interface Arrival {
 }
 
 interface Presentation {
-  moving(): boolean
+  held(now: number, landing: boolean): boolean
   hold(flow: HTMLElement, group: HTMLElement | null, row: HTMLElement | null, answered: boolean): 'ready' | 'pending' | 'done' | 'handover'
   holdStop(): boolean
-  advance(row: HTMLElement, done: () => void): void
+  advance(row: HTMLElement, sync: () => void): void
   clear(): void
 }
 
@@ -56,15 +56,15 @@ export function observeSendArrival(ctx: HostContext, view: Presentation) {
 
   function checkPosition(send: Arrival) {
     if (cancelFrame !== undefined) return
-    let moving = false
+    let held = false
     cancelFrame = requestFrame({
-      read() { moving = view.moving() },
+      read(now) { held = view.held(now, send.landing === true) },
       write() {
         cancelFrame = undefined
         if (active?.sequence !== send.sequence) return
-        if (send.landing) return moving ? checkPosition(send) : clear()
+        if (send.landing) return held ? checkPosition(send) : clear()
         if (!send.ready || send.ended || !send.message?.isConnected || !send.running?.isConnected) return
-        if (moving) return checkPosition(send)
+        if (held) return checkPosition(send)
         view.advance(send.running, () => sync(send))
       },
     })
@@ -148,13 +148,14 @@ export function observeSendArrival(ctx: HostContext, view: Presentation) {
     const send: Arrival = { sequence: ++serial, session, priorTurn, previous: lastUserRow(), message: null, flow: null, running: null, answered: false }
     active = send
     expire = window.setTimeout(clear, CHAT_ORIGIN_TTL_MS)
+    const { readerHold } = skin()
     stopWatch = subscribeMutations(document.body, {
       beforePaint: true, childList: true, subtree: true, skipQuiet: true,
-      attributes: true, attributeFilter: [READER_HOLD_ATTR, CHAT_RUNNING_HOLDING_ATTRIBUTE],
+      attributes: true, attributeFilter: [readerHold, CHAT_RUNNING_HOLDING_ATTRIBUTE],
     }, records => {
       if (active !== send) return
-      if (records.some(record => record.attributeName === READER_HOLD_ATTR && record.target === conversationScroller()
-        && (record.target as Element).hasAttribute(READER_HOLD_ATTR))) return clear()
+      if (records.some(record => record.attributeName === readerHold && record.target === conversationScroller()
+        && (record.target as Element).hasAttribute(readerHold))) return clear()
       sync(send)
     })
   })

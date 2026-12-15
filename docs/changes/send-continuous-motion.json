@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-15",
+  "group": "fixes",
+  "order": 0,
+  "external": true,
+  "zh": "修复发送消息后历史记录反复停顿的问题。上下文记录和等待提示依次出现时，列表连续上移，回复很快时气泡也会跟随消息位置平滑移动",
+  "en": "Keep the conversation moving smoothly as context records and the waiting line appear in sequence. The outgoing bubble follows its row even when a reply arrives mid-flight"
+}

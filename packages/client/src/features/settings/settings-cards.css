@@ -248,7 +248,7 @@ body[data-dsh-claude-style] .dsh-claude-enter-bubble {
 /* The message growing where it lands: the row's own entrance, so the card and
    the conversation play the same animation. */
 body[data-dsh-claude-style] .dsh-claude-enter-card[data-enter="grow"] .dsh-claude-enter-bubble {
-  animation: dsh-claude-enter-grow var(--dsh-claude-duration-enter) var(--dsh-claude-ease-enter) both;
+  animation: dsh-claude-enter-grow var(--dsh-claude-duration-enter) var(--dsh-claude-ease-glide) both;
 }
 
 /* The message coming up from below, size and position together: the spring the

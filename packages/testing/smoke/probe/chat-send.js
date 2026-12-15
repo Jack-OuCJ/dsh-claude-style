@@ -70,6 +70,23 @@
           }
         }, function (reads) { return reads[reads.length - 1].offset === delta || !sendGhost.isConnected }, 'the flight to follow the moved row')
         r.send.correction = { delta: delta, reading: seenCorrection[seenCorrection.length - 1] }
+        // A second discrete pin (column motion disabled) must start at the
+        // painted offset, even while the first correction is in progress.
+        var adjusting = sendGhost.getAnimations()[0]
+        if (adjusting) {
+          adjusting.pause()
+          adjusting.currentTime = Number(adjusting.effect.getTiming().duration) / 2
+          var painted = new DOMMatrixReadOnly(getComputedStyle(sendGhost).transform).m42
+          sendEcho.style.top = '-92px'
+          var retargeted = await probe.until(function () {
+            var effect = sendGhost.getAnimations()[0]?.effect
+            return {
+              offset: new DOMMatrixReadOnly(sendGhost.style.transform || undefined).m42,
+              start: effect && new DOMMatrixReadOnly(effect.getKeyframes()[0].transform).m42,
+            }
+          }, function (reads) { return reads.at(-1).offset !== delta || !sendGhost.isConnected }, 'the flight to absorb the next pin')
+          r.send.nextPin = { painted, ...retargeted.at(-1) }
+        }
       }
       // Each frame belongs to the stand-in or the host row. Typographic
       // differences remain visible even if both copies sit on the same box.

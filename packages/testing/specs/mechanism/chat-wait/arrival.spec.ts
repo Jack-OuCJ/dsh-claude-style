@@ -1,11 +1,12 @@
 /**
  * @capability chat-wait
- * @features chat-wait, chat-follow
- * @risk Hidden rows reserve space, a late context list replays the wait or a stop resurrects the status.
+ * @features chat-wait, chat-follow, engine
+ * @risk The column stalls between arrivals, late records replay the wait or a stop resurrects the status.
  */
 import { expect, test } from 'vitest'
 import { WAIT_SHEET, waitArrival } from '@dsh-claude-style/client/mechanisms'
-import { CHAT_FLOW_SELECTOR, CHAT_RUNNING_SELECTOR, COMPOSER_INPUT_SELECTOR, CONTEXT_ROW_KIND, CONVERSATION_SESSION_ATTRIBUTE, FLOW_KIND_ATTRIBUTE, PHASE_ATTRIBUTE, PROCESS_CONTENT_SELECTOR, PROCESS_EXPANDED_MODE_ATTRIBUTE, PROCESS_GROUP_SELECTOR, SUBMISSION_ECHO_SELECTOR, TURN_PROCESS_ROW_KIND, TURN_TAIL_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { CHAT_FLOW_SELECTOR, CHAT_RUNNING_SELECTOR, COMPOSER_INPUT_SELECTOR, CONTEXT_ROW_KIND, CONVERSATION_SCROLL_SELECTOR, CONVERSATION_SESSION_ATTRIBUTE, FLOW_KIND_ATTRIBUTE, PHASE_ATTRIBUTE, PROCESS_CONTENT_SELECTOR, PROCESS_EXPANDED_MODE_ATTRIBUTE, PROCESS_GROUP_SELECTOR, SUBMISSION_ECHO_SELECTOR, TURN_PROCESS_ROW_KIND, TURN_TAIL_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { holdReader, releaseReader } from '@dsh-claude-style/engine/scroll-owner'
 import { frames } from '../../fixtures/frames'
 import { attach, hostElement } from '../../fixtures/host-markup'
 import { pageCleanups } from '../../fixtures/page'
@@ -22,7 +23,8 @@ function pendingSend() {
   document.body.append(sheet)
   const phase = attach(document.body, `[${PHASE_ATTRIBUTE}]`, 'active')
   const session = attach(phase, `[${CONVERSATION_SESSION_ATTRIBUTE}]`, 'a')
-  const flow = attach(session, CHAT_FLOW_SELECTOR)
+  const scroller = attach(session, CONVERSATION_SCROLL_SELECTOR)
+  const flow = attach(scroller, CHAT_FLOW_SELECTOR)
   flow.style.display = 'flex'
   flow.style.flexDirection = 'column'
   const composer = attach(document.body, COMPOSER_INPUT_SELECTOR)
@@ -45,7 +47,7 @@ function pendingSend() {
     status.before(group)
     return group
   }
-  return { session, flow, message, heading, status, inject, land() { moving = false } }
+  return { session, scroller, flow, message, heading, status, inject, land() { moving = false } }
 }
 
 const entering = (node: Element) => node.getAnimations().find(a => a.playState === 'running')
@@ -60,22 +62,30 @@ async function entrance(node: Element) {
   throw new Error('No entrance observed for ' + node.textContent)
 }
 
-test('records enter once after the bubble and before the first status pixel takes space', async () => {
-  const { flow, message, status, inject, land } = pendingSend()
+test('records join the moving bubble and the status joins the second half of their entrance', async () => {
+  const { flow, message, status, inject } = pendingSend()
   const group = inject()
   await expect.poll(() => flow.offsetHeight).toBe(message.offsetHeight)
-  land()
   const opening = await entrance(group)
-  expect(status.offsetHeight).toBe(0)
   expect(group.offsetHeight).toBeGreaterThan(0)
-  await opening.finished
+  // Sample both sides of the handover even on a slow frame (D92).
+  const duration = Number(opening.effect!.getComputedTiming().duration)
+  opening.pause()
+  opening.currentTime = duration / 4
+  const content = group.querySelector(PROCESS_CONTENT_SELECTOR)!
+  content.append(content.firstElementChild!.cloneNode(true))
+  await frames(2)
+  expect(status.offsetHeight).toBe(0)
+  opening.currentTime = duration * 0.6
   await entrance(status)
   expect(status.offsetHeight).toBeGreaterThan(0)
+  expect(group.getAnimations()).toContain(opening)
+  opening.finish()
 })
 
-test('late records enter above a visible status without replaying it', async () => {
-  const { status, inject, land } = pendingSend()
-  land()
+test('without records the status joins the moving bubble and stays visible through late records', async () => {
+  const { flow, message, status, inject } = pendingSend()
+  await expect.poll(() => flow.offsetHeight).toBe(message.offsetHeight)
   await (await entrance(status)).finished
   const group = inject()
   await entrance(group)
@@ -94,9 +104,12 @@ test('a replacement status inherits the active entrance as late records arrive',
   status.replaceWith(replacement)
   const inherited = await entrance(replacement)
   expect(inherited.startTime).toBe(opening.startTime)
-  expect(records.offsetHeight).toBe(0)
+  inherited.pause()
+  inherited.currentTime = Number(inherited.effect!.getTiming().duration) / 2
   await entrance(records)
-  expect(entering(replacement)).toBeUndefined()
+  expect(records.offsetHeight).toBeGreaterThan(0)
+  expect(replacement.getAnimations()).toContain(inherited)
+  inherited.finish()
 })
 
 test('a session switch releases both pending rows and cancels the landing callback', async () => {
@@ -110,6 +123,22 @@ test('a session switch releases both pending rows and cancels the landing callba
   for (const row of [group, status]) {
     expect(row.offsetHeight).toBeGreaterThan(0)
     expect(entering(row)).toBeUndefined()
+  }
+})
+
+test('taking over the scroll releases both overlapping entrances', async () => {
+  const { scroller, status, inject } = pendingSend()
+  const group = inject()
+  const records = await entrance(group)
+  records.pause()
+  records.currentTime = Number(records.effect!.getComputedTiming().duration) * 0.75
+  const waiting = await entrance(status)
+  holdReader(scroller)
+  cleanups.push(() => releaseReader(scroller))
+  await expect.poll(() => [records.playState, waiting.playState]).toEqual(['idle', 'idle'])
+  for (const row of [group, status]) {
+    expect(row.offsetHeight).toBeGreaterThan(0)
+    expect(getComputedStyle(row).opacity).toBe('1')
   }
 })
 
@@ -127,15 +156,14 @@ test('a stop while opening the records cannot start a stale status', async () =>
   expect(entering(status)).toBeUndefined()
 })
 
-test('a stop during flight keeps the final titles and records behind the landing', async () => {
-  const { flow, message, heading, status, inject, land } = pendingSend()
+test('an early stop brings the final titles and records into the moving column together', async () => {
+  const { flow, message, heading, status, inject } = pendingSend()
   const group = inject()
   await expect.poll(() => group.offsetHeight).toBe(0)
   group.removeAttribute(PROCESS_EXPANDED_MODE_ATTRIBUTE)
   heading.textContent = 'Stopped'
   status.replaceWith(hostElement(TURN_TAIL_SELECTOR))
   await expect.poll(() => flow.offsetHeight).toBe(message.offsetHeight)
-  land()
   await expect.poll(() => heading.offsetHeight).toBeGreaterThan(0)
   expect(group.offsetHeight).toBeGreaterThan(0)
   expect(entering(status)).toBeUndefined()

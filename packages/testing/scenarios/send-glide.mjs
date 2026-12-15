@@ -19,7 +19,8 @@
  */
 import {
   ASSISTANT_STEP_KIND, CHAT_ANSWER_ROW_SELECTOR, CHAT_RUNNING_HOLDING_ATTRIBUTE, CHAT_RUNNING_ICON_SELECTOR,
-  CHAT_RUNNING_TEXT_SELECTOR, CHAT_TURN_ATTRIBUTE, FLOW_BLOCK_SELECTOR, FLOW_KIND_ATTRIBUTE, MESSAGE_ACTION_ROW_SELECTOR, MESSAGE_BUBBLE_SELECTOR,
+  CHAT_RUNNING_TEXT_SELECTOR, CHAT_TURN_ATTRIBUTE, CONTEXT_ROW_KIND, FLOW_BLOCK_SELECTOR, FLOW_KIND_ATTRIBUTE,
+  MESSAGE_ACTION_ROW_SELECTOR, MESSAGE_BUBBLE_SELECTOR, PROCESS_GROUP_SELECTOR,
 } from '@dsh-claude-style/contracts/dom'
 import { CONVERSATION_PARTS } from '@dsh-claude-style/engine/parts-table'
 import { HOST, MARKS } from '../lane.mjs'
@@ -27,6 +28,7 @@ import { bound } from '../bounds.mjs'
 import { SCRIPTS } from '../mock-llm.mjs'
 import { waitForTurn } from '../prompt.mjs'
 import { surfaceAttribute, surfaceSelector } from '../surface.mjs'
+import { readMotion, sampleTiming } from './send-motion.mjs'
 
 const SEND = `${HOST.composerCard} button[${surfaceAttribute('skin.part')}~="${CONVERSATION_PARTS.primary}"]:visible`
 const LIVE = `${HOST.running}:not([${CHAT_RUNNING_HOLDING_ATTRIBUTE}])`
@@ -83,8 +85,9 @@ async function startSampler(page) {
       if (!copy && !visible(loader, bottom) && !native) return null
       let opacity = 1
       for (let node = copy ?? loader; node && node !== column; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity)
-      return { word: copy?.textContent ?? null, native, opacity }
+      return { word: copy?.textContent ?? null, native, opacity, y: running.getBoundingClientRect().top }
     }
+    const seat = row => row ? row.getBoundingClientRect().height + parseFloat(getComputedStyle(row).marginTop) : 0
     const frames = []
     let stopped = false
     const sample = () => {
@@ -97,11 +100,19 @@ async function startSampler(page) {
       // The flight wrapper has zero area. Its second layer is the moving plate
       // above the halo (the same geometry the lane records for sendFull).
       const ghost = document.querySelector(host.sendGhost)
-      const plate = ghost?.firstElementChild?.children[1]
+      const mover = ghost?.firstElementChild
+      const plate = mover?.children[1]
+      const flight = visible(plate, innerHeight)
+      const bubble = flight ? plate : drawn[0]
+      const target = bubbles.at(-1)?.getBoundingClientRect()
+      const record = fresh(host.context)[0]
+      const group = record?.closest(host.group)
       const transform = getComputedStyle(column).transform
       const steps = fresh(host.step).filter((row) => row.textContent.trim() && row.getBoundingClientRect().height > 0)
       frames.push({
-        t: Math.round(Number(document.timeline.currentTime)),
+        // A busy resize delivery can be very late in wall time. The compositor
+        // sampled the timeline at the start of this same frame (D92).
+        t: Number(document.timeline.currentTime),
         top: scroller.scrollTop,
         height: scroller.scrollHeight,
         column: column.getBoundingClientRect().height,
@@ -111,7 +122,8 @@ async function startSampler(page) {
         mascot: document.querySelector(host.mascot)?.getBoundingClientRect().bottom ?? null,
         running: column.querySelector(host.running) !== null,
         live: running !== null,
-        seat: running ? running.getBoundingClientRect().height + parseFloat(getComputedStyle(running).marginTop) : 0,
+        seat: seat(running),
+        records: seat(group),
         wait: waitPaint(running, input),
         actions: candidates.map((row) => {
           const bar = row.querySelector(host.actions)
@@ -123,14 +135,18 @@ async function startSampler(page) {
         user: candidates.some((row) => row.matches(host.userRow)),
         growing: candidates.some(moving),
         ghost: ghost !== null,
-        flight: visible(plate, innerHeight),
-        bubble: drawn[0]?.getBoundingClientRect().top ?? null,
+        flight,
+        bubble: bubble?.getBoundingClientRect().top ?? null,
+        // A destination still behind the composer cannot take over the words.
+        chase: flight && target && target.bottom <= input && mover.getAnimations().some(a => a.playState === 'finished')
+          ? Math.abs(plate.getBoundingClientRect().top - target.top) : 0,
+        record: visible(group, bottom) && visible(record, bottom) ? record.getBoundingClientRect().top : null,
         exposed: visible(drawn[0], bottom),
         masked: bubbles.some((bubble) => visible(bubble, input) - visible(bubble, bottom) > host.tolerance),
         content: steps.length > 0,
         answer: steps.some((row) => row.matches(host.answer)),
         streaming: column.querySelector(host.streaming) !== null,
-        rows: rows.map((row) => (row.isConnected ? Math.round(row.getBoundingClientRect().top * 10) / 10 : null)),
+        rows: rows.map((row) => row.isConnected ? row.getBoundingClientRect().top : null),
       })
     }
     const pulse = document.createElement('div')
@@ -148,6 +164,10 @@ async function startSampler(page) {
     requestAnimationFrame(tick)
     window.__sendGlide = {
       answered: () => frames.at(-1)?.answer === true,
+      settled() {
+        const last = frames.at(-1)
+        return last?.user && last.exposed > 0 && !last.ghost && !last.growing && !last.sliding
+      },
       stop() {
         stopped = true
         observer.disconnect()
@@ -158,6 +178,7 @@ async function startSampler(page) {
   }, {
     ...MARKS, block: FLOW_BLOCK_SELECTOR, turn: CHAT_TURN_ATTRIBUTE, bubble: MESSAGE_BUBBLE_SELECTOR, tolerance: DOWN_PX,
     step: `[${FLOW_KIND_ATTRIBUTE}="${ASSISTANT_STEP_KIND}"]`, answer: CHAT_ANSWER_ROW_SELECTOR,
+    context: `[${FLOW_KIND_ATTRIBUTE}="${CONTEXT_ROW_KIND}"]`, group: PROCESS_GROUP_SELECTOR,
     actions: MESSAGE_ACTION_ROW_SELECTOR, live: LIVE, words: CHAT_RUNNING_TEXT_SELECTOR, icon: CHAT_RUNNING_ICON_SELECTOR,
     lane: surfaceSelector('chat-wait.lane-cross'), copy: surfaceSelector('swap.copy'), mascot: surfaceSelector('mascot.crab'),
   })
@@ -187,6 +208,8 @@ async function sampledSend(page, lines, { click = false, quick = false } = {}) {
   // this turn's status appearing and its first streaming phase (D92).
   await page.waitForSelector(HOST.running, { state: 'detached', timeout: 90000 })
   await waitForTurn(page)
+  // An immediate answer may finish while the copy still has a row to catch.
+  if (quick) await page.waitForFunction(() => window.__sendGlide.settled(), undefined, { timeout: 20000 })
   await page.waitForTimeout(300)
   return page.evaluate(() => window.__sendGlide.stop())
 }
@@ -206,6 +229,7 @@ function readSend(frames) {
   let arrived = frames.findIndex((frame) => frame.streaming)
   if (arrived === -1 || arrived > end) arrived = end
   const span = frames.slice(0, end + 1)
+  const { cadence } = sampleTiming(span)
   const highest = [...span[0].rows]
   let retreat = 0
   let down = 0
@@ -235,12 +259,35 @@ function readSend(frames) {
       // A sequence of sub-pixel retreats can exceed the tolerance together.
       highest[row] = Math.min(highest[row], after.rows[row])
       retreat = Math.max(retreat, after.rows[row] - highest[row])
-      if (by < -0.5) frameMoved = true
-      biggest = Math.max(biggest, -by)
+      // A skipped paint spans more than one refresh, even on a smooth path.
+      const perRefresh = -by * cadence / Math.max(cadence, after.t - before.t)
+      if (perRefresh > DOWN_PX / 2) frameMoved = true
+      biggest = Math.max(biggest, perRefresh)
     }
     if (frameMoved) moved += 1
   }
   return { frames: span.length, rows: frames[0].rows.length, down, worstDown, retreat, biggest, moved, pin }
+}
+
+function motionChecks(check, name, frames) {
+  const timing = sampleTiming(frames)
+  // Never splice different history rows if the host virtualizes one of them.
+  const index = frames[0]?.rows.findLastIndex((_, i) => frames.every(frame => frame.rows[i] !== null))
+  const track = position => readMotion(frames, position, timing.cadence, DOWN_PX)
+  const history = track(frame => frame.rows[index])
+  const bubble = track(frame => frame.bubble)
+  const record = track(frame => frame.record)
+  const wait = track(frame => frame.wait?.y)
+  const chase = Math.max(0, ...frames.map(frame => frame.chase))
+  const evidence = data => JSON.stringify(data, (_, value) => typeof value === 'number' ? Math.round(value * 10) / 10 : value)
+  const smooth = path => path?.continuous && path.reverse <= DOWN_PX && path.remaining <= 2 * DOWN_PX
+  return [
+    check(`${name}: 采样覆盖历史消息和可见气泡的运动，单独记录长帧间隔`,
+      history?.peak > 0 && bubble?.peak > 0, evidence({ ...timing, record, wait })),
+    check(`${name}: 历史消息没有反向、速度突变或中途停顿`, smooth(history), evidence(history)),
+    check(`${name}: 可见气泡连续移动，交接时没有停顿再追赶`,
+      smooth(bubble) && chase <= DOWN_PX + bubble.peak * timing.cadence / 1000, evidence({ bubble, chase })),
+  ]
 }
 
 /** Reasoning adds rows of its own before the answer streams. Only the silent
@@ -252,34 +299,34 @@ function waitChecks(check, name, mode, frames) {
   const live = silent.find((frame) => frame.live)
   const first = silent.findIndex((frame) => frame.wait !== null)
   const shown = first < 0 ? [] : silent.slice(first)
-  const elapsed = (frame) => frame && echo ? `${frame.t - echo.t}ms` : 'missing'
+  const elapsed = (frame) => frame && echo ? `${Math.round(frame.t - echo.t)}ms` : 'missing'
   const flight = silent.some((frame) => frame.flight > 0)
   const growth = silent.some((frame) => frame.growing)
   const entered = silent.findIndex((frame) => frame.exposed > 0 || frame.flight > 0)
   const broken = silent.find((frame, index) => index >= entered &&
     (frame.masked || (frame.exposed > 0) === (frame.flight > 0)))
   const opening = silent.findIndex((frame) => frame.seat > 0)
-  const bubbleMoving = (frame) => frame.growing || frame.ghost || frame.exposed === 0
-  const overlap = silent.slice(opening).find(bubbleMoving)
-  const settled = silent.slice(0, opening).findLastIndex((frame) => bubbleMoving(frame) || frame.sliding || Math.abs(frame.offset) > DOWN_PX)
-  // A frame to confirm the landing, then the fade's zero and first painted
-  // samples. A fixed wait after landing would leave extra blank frames.
-  const ready = silent.slice(settled + 1, first).filter((frame) => frame.live && frame.exposed > 0)
-  const frameMs = silent.slice(1).map((frame, index) => frame.t - silent[index].t).sort((a, b) => a - b)
-  const blankMs = ready.length > 0 ? ready.at(-1).t - ready[0].t : 0
   const before = silent[opening - 1]
   const last = shown.at(-1)
+  const entrance = silent.slice(opening)
+  const overlap = before && (before.ghost || before.growing || before.sliding)
   const positions = ['input', 'mascot']
-  const shifted = before && positions.filter((key) => shown.some((frame) =>
+  const shifted = before && positions.filter((key) => entrance.some((frame) =>
     frame[key] === null || before[key] === null || Math.abs(frame[key] - before[key]) > DOWN_PX))
-  // The host commits the seat once; the bubble and the history pay back that
-  // exact distance with the fade. A hidden reservation fails both checks.
-  const travels = before && last && before.bubble !== null && last.bubble !== null &&
-    ['top', 'height', 'column'].every(key => Math.abs(last[key] - before[key] - last.seat) <= DOWN_PX) &&
-    Math.abs(before.bubble - last.bubble - last.seat) <= DOWN_PX &&
-    shown.some(frame => frame.sliding && frame.offset > 0 && frame.offset < last.seat) &&
-    shown.every(frame => frame.rows.every((top, i) => top === null || before.rows[i] === null ||
-      Math.abs((before.rows[i] - top) - (before.bubble - frame.bubble)) <= DOWN_PX))
+  // D95: layout gains only the new seats. On screen the same rows also pay
+  // back the distance still carried when the wait joined. The copy and the
+  // growing bubble have their own transforms until the real row takes over.
+  const gain = before && last && last.seat + last.records - before.records
+  const travels = before && last && last.bubble !== null && Math.abs(last.offset) <= DOWN_PX &&
+    ['top', 'height', 'column'].every(key => Math.abs(last[key] - before[key] - gain) <= DOWN_PX) &&
+    entrance.some(frame => frame.sliding && frame.offset > 0 && frame.offset < gain + before.offset) &&
+    entrance.every(frame => {
+      const moved = frame.top - before.top + before.offset - frame.offset
+      const together = frame.ghost || frame.growing || frame.exposed === 0 ||
+        Math.abs(frame.bubble - last.bubble - (gain + before.offset - moved)) <= DOWN_PX
+      return together && frame.rows.every((top, i) => top === null || before.rows[i] === null ||
+        Math.abs(before.rows[i] - top - moved) <= DOWN_PX)
+    })
   const settledBar = last?.actions.at(-1)
   const earlyBar = silent.find((frame) => (frame.echo || frame.ghost || frame.growing || (frame.seat > 0 && frame.sliding && frame.offset > DOWN_PX)) &&
     frame.actions.some((bar) => bar.cssVisible || bar.height !== settledBar?.height))
@@ -295,13 +342,14 @@ function waitChecks(check, name, mode, frames) {
     check(`${name}: 回显与气泡入场时操作栏隐藏并保留原高度，停稳后解除隐藏`,
       settledBar?.cssVisible && settledBar.height > 0 && !earlyBar,
       `settled=${JSON.stringify(settledBar)}, early=${JSON.stringify(earlyBar?.actions)}`),
-    check(`${name}: 列表和气泡落定后，等待内容只淡入一次`,
-      shown.length > 0 && !overlap && blankMs <= 2 * frameMs[Math.floor(frameMs.length * 0.95)] &&
+    check(`${name}: 等待行在消息仍移动时入场，等待内容只淡入一次`,
+      shown.length > 0 && overlap && opening <= first &&
         shown.every((frame) => frame.wait?.word && !frame.wait.native) &&
         opacity.some((value) => value > 0 && value < 1) && opacity.at(-1) === 1 &&
         opacity.every((value, i) => i === 0 || value >= opacity[i - 1]),
-      `first=${elapsed(shown[0])}, blank=${blankMs}ms, overlap=${overlap ? JSON.stringify(overlap) : 'none'}, opacity=${[...new Set(opacity)].join(',')}`),
-    check(`${name}: 等待行出现时列表和气泡同步移出对应高度，输入框和桌宠基座保持原位`,
+      `seat=${elapsed(silent[opening])}, visible=${elapsed(shown[0])}, overlap=${overlap}, opacity=${[...new Set(opacity)].join(',')}`),
+    ...motionChecks(check, name, silent),
+    check(`${name}: 列表接续已有位移并让出新增高度，气泡交接后同步移动，输入框和桌宠基座保持原位`,
       travels && shifted?.length === 0 && shown.some((frame) => frame.rows.some((top) => top !== null)),
       `shifted=${shifted?.join(',') ?? 'no preceding frame'}, before=${JSON.stringify(before)}, visible=${JSON.stringify(shown[0])}`),
   ]
@@ -363,6 +411,7 @@ function sendGlideScenario({ check }, messageEnter) {
       const quick = notes.quick
       const answer = quick.find((frame) => frame.answer)
       const flash = quick.find((frame) => frame.wait !== null)
+      checks.push(...motionChecks(check, `${messageEnter} quick`, quick))
       checks.push(check('短回复直接出现，结束后没有迟到的等待提示',
         answer && !flash && !quick.at(-1).running, `answer=${answer?.t}, status=${flash?.t ?? 'none'}`))
       checks.push(check('控制台没有异常', session.problems.length === 0, session.problems.slice(0, 3).join(' | ')))

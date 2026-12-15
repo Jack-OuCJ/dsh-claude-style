@@ -31,6 +31,25 @@ const PRESS_HOLD_MS = 1000
  */
 const ARRIVAL_COMMIT_MS = 100
 
+interface Slide {
+  from: number
+  duration: number
+  holdMs: number
+  arrival: boolean
+  arrivalEnds: number
+  /** Initial derivative in normalized time. Ordinary stream pieces use the glide token. */
+  slope?: number
+  /** Part of the starting offset still owed to the entering status row. */
+  waitingFrom?: number
+}
+
+// The time coordinates at one and two thirds make the cubic's parameter
+// equal to elapsed time. Its two tangents are the incoming speed and zero.
+function arrivalSpeed(slide: Slide, t: number) {
+  if (slide.slope === undefined || t >= 1) return 0
+  return (1 - t) * (6 * t + slide.slope * (1 - 3 * t)) * slide.from / slide.duration
+}
+
 // ---------- the stream slide (D95) ----------
 //
 // While work is streaming and the reader is at the end, the host follows by
@@ -107,7 +126,7 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
    * time the arrival before it glides until (startDuration). A slide that holds
    * its distance first (holdForEcho) spends `holdMs` of its duration standing.
    */
-  let glide: { column: Animation, counters: Animation[], syncPin(): void, staged: boolean, from: number, duration: number, holdMs: number, arrival: boolean, arrivalEnds: number } | null = null
+  let glide: (Slide & { column: Animation, counters: Animation[], syncPin(): void }) | null = null
   /** The column the hold mark (FOLLOW_HOLD_ATTR) is on, or null while no door holds it. */
   let heldColumn: HTMLElement | null = null
 
@@ -174,19 +193,16 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     glide = null
   }
 
-  /** The distance the running slide still carries, off its own clock and curve: no style is read. */
-  const slideCarried = () => {
-    if (glide === null) return 0
-    // Use the effect's actual clock, including a pending start or cancellation.
-    if (glide.column.playState === 'idle' || glide.duration <= glide.holdMs) return 0
+  /** Sample the composited position and tangent on the same clock (D95). */
+  const carried = () => {
+    if (glide === null || glide.column.playState === 'idle') return { distance: 0, speed: 0 }
     const elapsed = Number(glide.column.currentTime ?? 0)
-    const linear = (elapsed - glide.holdMs) / (glide.duration - glide.holdMs)
-    if (!Number.isFinite(linear) || linear >= 1) return 0
-    if (linear <= 0) return glide.from
-    // The curve the animation paints with, not the linear share of its
-    // duration: with the two mixed up, every restart re-inflates the distance
-    // the frame before it had already travelled (D95).
-    return glide.from * (1 - motionEaseAt(GLIDE_TOKEN, linear))
+    const t = (elapsed - glide.holdMs) / (glide.duration - glide.holdMs)
+    if (t >= 1) return { distance: 0, speed: 0 }
+    // Only the composer hold uses keyframe easing rather than effect easing.
+    const progress = glide.holdMs ? motionEaseAt(GLIDE_TOKEN, Math.max(0, t))
+      : glide.column.effect?.getComputedTiming().progress ?? 0
+    return { distance: glide.from * (1 - progress), speed: arrivalSpeed(glide, t) }
   }
 
   /**
@@ -213,9 +229,8 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
    * frames, so an arrival takes the whole token. A streamed piece keeps the pace
    * (slideDuration), but not shorter than the latest arrival's glide still has:
    * the pace taking over would otherwise cross the distance the arrival carries
-   * in a frame or two. An arrival's glide ends its duration after it actually
-   * started, which on a busy page is a frame or more after it was made; one not
-   * started yet still has all of it. The timeline's time is read, never a style.
+   * in a frame or two. Arrivals use this frame's timeline time; an effect
+   * still pending on the compositor has its full duration left.
    */
   const startDuration = (arrival: boolean) => {
     if (arrival) return { duration: motionMs('--dsh-claude-duration-slide'), arrivalEnds: 0 }
@@ -266,22 +281,34 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
    * with the column. After its entrance, the reverse slide keeps it pinned.
    */
   const startSlide = (flow: HTMLElement, scroller: Element | null, grew: number, arrival: boolean) => {
-    const from = Math.min(SCROLL_EASE_LEAD_PX, slideCarried() + grew)
+    const { distance, speed } = carried()
+    const from = Math.min(SCROLL_EASE_LEAD_PX, distance + grew)
     const phase = flow.getAttribute(WAIT_ARRIVAL_ATTR)
-    const { duration, arrivalEnds } = phase === WAIT_STAGE.waiting
+    const { duration, arrivalEnds } = grew < 0 && glide
+      ? { duration: glide.duration - Number(glide.column.currentTime), arrivalEnds: glide.arrivalEnds }
+      : phase === WAIT_STAGE.waiting
       ? { duration: motionMs('--dsh-claude-duration-move'), arrivalEnds: 0 }
       : phase === WAIT_STAGE.message && arrival && !streaming(STREAMING_SELECTOR)
         ? { duration: motionMs('--dsh-claude-duration-enter'), arrivalEnds: 0 }
         : startDuration(arrival)
-    animateSlide(flow, scroller, { from, duration, holdMs: 0, arrival, arrivalEnds })
+    const slide: Slide = { from, duration, holdMs: 0, arrival, arrivalEnds }
+    if (from > 0 && (arrival || phase !== null || arrivalEnds > Number(document.timeline.currentTime))) {
+      // Keep the first control point inside the remaining distance. When the
+      // new target is very close, reach it sooner rather than overshooting it.
+      if (speed > 0) slide.duration = Math.min(duration, 3 * from / speed)
+      slide.slope = speed * slide.duration / from
+    }
+    // A late group can join partway through the status entrance. Cancel
+    // only its new growth on the status, retaining the unfinished travel.
+    if (phase === WAIT_STAGE.waiting) slide.waitingFrom = from
+    else if (phase === WAIT_STAGE.late && glide?.waitingFrom && glide.from > 0) {
+      slide.waitingFrom = distance * glide.waitingFrom / glide.from
+    }
+    animateSlide(flow, scroller, slide)
   }
 
-  /**
-   * Run one slide on the column and its counter-slides, replacing the one
-   * running: it stands at `from` for `holdMs`, then glides to rest on the glide
-   * curve for the rest of `duration`.
-   */
-  const animateSlide = (flow: HTMLElement, scroller: Element | null, slide: { from: number, duration: number, holdMs: number, arrival: boolean, arrivalEnds: number }) => {
+  /** One clock for the column and its inverse transforms, including the composer hold. */
+  const animateSlide = (flow: HTMLElement, scroller: Element | null, slide: Slide) => {
     stopSlide()
     const { from, duration, holdMs } = slide
     const headers = stuckThinkHeaders(flow, scroller)
@@ -294,10 +321,18 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
           { transform: `translateY(${offset}px)`, offset: holdMs / duration, easing: motionEase(GLIDE_TOKEN) },
           { transform: 'translateY(0px)' },
         ]
-    const timing = holdMs === 0 ? { duration, easing: motionEase(GLIDE_TOKEN) } : { duration, easing: 'linear' }
+    const timing = holdMs ? { duration, easing: 'linear' }
+      : { duration, easing: motionEase(slide.slope === undefined ? GLIDE_TOKEN : '--dsh-claude-ease-arrival', slide.slope) }
     const columnSlide = flow.animate(frames(from), timing)
-    const counter = (element: HTMLElement) => element.animate(frames(-from), timing)
-    const counters = headers.map(counter)
+    // Starting a replacement on the next compositor tick would hold the
+    // sampled position for a frame and lose the velocity at the join.
+    if (slide.slope !== undefined) columnSlide.startTime = document.timeline.currentTime
+    const counter = (element: HTMLElement, travelling = 0) => {
+      const animation = element.animate(frames(travelling - from), timing)
+      if (columnSlide.startTime !== null) animation.startTime = columnSlide.startTime
+      return animation
+    }
+    const counters = headers.map(header => counter(header))
     // The waiting row travels with the column on its own entrance. Once
     // visible it stands still through later growth, including late records.
     const phase = flow.getAttribute(WAIT_ARRIVAL_ATTR)
@@ -308,12 +343,10 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
       if (pinned !== undefined) counters.pop()?.cancel()
       pinned = row
       if (row === undefined) return
-      const pin = counter(row)
-      if (columnSlide.startTime !== null) pin.startTime = columnSlide.startTime
-      counters.push(pin)
+      counters.push(counter(row, slide.waitingFrom))
     }
     syncPin()
-    const running = { column: columnSlide, counters, syncPin, staged: phase !== null && slide.arrival, ...slide }
+    const running = { column: columnSlide, counters, syncPin, ...slide }
     columnSlide.onfinish = columnSlide.oncancel = () => {
       if (glide === running) stopSlide()
     }
@@ -330,7 +363,7 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
    * carries it (onResize); without an echo it comes down after PRESS_HOLD_MS.
    */
   const holdForEcho = (flow: HTMLElement, scroller: Element, dropped: number) => {
-    const from = Math.max(-SCROLL_EASE_LEAD_PX, slideCarried() - dropped)
+    const from = Math.max(-SCROLL_EASE_LEAD_PX, carried().distance - dropped)
     const glideMs = motionMs('--dsh-claude-duration-slide')
     animateSlide(flow, scroller, { from, duration: PRESS_HOLD_MS + glideMs, holdMs: PRESS_HOLD_MS, arrival: false, arrivalEnds: 0 })
   }
@@ -526,14 +559,11 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
       // a fraction of a pixel with the same tail pin. Keep the current glide
       // and its pace through that noise, as in onScroll (D95).
       if (Math.abs(delta) <= 0.5) continue
-      // A structural shrink moves the host's pin by the height that left. An
-      // offset from growth before it would add a second, downward move.
-      if (delta < 0) stopSlide()
+      grew = delta
       // Any growth is slid, a burst included: startSlide's clamp bounds what a
       // glide carries, and a column the host replaced is no longer the one
       // watched here (sync re-subscribes when it changes).
       if (delta > 0) {
-        grew = delta
         // A faster arrival bounds this slide at once; smoothing a shorter gap
         // would carry the old pause into the new stream and let offsets build
         // up. Slower arrivals still ease toward their own pace (D95).
@@ -559,6 +589,16 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     if (flow === null) return
     const settle = contextStop.measure(runningRow(flow))
     if (flow.hasAttribute(HISTORY_MOUNT) || (grew === 0 && !settle)) return
+    // A quick reply can remove its status while the column is still moving.
+    // Spend the pin's actual retreat from that same path, retaining its deadline.
+    if (grew < 0 && !settle) {
+      if (glide?.slope === undefined || !slideWanted(flow, true)) return stopSlide()
+      if (moved < 0) {
+        if (carried().distance <= -moved) return stopSlide()
+        startSlide(flow, scroller, moved, true)
+      }
+      return
+    }
     if (readerAway()) {
       holdGrowth(flow, previousScrollTop, readerMoved)
       if (scroller !== null) {
@@ -572,7 +612,9 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     if (settle || late) {
       if (settle) awaitingFirstPiece = false
       if (moved > 0) startSlide(flow, scroller, moved, true)
-      settle?.({ duration: motionMs('--dsh-claude-duration-slide'), easing: motionEase(GLIDE_TOKEN) })
+      // The retained rows already travel with the column. Their movement
+      // relative to it starts at rest, even on a stop in mid-flight.
+      settle?.({ duration: motionMs('--dsh-claude-duration-slide'), easing: motionEase('--dsh-claude-ease-arrival') })
       return
     }
     // A sent draft can shrink the composer by more than its echo adds in the
@@ -597,10 +639,9 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
   return {
     sync,
     endTurn() {
-      // Pending records are still at zero height, so their insertion may
-      // have produced no size report. Carry the active entrance through
-      // that commit even if the phase mark has already been cleared.
-      if (!glide?.staged && !contextStop.retained()) stopSlide()
+      // The terminal commit may already have removed both the status and
+      // the phase mark. An arrival still owns its unspent distance.
+      if (glide?.slope === undefined && !contextStop.retained()) stopSlide()
     },
     stop() {
       stopSlide()

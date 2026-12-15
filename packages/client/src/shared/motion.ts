@@ -18,13 +18,16 @@ export function motionMs(token: string): number {
   return match[2] === 's' ? Number(match[1]) * 1000 : Number(match[1])
 }
 
-/** A motion token as an easing curve, for `easing`. */
-export function motionEase(token: string): string {
+/** Retarget a cubic by changing only its initial tangent (dy/dx). The
+ * generated curves vary per pin, so only cache the original token (D9). */
+export function motionEase(token: string, initialSlope?: number): string {
   const value = motionValue(token)
   if (!value.startsWith('cubic-bezier(') && !['ease', 'ease-in', 'ease-out', 'ease-in-out', 'linear'].includes(value)) {
     throw new Error(`shared/motion: ${token} is "${value}", not an easing curve`)
   }
-  return value
+  if (initialSlope === undefined) return value
+  const [x1, , x2, y2] = parseCurve(value, token)
+  return `cubic-bezier(${x1}, ${initialSlope * x1}, ${x2}, ${y2})`
 }
 
 /** The curves already parsed, by easing string: each curve is parsed at most once. */

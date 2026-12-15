@@ -30,6 +30,7 @@ export function createContextStop() {
   const play = (effects: Animation[]) => {
     cancel()
     animations = effects
+    for (const effect of effects) effect.startTime = document.timeline.currentTime
     effects[0].onfinish = () => { if (animations === effects) cancel() }
   }
   return {

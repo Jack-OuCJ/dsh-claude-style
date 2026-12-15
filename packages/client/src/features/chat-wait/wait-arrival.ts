@@ -5,6 +5,8 @@ import { motionEase, motionMs, motionValue } from '../../shared/motion'
 import type { HostContext } from '@dsh-claude-style/engine/host'
 
 const PENDING = 'data-dsh-claude-context-pending'
+const MESSAGE_MS = motionMs('--dsh-claude-duration-enter')
+const RECORDS_MS = motionMs('--dsh-claude-duration-slide')
 
 /** The host keeps its live region and its scroll pin. Each row joins layout
  * when it enters, so the column only carries that stage's growth (D43, D95). */
@@ -14,7 +16,8 @@ export function waitArrival(ctx: HostContext, moving: () => boolean, refresh: ()
   let stopped: Element[] = []
   let shown = false
   let waiting = false
-  let entrance: Animation | null = null
+  let messageAt = 0
+  let entrances: { records?: Animation, waiting?: Animation } = {}
 
   function phase(value: typeof WAIT_STAGE[keyof typeof WAIT_STAGE] | null) {
     if (value === null) column?.removeAttribute(WAIT_ARRIVAL_ATTR)
@@ -22,10 +25,18 @@ export function waitArrival(ctx: HostContext, moving: () => boolean, refresh: ()
   }
 
   const stop = observeSendArrival(ctx, {
-    moving,
+    held(now, landing) {
+      if (landing && !stopped.length) return moving()
+      if (waiting) return false
+      if (shown) return entrances.records !== undefined && Number(entrances.records.currentTime) < RECORDS_MS / 2
+      // Share the echo's clock across the swap to the keyed user row. Give
+      // the host a little more of that entrance to supply a missing group.
+      return now - messageAt < MESSAGE_MS * (records ? 0.45 : 0.65) && moving()
+    },
     hold(flow, group, row, answered) {
       if (column !== flow) {
         column = flow
+        messageAt = Number(document.timeline.currentTime)
         phase(WAIT_STAGE.message)
       }
       if (!shown && group !== records) {
@@ -33,15 +44,14 @@ export function waitArrival(ctx: HostContext, moving: () => boolean, refresh: ()
         records = group
         records?.setAttribute(PENDING, '')
       }
-      if (entrance) {
+      if (entrances.waiting) {
         // A new step can replace the live region during its entrance (D43).
-        // Retarget the same effect so the replacement inherits the clock.
-        const effect = entrance.effect
-        if (row && flow.getAttribute(WAIT_ARRIVAL_ATTR) === WAIT_STAGE.waiting
-          && effect instanceof KeyframeEffect && effect.target !== row) effect.target = row
-        return 'pending'
+        const effect = entrances.waiting.effect
+        if (row && effect instanceof KeyframeEffect && effect.target !== row) effect.target = row
+        return !shown && records ? 'ready' : 'pending'
       }
       if (!shown && records) return 'ready'
+      if (entrances.records && (waiting || answered)) return 'pending'
       // Keep watching an empty turn for late records. An answer can skip
       // the waiting line but must never suppress the records themselves.
       if (waiting && (shown || answered)) return 'done'
@@ -49,8 +59,8 @@ export function waitArrival(ctx: HostContext, moving: () => boolean, refresh: ()
       return waiting ? 'pending' : 'ready'
     },
     holdStop() {
-      // While the bubble is flying its destination cannot move past the
-      // stopped rows. Release both titles and the list on the landing frame.
+      // A stop before the first records appear reveals both titles and the
+      // retained list together at the group's ordinary entrance.
       const retained = stoppedContext(records)
       if (shown || waiting || !retained) return false
       stopped = [retained.heading, retained.tail]
@@ -64,10 +74,11 @@ export function waitArrival(ctx: HostContext, moving: () => boolean, refresh: ()
       records?.removeAttribute(PENDING)
       column = records = null
       shown = waiting = false
-      entrance?.cancel()
-      entrance = null
+      entrances.records?.cancel()
+      entrances.waiting?.cancel()
+      entrances = {}
     },
-    advance(row, done) {
+    advance(row, sync) {
       const group = shown ? null : records
       if (group) {
         shown = true
@@ -82,16 +93,19 @@ export function waitArrival(ctx: HostContext, moving: () => boolean, refresh: ()
         { opacity: 0, translate: `0 ${motionValue('--dsh-claude-distance-travel')}`, clipPath: 'inset(0 0 100% 0)' },
         { opacity: 1, translate: '0 0', clipPath: 'inset(0)' },
       ], {
-        duration: motionMs(group ? '--dsh-claude-duration-slide' : '--dsh-claude-duration-move'),
+        duration: group ? RECORDS_MS : motionMs('--dsh-claude-duration-move'),
         easing: motionEase('--dsh-claude-ease-glide'),
       })
-      entrance = animation
+      const kind = group ? 'records' : 'waiting'
+      entrances[kind] = animation
       animation.onfinish = animation.oncancel = () => {
-        if (entrance !== animation) return
-        entrance = null
-        if (waiting) phase(null)
-        done()
+        if (entrances[kind] !== animation) return
+        delete entrances[kind]
+        if (waiting && !entrances.waiting && !entrances.records) phase(null)
+        sync()
       }
+      // A quiet turn may have no further publishes to drive the handover.
+      if (!waiting) sync()
     },
   })
   return { stop, pending: (row: HTMLElement) => !waiting && column?.contains(row) === true }

@@ -6,13 +6,13 @@ import { observeSendPress, sendPressRecent } from '../../shared/send-press'
 import { CHAT_HANDOVER_WAIT_MS, currentRow, lastUserRow, takeFreshEcho, touchesUserRow } from '../../shared/send-rows'
 import { startMorph } from './send-morph'
 import { watchGrowEnter } from './send-grow'
-import { CHAT_FLIGHT_MS, CHAT_LANDING_MS } from './send-shape'
+import { CHAT_FLIGHT_MS, CHAT_LANDING_MS, chatSendMorphProgress, chatSendRiseProgress } from './send-shape'
 import { CHAT_SEND_GHOST_ATTR, snapshotComposer } from './send-snapshot'
 import { COMPOSER_CARD_SELECTOR } from '@dsh-claude-style/contracts/dom'
 import { userBubble } from '@dsh-claude-style/engine/chat-dom'
 import { findComposerCard, findComposerInput, observeSession } from '@dsh-claude-style/engine/host'
 import { motionEase } from '../../shared/motion'
-import { inPageBox, pageViewport } from '../../shared/page-zoom'
+import { inPageBox, pageViewport, pageZoomFactor } from '../../shared/page-zoom'
 import type { HostContext } from '@dsh-claude-style/engine/host'
 import type { FeatureHandle } from '@dsh-claude-style/engine/scheduler'
 import type { FeatureUi } from '../../core/feature'
@@ -27,6 +27,7 @@ interface SendOrigin {
 
 interface Takeoff {
   draft: SendOrigin
+  followsSlide: boolean
   previous: HTMLElement | null
   hidden: HTMLElement
   destination: { bubble: HTMLElement, box: DOMRect } | null
@@ -37,18 +38,14 @@ interface Offset {
   y: number
 }
 
-interface Correction {
-  animation: Animation
-  from: Offset
-}
-
 /** One flight in progress. */
 interface Flight {
   morph: NonNullable<ReturnType<typeof startMorph>>
-  /** The fixed endpoint of the original mover and the latest outer correction. */
+  /** The endpoint baked into the mover's compositor frames. */
   targetAt: { left: number, top: number }
   offset: Offset
-  correction: Correction | null
+  followsSlide: boolean
+  correction: { animation: Animation, from: Offset } | null
   previous: HTMLElement | null
   hidden: HTMLElement
   /** Take-off edge, used while the host swaps composer cards. */
@@ -57,8 +54,6 @@ interface Flight {
   visibleSince: number | null
   /** Whether the rescue timer has been extended for a missing row. */
   waiting: boolean
-  /** When the flight's own animation ended, the start of the wait's ceiling. */
-  endedAt: number | null
 }
 
 /** What a flight frame reads and then writes: taken once, in the read phase. */
@@ -92,7 +87,7 @@ const CHAT_ARRIVED_CEILING_MS = 500
 export interface ChatSendHandle extends FeatureHandle {
   /** Follow carries layout changes from the press through possible late growth (D95). */
   isEntering(): boolean
-  /** The waiting line waits only for the bubble itself, including handover to its host row. */
+  /** The bubble is entering; records and the waiting line can join it in flight. */
   isAnimating(): boolean
   /** Put a stand-in in the air back on its row after the row moved within this frame. */
   followRow(): void
@@ -163,10 +158,9 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
         if (flight !== activeFlight) return
         if (!activeFlight.morph.shell.isConnected || activeFlight.morph.travel.playState === 'idle') return settle()
         activeFlight.morph.compact(progress)
-        if (measured !== null) followTarget(activeFlight, measured.target)
+        if (measured !== null) followTarget(activeFlight, measured.target, progress)
         if (progress >= 1) {
           const now = performance.now()
-          activeFlight.endedAt ??= now
           if (measured === null || !measured.uncovered) {
             // A missing or covered destination cannot take the visible words.
             // The rescue stays bounded even if the row never comes into view.
@@ -201,6 +195,7 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
       morph,
       targetAt: { left: box.left, top: box.top },
       offset: { x: 0, y: 0 },
+      followsSlide: entry.followsSlide,
       correction: null,
       previous,
       hidden,
@@ -208,7 +203,6 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
       card: draft.card,
       visibleSince: null,
       waiting: false,
-      endedAt: null,
     }
     requestFlightFrame(flight)
   }
@@ -239,7 +233,7 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     // The mutation watch owns visibility even in a heavy batch. Geometry is
     // measured in the frame pipeline, off the observer's synchronous path (D40).
     settle()
-    const entry: Takeoff = { draft, previous: lastUserRow(), hidden: echo, destination: null }
+    const entry: Takeoff = { draft, followsSlide: false, previous: lastUserRow(), hidden: echo, destination: null }
     takeoff = entry
     echo.setAttribute(CHAT_FLYING_ATTR, '')
     stopRowWatch = subscribeMutations(document.body, { childList: true, subtree: true, beforePaint: true }, onRowRecords)
@@ -305,10 +299,15 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
      * together instead of a frame apart.
      */
     followRow: () => {
+      if (takeoff !== null) takeoff.followsSlide = true
       const activeFlight = flight
       if (activeFlight === null) return
+      activeFlight.followsSlide = true
+      const progress = activeFlight.morph.progress()
       const measured = measureFlight(activeFlight, false)
-      if (measured !== null) followTarget(activeFlight, measured.target)
+      activeFlight.correction?.animation.cancel()
+      activeFlight.correction = null
+      if (measured !== null) followTarget(activeFlight, measured.target, progress)
     },
   }
 
@@ -335,8 +334,13 @@ function composerTop(owner: SendOrigin | Flight, originTop: number) {
 }
 
 /** The follow slide can draw a new row below the composer for a few frames (D95). */
-function visibleTarget(box: DOMRect, fieldTop: number, height = box.height) {
-  const top = Math.min(box.top, fieldTop - height)
+function visibleTarget(box: DOMRect, fieldTop: number, height = box.height, blend = 0) {
+  const edge = fieldTop - height
+  // A long scroll brings the destination through the composer at speed.
+  // Round that corner with a quadratic tangent to both the edge and the
+  // moving row. The band closes by handover, even for a tall folded draft.
+  const gap = edge - box.top
+  const top = Math.abs(gap) < blend ? edge - (gap + blend) ** 2 / (4 * blend) : Math.min(box.top, edge)
   return top !== box.top ? new DOMRect(box.left, top, box.width, box.height) : box
 }
 
@@ -351,7 +355,16 @@ function measureFlight(value: Flight, checkArrival: boolean): FlightMeasure | nu
   const shell = checkArrival ? value.morph.shell.getBoundingClientRect() : null
   const fieldTop = composerTop(value, value.originTop)
   const height = shell === null ? box.height : Math.max(box.height, inPageBox(shell).height)
-  return { shell, rect, target: visibleTarget(box, fieldTop, height), uncovered: box.bottom <= fieldTop }
+  const blend = value.followsSlide ? Math.min(height, value.card.offsetHeight) * 4 * (1 - value.morph.progress()) : 0
+  const target = visibleTarget(box, fieldTop, height, blend)
+  if (shell !== null && value.followsSlide) {
+    // The read still sees the previous wrapper translation. Judge handover
+    // at this frame's full travel so a moving column need not slow to a stop.
+    const zoom = pageZoomFactor()
+    shell.x += (target.left - value.targetAt.left - value.offset.x) * zoom
+    shell.y += (target.top - value.targetAt.top - value.offset.y) * zoom
+  }
+  return { shell, rect, target, uncovered: box.bottom <= fieldTop }
 }
 
 function arrived({ shell, rect }: FlightMeasure) {
@@ -361,45 +374,40 @@ function arrived({ shell, rect }: FlightMeasure) {
   ) < CHAT_ARRIVED_PX
 }
 
-function translate(offset: Offset): string {
-  return `translate(${offset.x}px, ${offset.y}px)`
-}
+/** The column already eases its own displacement (D95). Weight its current
+ * endpoint by the mover's two curves so the shell and words travel together. */
+function followTarget(value: Flight, box: DOMRect, progress: number) {
+  const { wrapper } = value.morph
+  const dx = box.left - value.targetAt.left
+  // A distant tail pin can put even the clamped row below the draft. An
+  // independent correction can travel faster than the rise, so defer drops.
+  const limit = value.followsSlide ? value.originTop : value.targetAt.top
+  const top = progress < 1 ? Math.min(box.top, limit) : box.top
+  const dy = top - value.targetAt.top
+  const x = value.followsSlide ? dx * chatSendMorphProgress(progress) : dx
+  const y = value.followsSlide ? dy * chatSendRiseProgress(progress) : dy
+  if (x === value.offset.x && y === value.offset.y) return
+  const previous = value.offset
+  value.offset = { x, y }
+  const transform = `translate(${x}px, ${y}px)`
+  wrapper.style.transform = transform
+  if (value.followsSlide) return
 
-/** Sample the current compositor offset without reading style or layout (D40). */
-function currentOffset(value: Flight): Offset {
-  const correction = value.correction
-  if (correction === null) return value.offset
-  if (correction.animation.playState === 'finished') return value.offset
-  const u = correction.animation.effect?.getComputedTiming().progress ?? 0
-  const { from } = correction
-  return {
-    x: from.x + (value.offset.x - from.x) * u,
-    y: from.y + (value.offset.y - from.y) * u,
+  // With column motion off, each host pin is a discrete step. Spend the
+  // remaining flight time moving from the painted offset to that new pin.
+  const prior = value.correction
+  const t = prior?.animation.effect?.getComputedTiming().progress ?? 1
+  const from = prior === null ? previous : {
+    x: prior.from.x + (previous.x - prior.from.x) * t,
+    y: prior.from.y + (previous.y - prior.from.y) * t,
   }
-}
-
-/** Retarget the outer layer; the mover and its shape keep their original clock. */
-function followTarget(value: Flight, box: DOMRect) {
-  // The column temporarily moves the pinned row down before it glides up
-  // (D95). A downward correction runs faster than the take-off and would
-  // push the bubble below the draft. Follow any remaining drop after travel.
-  const dy = box.top - value.targetAt.top
-  const next = { x: box.left - value.targetAt.left, y: value.endedAt === null ? Math.min(0, dy) : dy }
-  if (next.x === value.offset.x && next.y === value.offset.y) return
-  const wrapper = value.morph.wrapper
-  const from = currentOffset(value)
-  value.correction?.animation.cancel()
-  value.correction = null
-  value.offset = next
-  wrapper.style.transform = translate(next)
-  if (from.x === next.x && from.y === next.y) return
-  // Backwards fill keeps the old position even before the new WAAPI start time.
-  // Inline transform takes over at the same endpoint when the correction ends.
-  const animation = wrapper.animate([{ transform: translate(from) }, { transform: translate(next) }], {
-    duration: CHAT_LANDING_MS,
+  prior?.animation.cancel()
+  const animation = wrapper.animate([{ transform: `translate(${from.x}px, ${from.y}px)` }, { transform }], {
+    duration: progress < 1 ? Math.min(CHAT_LANDING_MS, (1 - progress) * CHAT_FLIGHT_MS) : CHAT_LANDING_MS,
     easing: motionEase('--dsh-claude-ease-out'),
     fill: 'backwards',
   })
+  animation.startTime = document.timeline.currentTime
   value.correction = { animation, from }
 }
 

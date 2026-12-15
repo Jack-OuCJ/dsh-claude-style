@@ -81,7 +81,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   const wording = new Map<string | HTMLElement, RowWords>()
   const follows = new Map<HTMLElement, { sessionId: string, stop: () => void }>()
   const ownershipWatches = new Map<HTMLElement, () => void>()
-  const arrival = waitArrival(ctx, () => ui.chatFollow?.isMoving() === true || ui.chatSend?.isAnimating() === true, sync)
+  const arrival = waitArrival(ctx, () => ui.chatSend?.isAnimating() === true || ui.chatFollow?.isMoving() === true, sync)
   const composerHeight = createComposerHeightMirror(() => requestTailPass())
   let timer: number | null = null
   let cancelTick: (() => void) | null = null

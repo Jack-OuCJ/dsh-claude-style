@@ -17,7 +17,7 @@ body[data-dsh-claude-style] :is([data-dsh-claude-wait-arrival="records"], [data-
 /* Transform-only growth preserves transcript layout; the echo and its replacement share one entrance. */
 body[data-dsh-claude-style] [data-dsh-claude-message-enter] {
   transform-origin: 100% 100%;
-  animation: dsh-claude-enter-grow var(--dsh-claude-duration-enter) var(--dsh-claude-ease-enter) both;
+  animation: dsh-claude-enter-grow var(--dsh-claude-duration-enter) var(--dsh-claude-ease-glide) both;
 }
 
 /* Also clear a mark written before reduced motion became active (D40). */
