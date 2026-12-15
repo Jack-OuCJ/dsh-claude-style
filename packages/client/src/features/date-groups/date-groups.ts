@@ -1,10 +1,10 @@
-import { SESSION_ROW_KEY_ATTRIBUTE, SESSION_ROW_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { SESSION_ROW_SELECTOR } from '@dsh-claude-style/contracts/dom'
 import { observeMatches } from '@dsh-claude-style/engine/bus'
 import { buildElement } from '@dsh-claude-style/engine/dom'
 import { DATE_VIEW_TOGGLE_EVENT, QUIET_ATTR } from '../../constants'
 import { moveElementsIntoOrder, sessionSeatSegments } from '../../shared/element-order'
 import { watchSidebar } from '../../shared/sidebar-watch'
-import { hostSessions, hostWorkspaces, hostWorkspaceView, watchNativeSidebarSections } from '@dsh-claude-style/engine/host'
+import { hostSessions, hostWorkspaces, hostWorkspaceView, sidebarSessionId, watchNativeSidebarSections } from '@dsh-claude-style/engine/host'
 import type { HostContext } from '@dsh-claude-style/engine/host'
 import type { FeatureUi } from '../../core/feature'
 import type { HostSessionGroupBy, HostSessionsService, HostWorkspacesService } from '@dsh-claude-style/contracts/services'
@@ -319,12 +319,11 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     // 座位按它们所在的列表归堆：一条列表一次排完，段落不会跨列表。
     const lists = new Map<Element, Seat[]>()
     for (const row of rows.all()) {
-      const key = row.getAttribute(SESSION_ROW_KEY_ATTRIBUTE) ?? ''
-      if (!key.startsWith('session:')) continue
+      const id = sidebarSessionId(row)
+      if (id === null) continue
       const box = row.parentElement
       const list = box === null ? null : box.parentElement
       if (box === null || list === null) continue
-      const id = key.slice('session:'.length)
       // 归属答全之后仍不属于任何工作区的会话让开：日期段落说的是哪天聊过哪件事，
       // 一条没有归属的会话落进来只是噪音。归属还没答出来的时候一行都不藏 ——
       // 拿不到答案不等于没有归属。

@@ -20,6 +20,12 @@ interface HostTimingEntry {
 
 export const HOST_TIMING: HostTimingEntry[] = [
   {
+    id: 'host.history-snapshot',
+    assumption: 'DSH 0.3.0-rc.2 opens a sidebar session through the row click, independently of its trailing controls. Its center column survives navigation. Visible Markdown fences can replace plain code with token spans after viewport entry; unsupported languages stay plain.',
+    use: 'Without a before-open hook, the skin invokes that action after scoped image capture. Pointer-down navigation or replacement of the column would uncover the loading frame (D43, D91).',
+    checks: ['scenario:longSession', 'spec:behaviour/chat-follow/sidebar navigation keeps the last complete panel until the new transcript arrives'],
+  },
+  {
     id: 'host.history-mount',
     assumption: 'DSH 0.3.0-rc.2 can mount the chat column with a hint and running status before any flow rows. The first open commit restores the saved reading position in its layout effect.',
     use: 'Until the host exposes a restore-complete signal, the first rows and post-layout tail pin delimit history. Earlier rows or later restoration could expose a second landing (D91, D95).',

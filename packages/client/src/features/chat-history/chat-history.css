@@ -3,3 +3,19 @@ body[data-dsh-claude-style] [data-dsh-claude-history-mount] {
   opacity: 0;
   pointer-events: none;
 }
+
+/* Only the center column is captured. Cut straight from its old image to
+   the live panel, without the browser's default cross-fade or motion. */
+body[data-dsh-claude-style] [data-dsh-claude-history-panel] {
+  view-transition-name: claude-history;
+  pointer-events: none;
+}
+body[data-dsh-claude-style] [data-dsh-claude-history-panel]::view-transition-group(*),
+body[data-dsh-claude-style] [data-dsh-claude-history-panel]::view-transition-image-pair(*),
+body[data-dsh-claude-style] [data-dsh-claude-history-panel]::view-transition-old(*) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+body[data-dsh-claude-style] [data-dsh-claude-history-panel]::view-transition-new(*) {
+  display: none;
+}

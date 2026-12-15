@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-15",
+  "group": "fixes",
+  "order": 0,
+  "external": false,
+  "zh": "从侧栏切换会话时，标题和历史消息一起显示，右上角的工具图标不再闪现。",
+  "en": "Switch the title and history together when choosing a conversation in the sidebar, without flashing the toolbar icons."
+}

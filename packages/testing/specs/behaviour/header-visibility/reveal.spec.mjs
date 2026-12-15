@@ -114,6 +114,29 @@ async function mount(t, contributesMenu = false) {
 }
 
 export default spec({ page: 'desktop' }, ({ test }) => {
+  test('a replacement toolbar starts hidden under a sidebar pointer without fading away', async t => {
+    await t.prefs({ hideToolbarOutsideConversation: true, motion: 'full' })
+    await mount(t)
+    await t.page.getByRole('button', { name: 'Sessions', exact: true }).first().hover()
+    await t.settle()
+    const first = await t.page.evaluate(async ({ mark, corner }) => {
+      const old = document.querySelector(`[${mark}]`)
+      const header = old.cloneNode(true)
+      header.removeAttribute(mark)
+      const tools = header.querySelector(`.${corner}`)
+      old.replaceWith(header)
+      // Host measurement precedes the skin's toolbar placement.
+      tools.getBoundingClientRect()
+      const deadline = performance.now() + 3000
+      while (header.getAttribute(mark) !== 'hidden') {
+        if (performance.now() > deadline) throw new Error('replacement toolbar never seated')
+        await new Promise(resolve => requestAnimationFrame(resolve))
+      }
+      return Number(getComputedStyle(tools).opacity)
+    }, { mark: MARK, corner: CLASSES.corner })
+    t.expectThat.equal(first, 0, 'the new header never flashes its right panel action')
+  })
+
   test('a contributed utility menu keeps its own position', async (t) => {
     await mount(t, true)
     await t.prefs({ hideToolbarOutsideConversation: false })
