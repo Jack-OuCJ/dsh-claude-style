@@ -1,7 +1,5 @@
 import * as React from 'react'
-import { DEPLOY_ROOT, assetUrlUnder } from '@dsh-claude-style/contracts/routes'
-import { CLAUDE_GIRL_SHEET_URLS, CRAB_IDLE_SHEET_URL, DEEPY_SHEET_URLS, WHALE_GIRL_SHEET_URLS } from 'virtual:dsh-claude-style/generated'
-import { MASCOT_BRAND, MASCOT_CLAUDEGIRL, MASCOT_CRAB, MASCOT_DEEPY, MASCOT_OFF, MASCOT_WHALEGIRL } from '../../constants'
+import { MASCOT_BRAND, MASCOT_OFF } from '../../constants'
 import { pageHidden, subscribePageHidden } from '../../core/page-visibility'
 import { resolveMascot } from '../../core/prefs'
 import { useMotionReduced } from '../../shared/page-state'
@@ -10,9 +8,8 @@ import { ClaudeStyleSwitch } from '../../shared/settings-switch'
 import { copy } from './copy'
 import { MascotPreviewButton } from './action-preview'
 import { animatePreview, frameTranslate } from './preview-animation'
-import type { PreviewSpec } from './preview-animation'
-import { CLAUDE_GIRL_FRAME_MS, CLAUDE_GIRL_SHEETS, CRAB_FRAME_MS, CRAB_GUTTER, CRAB_SHEETS, DEEPY_FRAME_MS, DEEPY_GUTTER, DEEPY_SHEETS, WHALE_GIRL_FRAME_MS, WHALE_GIRL_SHEETS } from './sheets'
-import type { CopyKey } from './copy'
+import { cards, characters } from './preview-characters'
+import type { MascotName } from './mascot-player'
 import type { SettingsControlsOf, SettingsRowView } from '../../core/feature'
 import type manifest from './mascot.manifest'
 
@@ -29,39 +26,10 @@ export const controls: SettingsControlsOf<typeof manifest> = {
   'mascot-picker': MascotPicker,
 }
 
-type CharacterId = typeof MASCOT_CRAB | typeof MASCOT_DEEPY | typeof MASCOT_WHALEGIRL | typeof MASCOT_CLAUDEGIRL
-
-interface CharacterSpec extends PreviewSpec {
-  readonly id: CharacterId
-  readonly labelKey: CopyKey
-}
-
-const CHARACTERS: readonly CharacterSpec[] = [
-  { id: MASCOT_CRAB, labelKey: 'mascotCrab', sheet: CRAB_SHEETS.idle, frameMs: CRAB_FRAME_MS, gutter: CRAB_GUTTER, cellPx: 2 },
-  { id: MASCOT_DEEPY, labelKey: 'mascotDeepy', sheet: DEEPY_SHEETS.idle, frameMs: DEEPY_FRAME_MS, gutter: DEEPY_GUTTER, cellPx: 2 },
-  { id: MASCOT_WHALEGIRL, labelKey: 'mascotWhaleGirl', sheet: WHALE_GIRL_SHEETS.idle, frameMs: WHALE_GIRL_FRAME_MS, gutter: 0, cellPx: 1 },
-  { id: MASCOT_CLAUDEGIRL, labelKey: 'mascotClaudeGirl', sheet: CLAUDE_GIRL_SHEETS.idle, frameMs: CLAUDE_GIRL_FRAME_MS, gutter: 0, cellPx: 1 },
-]
-
-function sheetBackground(id: CharacterId): Record<string, string> {
-  if (id === MASCOT_CRAB) {
-    return {
-      '--dsh-claude-mascot-preview-sheet': `url("${CRAB_IDLE_SHEET_URL.body}")`,
-      '--dsh-claude-mascot-preview-ink': `url("${CRAB_IDLE_SHEET_URL.ink}")`,
-    }
-  }
-  const address = id === MASCOT_DEEPY ? DEEPY_SHEET_URLS.idle : id === MASCOT_CLAUDEGIRL ? CLAUDE_GIRL_SHEET_URLS.idle : WHALE_GIRL_SHEET_URLS.idle
-  return { '--dsh-claude-mascot-preview-sheet': `url("${assetUrlUnder(address, DEPLOY_ROOT)}")` }
-}
-
-function MascotSpritePreview(props: { spec: CharacterSpec, reduced: boolean }) {
+function MascotSpritePreview(props: { spec: typeof cards[number], reduced: boolean }) {
   const { spec, reduced } = props
   const stageRef = React.useRef<HTMLSpanElement | null>(null)
   const stripRef = React.useRef<HTMLSpanElement | null>(null)
-  const columns = spec.sheet.columns ?? 8
-  const cellW = spec.sheet.box[2] + spec.gutter * 2
-  const cellH = spec.sheet.box[3] + spec.gutter * 2
-  const rows = Math.ceil(spec.sheet.frames / columns)
 
   React.useEffect(() => {
     const strip = stripRef.current
@@ -107,10 +75,11 @@ function MascotSpritePreview(props: { spec: CharacterSpec, reduced: boolean }) {
   } as React.CSSProperties
 
   const stripStyle = {
-    ...sheetBackground(spec.id),
-    width: `${cellW * columns * spec.cellPx}px`,
-    height: `${cellH * rows * spec.cellPx}px`,
-    backgroundSize: `${cellW * columns * spec.cellPx}px auto`,
+    '--dsh-claude-mascot-preview-sheet': `url("${spec.body}")`,
+    '--dsh-claude-mascot-preview-ink': spec.ink && `url("${spec.ink}")`,
+    width: `${spec.width}px`,
+    height: `${spec.height}px`,
+    backgroundSize: `${spec.width}px auto`,
     transform: frameTranslate(spec, spec.sheet.still),
   } as React.CSSProperties
 
@@ -126,11 +95,11 @@ function MascotSpritePreview(props: { spec: CharacterSpec, reduced: boolean }) {
 }
 
 function MascotToggle(props: SettingsRowView) {
-  const on = props.prefs.mascot !== MASCOT_OFF
+  const active = resolveMascot(props.prefs)
   return React.createElement('div', { className: 'dsh-claude-mascot-tools' },
-    React.createElement(MascotPreviewButton),
+    active === MASCOT_OFF ? null : React.createElement(MascotPreviewButton, { id: active }),
     React.createElement(ClaudeStyleSwitch, {
-      on,
+      on: active !== MASCOT_OFF,
       disabled: props.disabled,
       label: copy('mascotTitle'),
       onPick(next: boolean) {
@@ -148,15 +117,15 @@ function MascotPicker(props: SettingsRowView) {
 
   const following = prefs.mascot === MASCOT_BRAND
   const active = resolveMascot(prefs)
-  const pick = (id: CharacterId) => { if (!disabled) write({ mascot: id }) }
+  const pick = (id: MascotName) => { if (!disabled) write({ mascot: id }) }
   const follow = () => { if (!disabled) write({ mascot: MASCOT_BRAND }) }
 
   return React.createElement(
     'div',
     { className: `${PREVIEW_PICKER_CLASS} dsh-claude-mascot-cards`, role: 'group', 'aria-label': copy('mascotTitle') },
-    CHARACTERS.map(spec => {
+    cards.map(spec => {
       const selected = spec.id === active
-      const label = copy(spec.labelKey)
+      const label = copy(characters[spec.id].labelKey)
       return React.createElement(
         'div',
         {

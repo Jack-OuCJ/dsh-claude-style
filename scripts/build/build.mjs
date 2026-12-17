@@ -162,7 +162,7 @@ const CONSTANTS = (() => {
     brands: BRANDS,
     presets: PALETTE_PRESETS,
     brandDefaults: BRAND_DEFAULT_PRESETS,
-    ...pick(sheets, sheetsFile, ['CRAB_SHEETS', 'CRAB_GUTTER', 'DEEPY_SHEETS', 'DEEPY_SCALE', 'DEEPY_GUTTER', 'WHALE_GIRL_SHEETS', 'CLAUDE_GIRL_SHEETS', 'CLAUDE_GIRL_SOURCES']),
+    ...pick(sheets, sheetsFile, ['CRAB_SHEETS', 'CRAB_GUTTER', 'DEEPY_SHEETS', 'DEEPY_SCALE', 'DEEPY_GUTTER', 'WHALE_GIRL_SHEETS', 'CLAUDE_GIRL_SOURCES']),
     featureSheets: pick(constants, constantsFile, FEATURE_SHEET_CONSTANTS),
   }
 })()
@@ -251,17 +251,18 @@ async function main() {
   const cache = openBuildCache(CACHE_DIR)
   const deepy = vectorizeDeepySheets(cache)
   const builtSheets = new Map([...deepy.generated, ...gutterCrabSheets(cache)])
+  // D36: route each drawing on demand, sharing the action-to-strip map across the two pose sets.
+  const girlSheets = {
+    whalegirl: Object.fromEntries(Object.keys(CONSTANTS.WHALE_GIRL_SHEETS).map(name => [name, name])),
+    claudegirl: CONSTANTS.CLAUDE_GIRL_SOURCES,
+    knitgirl: CONSTANTS.CLAUDE_GIRL_SOURCES,
+  }
+  const stripPath = (id, name) => `mascot/${id}/${name}.png`
   const plan = planAssets({
     assetsDir: ASSETS,
     generated: builtSheets,
     replaced: deepy.replaced,
-    // Whalegirl's strips keep the deferred mascot chunk small: her art is fetched
-    // from the route when an animation is first wanted, as Deepy's is.
-    // The Claude girl's strips ride the same route; several keys share one strip.
-    route: new Set([
-      ...Object.keys(CONSTANTS.WHALE_GIRL_SHEETS).map((name) => `mascot/whalegirl/${name}.png`),
-      ...Object.values(CONSTANTS.CLAUDE_GIRL_SOURCES).map((name) => `mascot/claudegirl/${name}.png`),
-    ]),
+    route: new Set(Object.entries(girlSheets).flatMap(([id, sources]) => Object.values(sources).map(name => stripPath(id, name)))),
   })
   const claimed = new Set()
   const images = {}
@@ -297,23 +298,17 @@ async function main() {
     claimed.add(entry.file)
     deepyUrls[name] = entry.url
   }
-  // Whalegirl's strips are small PNGs, so each rides the deferred mascot chunk as a data URI.
-  const whaleGirlUrls = {}
-  for (const name of Object.keys(CONSTANTS.WHALE_GIRL_SHEETS)) {
-    const entry = plan.entries.get(`mascot/whalegirl/${name}.png`)
-    if (entry === undefined) throw new Error(`build: WHALE_GIRL_SHEETS["${name}"] has no sheet under packages/assets/src/mascot/whalegirl/`)
-    claimed.add(entry.file)
-    whaleGirlUrls[name] = entry.url
-  }
-  // The Claude girl's keys each play the strip CLAUDE_GIRL_SOURCES names for them.
-  const claudeGirlUrls = {}
-  for (const name of Object.keys(CONSTANTS.CLAUDE_GIRL_SHEETS)) {
-    const source = CONSTANTS.CLAUDE_GIRL_SOURCES[name]
-    const entry = source === undefined ? undefined : plan.entries.get(`mascot/claudegirl/${source}.png`)
-    if (entry === undefined) throw new Error(`build: CLAUDE_GIRL_SHEETS["${name}"] has no sheet under packages/assets/src/mascot/claudegirl/`)
-    claimed.add(entry.file)
-    claudeGirlUrls[name] = entry.url
-  }
+  const girlUrls = Object.fromEntries(Object.entries(girlSheets).map(([id, sources]) => {
+    const urls = {}
+    for (const [action, source] of Object.entries(sources)) {
+      const file = stripPath(id, source)
+      const entry = plan.entries.get(file)
+      if (entry === undefined) throw new Error(`build: ${id} action "${action}" has no sheet at packages/assets/src/${file}`)
+      claimed.add(entry.file)
+      urls[action] = entry.url
+    }
+    return [id, urls]
+  }))
   checkClaimed(plan, claimed)
 
   const tokenDoc = loadTokens(SRC)
@@ -350,11 +345,10 @@ async function main() {
     // The client build version the host's account Remote carries on every call.
     CLIENT_VERSION: PACKAGE.version,
     CRAB_SHEET_URLS: crab,
-    // Idle sheet alone for the settings card preview so the settings chunk carries no other crab animations.
-    CRAB_IDLE_SHEET_URL: crab.idle,
     DEEPY_SHEET_URLS: deepyUrls,
-    WHALE_GIRL_SHEET_URLS: whaleGirlUrls,
-    CLAUDE_GIRL_SHEET_URLS: claudeGirlUrls,
+    WHALE_GIRL_SHEET_URLS: girlUrls.whalegirl,
+    CLAUDE_GIRL_SHEET_URLS: girlUrls.claudegirl,
+    KNIT_GIRL_SHEET_URLS: girlUrls.knitgirl,
     // The motion tokens, by name: the browser half reads the same table the token
     // stylesheet carries, so a duration cannot differ between CSS and a Web Animations call (D9).
     MOTION: motionValues(tokenDoc),

@@ -1,31 +1,15 @@
 import { CLAUDE_GIRL_SHEETS } from './sheets'
-import type { ClaudeGirlAction } from './sheets'
-
-// Inclusive ranges: only the middle repeats. The entry and the lowering
-// poses on either side are shared by the composer and the action preview.
-export const actionCycles: Partial<Record<ClaudeGirlAction, [number, number]>> = {
-  thinking: [5, 11],
-  happy: [4, 12],
-  error: [4, 11],
-  music: [4, 11],
-  conducting: [4, 13],
-  drag: [4, 10],
-  typing: [4, 19],
-  building: [4, 17],
-  compacting: [4, 21],
-  notification: [4, 17],
-}
+import type { MascotSheet } from './mascot-player'
 
 type Pose = { frame: number, at: number }
 type Translate = (frame: number) => string
 
-function poses(key: string, first: number, last: number, end: number) {
-  const { durs } = CLAUDE_GIRL_SHEETS[key]
+function poses({ durs }: MascotSheet, frameMs: number, first: number, last: number, end: number) {
   const frames: Pose[] = []
   let at = 0
   for (let frame = first; frame <= last; frame++) {
     frames.push({ frame, at })
-    at += durs[frame]
+    at = durs ? at + durs[frame] : (frame - first + 1) * frameMs
   }
   frames.push({ frame: end, at })
   return frames
@@ -37,20 +21,24 @@ export function poseKeyframes(steps: Pose[], translate: Translate) {
 }
 
 /** Keep the same handle across the handoff so preview pause and player teardown own both phases. */
-export function playActionCycle(strip: HTMLElement, key: string, translate: Translate) {
-  const range = actionCycles[key as ClaudeGirlAction]
-  if (!range) return null
-  const [first, last] = range
-  const intro = poses(key, 0, first - 1, first)
+export function playActionCycle(strip: HTMLElement, sheet: MascotSheet, frameMs: number, translate: Translate, skipIntro = false) {
+  if (!sheet.loop) return null
+  const [first, last] = sheet.loop
+  const loop = poses(sheet, frameMs, first, last, first)
+  const timing = { duration: loop[loop.length - 1].at, iterations: Infinity }
+  if (skipIntro) return strip.animate(poseKeyframes(loop, translate), { ...timing, fill: 'both' })
+  const intro = poses(sheet, frameMs, 0, first - 1, first)
   const animation = strip.animate(poseKeyframes(intro, translate), { duration: intro[first].at, fill: 'both' })
   animation.finished.then(() => {
     if (animation.playState === 'idle') return
-    const loop = poses(key, first, last, first)
+    const start = animation.startTime
     const effect = animation.effect as KeyframeEffect
     effect.setKeyframes(poseKeyframes(loop, translate))
-    effect.updateTiming({ duration: loop[loop.length - 1].at, iterations: Infinity })
-    animation.currentTime = 0
-    if (animation.playState !== 'paused') animation.play()
+    effect.updateTiming(timing)
+    // The finish notification arrives on a display refresh. Preserve the
+    // fraction of a frame already elapsed since the authored loop boundary.
+    if (start !== null && animation.playState !== 'paused') animation.startTime = Number(start) + intro[first].at
+    else animation.currentTime = 0
   }, () => {
     // Switching or unmounting during the entry cancels its finished promise.
   })
@@ -95,7 +83,7 @@ function releasePoses(key: string, frame: number, last: number) {
 /** Locate the drawing using the same frame durations that drive the active WAAPI range. */
 export function actionExit(key: string, elapsed: number, repeating: boolean) {
   const sheet = CLAUDE_GIRL_SHEETS[key]
-  const range = actionCycles[key as ClaudeGirlAction]
+  const range = sheet.loop
   const last = sheet.frames - 1
   // Reaction previews omit the final (identical) copy of their first pose.
   const gesture = isGestureStrip(key)

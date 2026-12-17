@@ -1,9 +1,6 @@
-/* ── The Claude girl, the orange-haired pixel ojou-sama ──────────────────────
-   She shares Whalegirl's 69×66 grid at 2px a pixel (138×132px), her last ink
-   row at logical row 59, so she stands exactly where Whalegirl does. The shared
-   frame mechanics are in packages/client/src/features/mascot/mascot-frame.css. */
+/* Both use a 69×66 logical grid. Knit Girl has 4× artwork for smooth downsampling. */
 
-body[data-dsh-claude-style] .dsh-claude-claudegirl {
+body[data-dsh-claude-style] :is(.dsh-claude-claudegirl, .dsh-claude-knitgirl) {
   position: absolute;
   right: 8px;
   bottom: calc(100% - 12px);
@@ -13,7 +10,10 @@ body[data-dsh-claude-style] .dsh-claude-claudegirl {
   pointer-events: none;
 }
 
-body[data-dsh-claude-style] [data-dsh-claude-claudegirl-anchor="panel"] > .dsh-claude-claudegirl {
+body[data-dsh-claude-style] :is(
+  [data-dsh-claude-claudegirl-anchor="panel"] > .dsh-claude-claudegirl,
+  [data-dsh-claude-knitgirl-anchor="panel"] > .dsh-claude-knitgirl
+) {
   bottom: calc(100% - 19px);
 }
 
@@ -21,8 +21,7 @@ body[data-dsh-claude-style] .dsh-claude-claudegirl-strip {
   image-rendering: pixelated;
 }
 
-/* The resting girl, hair to hands: columns 10–60, rows 11–59. */
-body[data-dsh-claude-style] .dsh-claude-claudegirl-hit {
+body[data-dsh-claude-style] :is(.dsh-claude-claudegirl-hit, .dsh-claude-knitgirl-hit) {
   position: absolute;
   left: 24px;
   top: 22px;

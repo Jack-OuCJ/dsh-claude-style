@@ -1,5 +1,5 @@
 /* ── The mascots' shared frame mechanics ─────────────────────────────────────
-   The three characters (the crab, Deepy and Whalegirl) stand in the same
+   All characters stand in the same
    window-over-a-strip machine. When an animation starts the player
    (packages/client/src/features/mascot/mascot-player.ts) writes the crop box, the
    cell size, the frames per row and the sheet address as shared
@@ -9,7 +9,7 @@
 
 /* Hidden until the first sheet has drawn a frame: a host half that predates the
    sheets leaves no empty box to click on. */
-body[data-dsh-claude-style] :is(.dsh-claude-crab, .dsh-claude-deepy, .dsh-claude-whalegirl, .dsh-claude-claudegirl):not([data-ready]) {
+body[data-dsh-claude-style] :is(.dsh-claude-crab, .dsh-claude-deepy, .dsh-claude-whalegirl, .dsh-claude-claudegirl, .dsh-claude-knitgirl):not([data-ready]) {
   visibility: hidden;
 }
 
@@ -18,18 +18,20 @@ body[data-dsh-claude-style] :is(
   [data-dsh-claude-crab-anchor="stack"], [data-dsh-claude-crab-anchor="panel"],
   [data-dsh-claude-deepy-anchor="stack"], [data-dsh-claude-deepy-anchor="panel"],
   [data-dsh-claude-whalegirl-anchor="stack"], [data-dsh-claude-whalegirl-anchor="panel"],
-  [data-dsh-claude-claudegirl-anchor="stack"], [data-dsh-claude-claudegirl-anchor="panel"]
+  [data-dsh-claude-claudegirl-anchor="stack"], [data-dsh-claude-claudegirl-anchor="panel"],
+  [data-dsh-claude-knitgirl-anchor="stack"], [data-dsh-claude-knitgirl-anchor="panel"]
 ) {
   position: relative;
 }
 
-/* Deepy and Whalegirl are set in from the composer card's edge the same way:
+/* Deepy and the girls are set in from the composer card's edge the same way:
    their cards share the composer's side clearance, and their painted cards the
    shared content width, 16px further in. */
 body[data-dsh-claude-style] :is(
   [data-dsh-claude-deepy-anchor="stack"] > .dsh-claude-deepy,
   [data-dsh-claude-whalegirl-anchor="stack"] > .dsh-claude-whalegirl,
-  [data-dsh-claude-claudegirl-anchor="stack"] > .dsh-claude-claudegirl
+  [data-dsh-claude-claudegirl-anchor="stack"] > .dsh-claude-claudegirl,
+  [data-dsh-claude-knitgirl-anchor="stack"] > .dsh-claude-knitgirl
 ) {
   right: calc(max(var(--dsh-composer-side-clearance, 16px), (100% - var(--dsh-composer-card-max-width, 100%)) / 2) + 8px);
 }
@@ -37,13 +39,14 @@ body[data-dsh-claude-style] :is(
 body[data-dsh-claude-style] :is(
   [data-dsh-claude-deepy-anchor="panel"] > .dsh-claude-deepy,
   [data-dsh-claude-whalegirl-anchor="panel"] > .dsh-claude-whalegirl,
-  [data-dsh-claude-claudegirl-anchor="panel"] > .dsh-claude-claudegirl
+  [data-dsh-claude-claudegirl-anchor="panel"] > .dsh-claude-claudegirl,
+  [data-dsh-claude-knitgirl-anchor="panel"] > .dsh-claude-knitgirl
 ) {
   right: calc(max(var(--dsh-composer-side-clearance, 16px) + 16px, (100% - var(--dsh-chat-content-width, 100%)) / 2) + 8px);
 }
 
 /* The sprite's window: the crop box, clipping the rest of the sheet. */
-body[data-dsh-claude-style] :is(.dsh-claude-crab-sprite, .dsh-claude-deepy-sprite, .dsh-claude-whalegirl-sprite, .dsh-claude-claudegirl-sprite) {
+body[data-dsh-claude-style] :is(.dsh-claude-crab-sprite, .dsh-claude-deepy-sprite, .dsh-claude-whalegirl-sprite, .dsh-claude-claudegirl-sprite, .dsh-claude-knitgirl-sprite) {
   position: absolute;
   left: calc(var(--dsh-claude-mascot-x, 0) * 2px);
   top: calc(var(--dsh-claude-mascot-y, 0) * 2px);
@@ -56,7 +59,7 @@ body[data-dsh-claude-style] :is(.dsh-claude-crab-sprite, .dsh-claude-deepy-sprit
    a transform composites, where a background-position would repaint. One cell
    is `--dsh-claude-mascot-cell-w` wide; the strip and the background are
    `--dsh-claude-mascot-columns` of them across. */
-body[data-dsh-claude-style] :is(.dsh-claude-crab-strip, .dsh-claude-deepy-strip, .dsh-claude-whalegirl-strip, .dsh-claude-claudegirl-strip) {
+body[data-dsh-claude-style] :is(.dsh-claude-crab-strip, .dsh-claude-deepy-strip, .dsh-claude-whalegirl-strip, .dsh-claude-claudegirl-strip, .dsh-claude-knitgirl-strip) {
   display: block;
   width: calc(var(--dsh-claude-mascot-cell-w, 0) * var(--dsh-claude-mascot-columns, 8) * 2px);
   height: calc(var(--dsh-claude-mascot-strip-h, 0) * 2px);

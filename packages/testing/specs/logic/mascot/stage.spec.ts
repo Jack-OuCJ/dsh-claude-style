@@ -177,12 +177,16 @@ test('a doze plays on the way to sleep, and sleep follows when it ends', () => {
   expect(decideStage(stage, SLEEP_AFTER_MS + 7000, IDLE, dozy()).key).toBe('sleeping')
 })
 
-test('a reader back during the doze keeps the mascot awake', () => {
+test.each([false, true])('a reader back during a doze wakes it from its actual final pose (ended asleep: %s)', endedAsleep => {
   const stage = freshStage(0)
   expect(decideStage(stage, SLEEP_AFTER_MS, IDLE, dozy()).key).toBe('yawn')
   stage.quietSince = SLEEP_AFTER_MS + 500
-  finishStage(stage, 'yawn', SLEEP_AFTER_MS + 3000, () => 0)
+  finishStage(stage, 'yawn', SLEEP_AFTER_MS + 3000, () => 0, endedAsleep)
   expect(stage.asleep).toBe(false)
+  if (endedAsleep) {
+    expect(decideStage(stage, SLEEP_AFTER_MS + 3000, IDLE, dozy()).key).toBe('waking')
+    finishStage(stage, 'waking', SLEEP_AFTER_MS + 3000, () => 0)
+  }
   expect(decideStage(stage, SLEEP_AFTER_MS + 3000, IDLE, dozy()).key).toBe('idle')
 })
 

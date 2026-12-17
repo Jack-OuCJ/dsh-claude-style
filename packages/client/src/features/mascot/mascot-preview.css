@@ -26,13 +26,12 @@ body[data-dsh-claude-style] .dsh-claude-mascot-card-window {
   overflow: hidden;
 }
 
-/* Deepy's shadow overhang (3px) and Whalegirl's bottom margin (6px at 1px/cell)
-   sit below their feet; tucking them lands all three characters on the stage line. */
+/* Tuck the shadow and transparent margins below the stage line. */
 body[data-dsh-claude-style] .dsh-claude-mascot-card-stage[data-mascot="deepy"] > .dsh-claude-mascot-card-window {
   margin-bottom: -3px;
 }
 
-body[data-dsh-claude-style] :is(.dsh-claude-mascot-card-stage[data-mascot="whalegirl"], .dsh-claude-mascot-card-stage[data-mascot="claudegirl"]) > .dsh-claude-mascot-card-window {
+body[data-dsh-claude-style] .dsh-claude-mascot-card-stage:is([data-mascot="whalegirl"], [data-mascot="claudegirl"], [data-mascot="knitgirl"]) > .dsh-claude-mascot-card-window {
   margin-bottom: -6px;
 }
 
@@ -92,14 +91,18 @@ body[data-dsh-claude-style] .dsh-claude-mascot-preview h2 {
 
 body[data-dsh-claude-style] .dsh-claude-mascot-screen {
   display: grid;
-  justify-items: center;
+  /* Deepy and Clawd change crop boxes between actions; keep the controls still. */
+  grid-template-rows: 200px auto;
+  place-items: center;
   padding-bottom: 16px;
   background: var(--dsw-alias-interactive-bg-hover);
   border-radius: 12px;
 }
 
 body[data-dsh-claude-style] .dsh-claude-mascot-screen iframe {
+  align-self: end;
   border: 0;
+  color: var(--dsw-alias-label-tertiary);
   pointer-events: none;
 }
 

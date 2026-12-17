@@ -1,3 +1,5 @@
+import knitGirlFrames from './knit-girl-frames.json'
+
 /**
  * The mascot sheet tables: which frames each animation holds, the box each
  * frame is cropped to, the frame shown under reduced motion, and — for a set
@@ -154,7 +156,7 @@ export const WHALE_GIRL_SHEETS: Record<string, { frames: number, box: number[], 
  * on the way to sleep.
  *
  * Sustained actions and gestures share idle's opening and closing pose.
- * Their inner ranges and exits live in action-cycle.ts. `still` selects
+ * Their release paths live in action-cycle.ts. `still` selects
  * the expressive pose for reduced motion independently of the exit.
  */
 export const CLAUDE_GIRL_FRAME_MS = 100
@@ -192,5 +194,37 @@ export const CLAUDE_GIRL_ACTIONS = Object.keys(CLAUDE_GIRL_DRAWN) as ClaudeGirlA
 export const CLAUDE_GIRL_SOURCES: Record<string, ClaudeGirlAction> = Object.fromEntries(
   CLAUDE_GIRL_ACTIONS.map((key) => [key, key]),
 )
-export const CLAUDE_GIRL_SHEETS: Record<string, { frames: number, box: number[], still: number, columns: number, durs: number[] }> =
-  Object.fromEntries(Object.entries(CLAUDE_GIRL_SOURCES).map(([key, source]) => [key, CLAUDE_GIRL_DRAWN[source]]))
+export const actionCycles: Partial<Record<ClaudeGirlAction, [number, number]>> = {
+  thinking: [5, 11],
+  happy: [4, 12],
+  error: [4, 11],
+  music: [4, 11],
+  conducting: [4, 13],
+  drag: [4, 10],
+  typing: [4, 19],
+  building: [4, 17],
+  compacting: [4, 21],
+  notification: [4, 17],
+}
+
+interface GirlFrames {
+  frames: number
+  still: number
+  /** Inclusive endpoints. Only this part repeats between entry and release. */
+  loop?: number[]
+}
+type GirlSheet = GirlFrames & { box: number[], columns: number }
+export const CLAUDE_GIRL_SHEETS: Record<string, GirlSheet & { durs: number[] }> = Object.fromEntries(
+  Object.entries(CLAUDE_GIRL_SOURCES).map(([key, source]) => [key, { ...CLAUDE_GIRL_DRAWN[source], loop: actionCycles[source] }]),
+)
+
+// The exported atlas has one 276×264 drawing per 69×66 logical cell. The
+// last row can contain padding, which must never become a playable frame.
+export const KNIT_GIRL_FRAME_MS = 1000 / 24
+const knitDrawings: Record<ClaudeGirlAction, GirlFrames> = knitGirlFrames
+export const KNIT_GIRL_SHEETS: Record<string, GirlSheet> = Object.fromEntries(
+  CLAUDE_GIRL_ACTIONS.map(key => {
+    const drawing = knitDrawings[key]
+    return [key, { ...drawing, columns: Math.min(8, drawing.frames), box: [0, 0, 69, 66] }]
+  }),
+)

@@ -16,7 +16,7 @@ export function frameTranslate(spec: PreviewSpec, frame: number) {
   return `translate(${x}px, ${y}px)`
 }
 
-export function animatePreview(strip: HTMLElement, spec: PreviewSpec) {
+export function animatePreview(strip: HTMLElement, spec: PreviewSpec, alternate = false) {
   const { frames, durs } = spec.sheet
   const duration = durs === undefined ? frames * spec.frameMs : durs.reduce((sum, ms) => sum + ms, 0)
   const keyframes: Keyframe[] = []
@@ -25,6 +25,6 @@ export function animatePreview(strip: HTMLElement, spec: PreviewSpec) {
     keyframes.push({ offset: durs === undefined ? frame / frames : elapsed / duration, transform: frameTranslate(spec, frame), easing: 'steps(1)' })
     if (durs !== undefined) elapsed += durs[frame]
   }
-  keyframes.push({ offset: 1, transform: frameTranslate(spec, 0) })
-  return strip.animate(keyframes, { duration, iterations: Infinity, fill: 'forwards' })
+  keyframes.push({ offset: 1, transform: frameTranslate(spec, alternate ? frames - 1 : 0) })
+  return strip.animate(keyframes, { duration, iterations: Infinity, direction: alternate ? 'alternate' : 'normal', fill: 'forwards' })
 }

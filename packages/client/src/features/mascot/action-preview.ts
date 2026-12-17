@@ -1,85 +1,136 @@
 import * as React from 'react'
-import { DEPLOY_ROOT, assetUrlUnder } from '@dsh-claude-style/contracts/routes'
-import { CLAUDE_GIRL_SHEET_URLS } from 'virtual:dsh-claude-style/generated'
+import { MASCOT_CLAUDEGIRL, MASCOT_DEEPY, MASCOT_KNITGIRL } from '../../constants'
 import { motionReduced } from '../../core/prefs'
 import { createModalHost, ModalFrame } from '../../shared/modal-host'
-import { copy } from './copy'
+import { usePageAppearance } from '../../shared/page-state'
+import { actionLabel, copy } from './copy'
 import { actionExit, isGestureStrip, playActionCycle, poseKeyframes } from './action-cycle'
+import { knitGirlExit } from './knit-girl-motion'
 import { animatePreview, frameTranslate } from './preview-animation'
-import { CLAUDE_GIRL_ACTIONS, CLAUDE_GIRL_FRAME_MS, CLAUDE_GIRL_SHEETS } from './sheets'
-import type { ClaudeGirlAction } from './sheets'
+import { characters, previewStrip } from './preview-characters'
+import type { MascotName } from './mascot-player'
 
-const cellPx = 3
+function prepareStrip(body: HTMLElement, spec: ReturnType<typeof previewStrip>, label: string) {
+  const doc = body.ownerDocument
+  const image = doc.createElement('img')
+  image.width = spec.width
+  image.height = spec.height
+  image.style.display = 'block'
+  image.style.imageRendering = spec.id === MASCOT_DEEPY || spec.id === MASCOT_KNITGIRL ? 'auto' : 'pixelated'
+  image.alt = label
+  image.src = spec.body
+  if (!spec.ink) return { strip: image, ready: image.decode() }
 
-type Exit = (done: () => void) => void
+  // One transform keeps the crab's shell and tinted props on the same frame.
+  const strip = doc.createElement('div')
+  strip.style.position = 'relative'
+  strip.style.width = `${spec.width}px`
+  const mask = doc.createElement('img')
+  mask.src = spec.ink
+  const ink = doc.createElement('span')
+  ink.style.position = 'absolute'
+  ink.style.inset = '0'
+  ink.style.background = 'currentColor'
+  ink.style.mask = `url("${spec.ink}") no-repeat 0 0 / 100% 100%`
+  ink.style.imageRendering = 'pixelated'
+  strip.append(image, ink)
+  return { strip, ready: Promise.all([image.decode(), mask.decode()]) }
+}
+
+function playStrip(strip: HTMLElement, spec: ReturnType<typeof previewStrip>, action: string) {
+  const { sheet } = spec
+  const translate = (frame: number) => frameTranslate(spec, frame)
+  const cycle = playActionCycle(strip, sheet, spec.frameMs, translate)
+  // Claude Lady's two idle bookends form a single beat on replay.
+  const gesture = spec.id === MASCOT_CLAUDEGIRL && isGestureStrip(action)
+  // The yawn ends asleep and waking begins asleep; reverse on replay.
+  const knit = spec.id === MASCOT_KNITGIRL
+  const alternate = knit && (action === 'idle-yawn' || action === 'waking')
+  const active = cycle ?? animatePreview(strip, gesture ? {
+    ...spec, sheet: { ...sheet, frames: sheet.frames - 1, durs: sheet.durs?.slice(0, -1) },
+  } : spec, alternate)
+  let playing = active
+
+  function release() {
+    // Further clicks during release only replace the destination.
+    if (playing !== active) return playing.finished
+    if ((!cycle && !gesture && !knit) || active.playState === 'paused' || motionReduced()) return
+    const timing = active.effect!.getComputedTiming()
+    const elapsed = alternate ? Number(timing.progress) * Number(timing.duration) : Number(active.currentTime)
+    const repeating = !alternate && timing.iterations === Infinity
+    const steps = knit ? knitGirlExit(action, elapsed, repeating).steps : actionExit(action, elapsed, repeating)
+    const duration = steps[steps.length - 1].at
+    if (duration === 0) return
+    active.cancel()
+    playing = strip.animate(poseKeyframes(steps, translate), { duration, fill: 'both' })
+    return playing.finished
+  }
+  return { active, release, cancel: () => playing.cancel() }
+}
 
 /** Keep playback in a script-free HTML document; the host owns focus and all controls (D43). */
-function ActionPlayer({ action, startPaused, exit }: { action: ClaudeGirlAction, startPaused: boolean, exit: React.MutableRefObject<Exit | null> }) {
-  const [paused, setPaused] = React.useState(startPaused)
-  const sheet = CLAUDE_GIRL_SHEETS[action]
+function ActionPlayer({ id, action, take }: { id: MascotName, action: string, take: number }) {
+  const [paused, setPaused] = React.useState(motionReduced)
+  const spec = React.useMemo(() => previewStrip(id, action, characters[id].actionPx), [id, action])
+  const label = actionLabel(id, action)
+  const appearance = usePageAppearance()
   const [body, setBody] = React.useState<HTMLElement | null>(null)
-  const [animation, setAnimation] = React.useState<Animation | null>(null)
+  const player = React.useRef<ReturnType<typeof playStrip> | null>(null)
+  const [shown, show] = React.useState(action)
+  const [loading, setLoading] = React.useState(true)
   const [failed, setFailed] = React.useState(false)
 
   React.useEffect(() => {
+    // Host tokens do not cross the iframe boundary (D9).
+    const frame = body?.ownerDocument.defaultView?.frameElement
+    if (spec.ink && body && frame) body.style.color = getComputedStyle(frame).color
+  }, [body, appearance, spec])
+
+  React.useLayoutEffect(() => () => {
+    player.current?.cancel()
+    player.current = null
+  }, [body])
+
+  React.useLayoutEffect(() => {
     if (!body) return
-    const strip = body.ownerDocument.createElement('img')
-    strip.width = sheet.box[2] * sheet.columns * cellPx
-    strip.style.imageRendering = 'pixelated'
-    strip.alt = copy(`action-${action}`)
-    strip.src = assetUrlUnder(CLAUDE_GIRL_SHEET_URLS[action], DEPLOY_ROOT)
-    body.append(strip)
-    let playing: Animation | undefined
-    strip.decode().then(() => {
-      if (!strip.isConnected) return
-      const spec = { sheet, frameMs: CLAUDE_GIRL_FRAME_MS, gutter: 0, cellPx }
-      const translate = (frame: number) => frameTranslate(spec, frame)
-      const cycle = playActionCycle(strip, action, translate)
-      // A gesture's two idle bookends form a single beat when replayed here.
-      const gesture = isGestureStrip(action)
-      const active = cycle ?? animatePreview(strip, gesture ? {
-        ...spec, sheet: { ...sheet, frames: sheet.frames - 1, durs: sheet.durs.slice(0, -1) },
-      } : spec)
-      playing = active
-      active.pause()
-      setAnimation(active)
-      if (cycle || gesture) exit.current = done => {
-        if (active.playState === 'paused' || motionReduced()) return done()
-        const steps = actionExit(action, Number(active.currentTime), active.effect?.getTiming().iterations === Infinity)
-        const duration = steps[steps.length - 1].at
-        if (duration === 0) return done()
-        setAnimation(null)
-        active.cancel()
-        playing = strip.animate(poseKeyframes(steps, translate), { duration, fill: 'both' })
-        playing.onfinish = done
-      }
+    let current = true
+    setFailed(false)
+    setLoading(true)
+    // Decode off screen during the release. Keep the previous drawing in
+    // the same iframe until both are ready, including on a slow connection.
+    const { strip, ready } = prepareStrip(body, spec, label)
+    Promise.all([ready, player.current?.release()]).then(() => {
+      if (!current) return
+      player.current?.cancel()
+      body.replaceChildren(strip)
+      player.current = playStrip(strip, spec, action)
+      const startPaused = take === 0 && motionReduced()
+      if (startPaused) player.current.active.pause()
+      setPaused(startPaused)
+      show(action)
+      setLoading(false)
     }, () => {
-      if (!strip.isConnected) return
-      strip.remove()
+      // D12: only the selected take reports a failed image. Closing the
+      // dialog also rejects the release animation's finished promise.
+      if (!current) return
       setFailed(true)
     })
-    return () => {
-      exit.current = null
-      if (playing) {
-        playing.onfinish = null
-        playing.cancel()
-      }
-      strip.remove()
-    }
-  }, [body, action, sheet, exit])
+    return () => { current = false }
+  }, [body, action, spec, label, take])
 
-  React.useEffect(() => {
-    if (paused) animation?.pause()
-    else animation?.play()
-  }, [animation, paused])
+  function toggle() {
+    if (paused) player.current?.active.play()
+    else player.current?.active.pause()
+    setPaused(!paused)
+  }
 
-  const label = copy(`action-${action}`)
-  return React.createElement('div', { className: 'dsh-claude-mascot-screen' },
+  const { box } = characters[id].sheets[shown]
+  return React.createElement('div', { className: 'dsh-claude-mascot-screen', 'data-mascot': id },
     React.createElement('iframe', {
-      title: label,
+      title: actionLabel(id, shown),
       tabIndex: -1,
-      width: sheet.box[2] * cellPx,
-      height: sheet.box[3] * cellPx,
+      width: box[2] * spec.cellPx,
+      height: box[3] * spec.cellPx,
       srcDoc: '<!doctype html><body style="margin:0;overflow:hidden">',
       onLoad: (event: React.SyntheticEvent<HTMLIFrameElement>) => setBody(event.currentTarget.contentDocument!.body),
     }),
@@ -87,53 +138,37 @@ function ActionPlayer({ action, startPaused, exit }: { action: ClaudeGirlAction,
       React.createElement('strong', null, label),
       failed ? React.createElement('span', { role: 'alert' }, copy('mascotLoadError'))
         : React.createElement('button', {
-          type: 'button', className: 'dsh-claude-preview-card-action', disabled: !animation, onClick: () => setPaused(!paused),
+          type: 'button', className: 'dsh-claude-preview-card-action', disabled: loading, onClick: toggle,
         }, copy(paused ? 'mascotPlay' : 'mascotPause')),
     ),
   )
 }
 
-function ActionPreview({ close }: { close(): void }) {
-  const [selection, select] = React.useState<{ action: ClaudeGirlAction, take: number }>({ action: 'idle', take: 0 })
-  const exit = React.useRef<Exit | null>(null)
-  const pending = React.useRef<ClaudeGirlAction | null>(null)
-  function choose(action: ClaudeGirlAction) {
-    // Further clicks during release only replace the destination.
-    const leaving = pending.current !== null
-    pending.current = action
-    if (leaving) return
-    const show = () => {
-      const target = pending.current!
-      pending.current = null
-      select(previous => ({ action: target, take: previous.take + 1 }))
-    }
-    if (exit.current) exit.current(show)
-    else show()
-  }
-  const title = copy('mascotPreviewTitle')
+function ActionPreview({ id, close }: { id: MascotName, close(): void }) {
+  const [selection, select] = React.useState({ action: 'idle', take: 0 })
+  const title = copy('mascotPreviewTitle', { name: copy(characters[id].labelKey) })
   return React.createElement(
     ModalFrame,
     { label: title, closeLabel: copy('mascotClose'), panelClass: 'dsh-claude-mascot-preview', close },
     React.createElement('h2', null, title),
-    React.createElement(ActionPlayer, {
-      key: selection.take, action: selection.action, exit, startPaused: selection.take === 0 && motionReduced(),
-    }),
+    React.createElement(ActionPlayer, { id, ...selection }),
     React.createElement('div', { className: 'dsh-claude-mascot-actions', role: 'group', 'aria-label': copy('mascotPreview') },
-      CLAUDE_GIRL_ACTIONS.map(action => React.createElement('button', {
+      Object.keys(characters[id].sheets).map(action => React.createElement('button', {
         key: action,
         type: 'button',
+        'data-action': action,
         'aria-pressed': selection.action === action,
-        onClick: () => choose(action),
-      }, copy(`action-${action}`))),
+        onClick: () => select(previous => ({ action, take: previous.take + 1 })),
+      }, actionLabel(id, action))),
     ),
   )
 }
 
-const preview = createModalHost('mascot-actions', ActionPreview)
+const preview = createModalHost<{ id: MascotName }>('mascot-actions', ActionPreview)
 
-export function MascotPreviewButton() {
-  React.useEffect(() => preview.close, [])
+export function MascotPreviewButton({ id }: { id: MascotName }) {
+  React.useEffect(() => preview.close, [id])
   return React.createElement('button', {
-    type: 'button', className: 'dsh-claude-preview-card-action', 'aria-haspopup': 'dialog', onClick: () => preview.open({}),
+    type: 'button', className: 'dsh-claude-preview-card-action', 'aria-haspopup': 'dialog', onClick: () => preview.open({ id }),
   }, copy('mascotPreview'))
 }

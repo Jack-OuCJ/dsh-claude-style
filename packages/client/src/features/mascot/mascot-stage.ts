@@ -184,7 +184,7 @@ function restWait(stage: MascotStage, now: number, around: StageSurroundings) {
   return phase < round.restMs ? 0 : round.ms - phase
 }
 
-export function finishStage(stage: MascotStage, key: string, now: number, random: () => number) {
+export function finishStage(stage: MascotStage, key: string, now: number, random: () => number, endedAsleep = false) {
   // A fresh reaction has not played yet: the one ending is its predecessor.
   if (stage.reaction !== null && stage.reaction.key === key && !stage.reaction.fresh) {
     stage.reaction = key === 'drag-lift' && stage.press?.lifted ? { key: 'drag', mode: 'loop', fresh: true } : null
@@ -196,6 +196,8 @@ export function finishStage(stage: MascotStage, key: string, now: number, random
     if (stage.dozing) {
       stage.dozing = false
       stage.asleep = now - stage.quietSince >= SLEEP_AFTER_MS
+      // Some yawns have already reached the sleeping pose when input resumes.
+      if (endedAsleep && !stage.asleep) stage.waking = true
     }
   }
   if (key === 'waking') stage.waking = false
