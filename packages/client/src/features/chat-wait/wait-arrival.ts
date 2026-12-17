@@ -1,4 +1,4 @@
-import { FOLLOWING_TAIL_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { followingScroller } from '@dsh-claude-style/engine/chat-dom'
 import { WAIT_ARRIVAL_ATTR, WAIT_STAGE } from '../../constants'
 import { stoppedContext } from '../../shared/context-records'
 import { observeSendArrival } from '../../shared/send-arrival'
@@ -27,7 +27,7 @@ export function waitArrival(ctx: HostContext, moving: () => boolean, refresh: ()
   }
 
   function reserve(needed: boolean) {
-    column?.toggleAttribute(RESERVE, needed && column.closest(FOLLOWING_TAIL_SELECTOR) !== null)
+    column?.toggleAttribute(RESERVE, needed && followingScroller(column) !== null)
   }
 
   const stop = observeSendArrival(ctx, {
