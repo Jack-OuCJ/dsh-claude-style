@@ -88,8 +88,8 @@ export function observeSendArrival(ctx: HostContext, view: Presentation) {
       const turn = snapshot?.timeline.turns.get(send.turn)
       if (latest !== send.turn) return clear()
       if (snapshot && turn) {
-        // The snapshot can lead React by a frame. Keep a pending status out
-        // of layout until its DOM replacement has actually arrived (D43).
+        // The snapshot can lead React by a frame. Keep a pending status
+        // transparent until its DOM replacement has actually arrived (D43).
         send.ended = turn.end !== undefined
         const activity = readTurnActivity(snapshot, turn)
         send.answered = activity?.kind === 'assistant' && activity.newest === 'text'

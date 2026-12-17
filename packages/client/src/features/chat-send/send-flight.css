@@ -8,7 +8,7 @@ body[data-dsh-claude-style] [data-dsh-claude-send-flight] {
    must not reveal controls. Late records arrive after interaction resumes. */
 body[data-dsh-claude-style] [data-submission-echo] [data-clock],
 body[data-dsh-claude-style] [data-chat-flow-kind="user"][data-dsh-claude-message-enter] [data-clock],
-body[data-dsh-claude-style] :is([data-dsh-claude-wait-arrival="records"], [data-dsh-claude-wait-arrival="waiting"])
+body[data-dsh-claude-style] :is([data-dsh-claude-wait-arrival="message"], [data-dsh-claude-wait-arrival="records"], [data-dsh-claude-wait-arrival="waiting"])
   [data-chat-flow-kind="user"]:nth-last-child(1 of [data-chat-flow-kind="user"], [data-chat-flow-kind="turn-tail"], [data-submission-echo]) [data-clock] {
   visibility: hidden;
   opacity: 0;

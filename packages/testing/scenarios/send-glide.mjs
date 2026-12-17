@@ -305,27 +305,24 @@ function waitChecks(check, name, mode, frames) {
   const entered = silent.findIndex((frame) => frame.exposed > 0 || frame.flight > 0)
   const broken = silent.find((frame, index) => index >= entered &&
     (frame.masked || (frame.exposed > 0) === (frame.flight > 0)))
-  const opening = silent.findIndex((frame) => frame.seat > 0)
-  const before = silent[opening - 1]
+  const before = silent[first - 1]
   const last = shown.at(-1)
-  const entrance = silent.slice(opening)
-  const overlap = before && (before.ghost || before.growing || before.sliding)
-  const positions = ['input', 'mascot']
-  const shifted = before && positions.filter((key) => entrance.some((frame) =>
+  const overlap = shown.some(frame => frame.ghost || frame.growing || frame.sliding || Math.abs(frame.offset) > DOWN_PX)
+  const positions = ['input', 'mascot', 'top', 'height', 'column', 'bubble']
+  const shifted = before && positions.filter((key) => shown.some((frame) =>
     frame[key] === null || before[key] === null || Math.abs(frame[key] - before[key]) > DOWN_PX))
-  // D95: layout gains only the new seats. On screen the same rows also pay
-  // back the distance still carried when the wait joined. The copy and the
-  // growing bubble have their own transforms until the real row takes over.
-  const gain = before && last && last.seat + last.records - before.records
-  const travels = before && last && last.bubble !== null && Math.abs(last.offset) <= DOWN_PX &&
-    ['top', 'height', 'column'].every(key => Math.abs(last[key] - before[key] - gain) <= DOWN_PX) &&
-    entrance.some(frame => frame.sliding && frame.offset > 0 && frame.offset < gain + before.offset) &&
+  // From the first echo the status already has its seat. Only context rows
+  // may add height before the silent turn settles (D95).
+  const entrance = silent.slice(silent.indexOf(echo))
+  const travels = echo && last?.seat > 0 && last.bubble !== null &&
+    entrance.some(frame => frame.sliding && frame.offset > 0) &&
     entrance.every(frame => {
-      const moved = frame.top - before.top + before.offset - frame.offset
+      const moved = frame.top - echo.top + echo.offset - frame.offset
       const together = frame.ghost || frame.growing || frame.exposed === 0 ||
-        Math.abs(frame.bubble - last.bubble - (gain + before.offset - moved)) <= DOWN_PX
-      return together && frame.rows.every((top, i) => top === null || before.rows[i] === null ||
-        Math.abs(before.rows[i] - top - moved) <= DOWN_PX)
+        Math.abs(frame.bubble - last.bubble - (last.top - frame.top + frame.offset)) <= DOWN_PX
+      return together && Math.abs(frame.column - echo.column - (frame.records - echo.records)) <= DOWN_PX &&
+        frame.rows.every((top, i) => top === null || echo.rows[i] === null ||
+          Math.abs(echo.rows[i] - top - moved) <= DOWN_PX)
     })
   const settledBar = last?.actions.at(-1)
   const earlyBar = silent.find((frame) => (frame.echo || frame.ghost || frame.growing || (frame.seat > 0 && frame.sliding && frame.offset > DOWN_PX)) &&
@@ -342,14 +339,14 @@ function waitChecks(check, name, mode, frames) {
     check(`${name}: 回显与气泡入场时操作栏隐藏并保留原高度，停稳后解除隐藏`,
       settledBar?.cssVisible && settledBar.height > 0 && !earlyBar,
       `settled=${JSON.stringify(settledBar)}, early=${JSON.stringify(earlyBar?.actions)}`),
-    check(`${name}: 等待行在消息仍移动时入场，等待内容只淡入一次`,
-      shown.length > 0 && overlap && opening <= first &&
+    check(`${name}: 列表和气泡停稳后，等待内容只淡入一次`,
+      shown.length > 0 && !overlap &&
         shown.every((frame) => frame.wait?.word && !frame.wait.native) &&
         opacity.some((value) => value > 0 && value < 1) && opacity.at(-1) === 1 &&
         opacity.every((value, i) => i === 0 || value >= opacity[i - 1]),
-      `seat=${elapsed(silent[opening])}, visible=${elapsed(shown[0])}, overlap=${overlap}, opacity=${[...new Set(opacity)].join(',')}`),
+      `attached=${elapsed(live)}, visible=${elapsed(shown[0])}, overlap=${overlap}, opacity=${[...new Set(opacity)].join(',')}`),
     ...motionChecks(check, name, silent),
-    check(`${name}: 列表接续已有位移并让出新增高度，气泡交接后同步移动，输入框和桌宠基座保持原位`,
+    check(`${name}: 回显预留等待行，历史与气泡同步上移，淡入时列表、气泡、输入框和桌宠基座保持原位`,
       travels && shifted?.length === 0 && shown.some((frame) => frame.rows.some((top) => top !== null)),
       `shifted=${shifted?.join(',') ?? 'no preceding frame'}, before=${JSON.stringify(before)}, visible=${JSON.stringify(shown[0])}`),
   ]

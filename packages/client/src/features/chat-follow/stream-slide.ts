@@ -39,8 +39,6 @@ interface Slide {
   arrivalEnds: number
   /** Initial derivative in normalized time. Ordinary stream pieces use the glide token. */
   slope?: number
-  /** Part of the starting offset still owed to the entering status row. */
-  waitingFrom?: number
 }
 
 // The time coordinates at one and two thirds make the cubic's parameter
@@ -277,8 +275,7 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
    * compositor (D95), so a new growth restarts from the distance still carried
    * — up to the longest stretch a slide carries, so a burst is glided as far as
    * that and no farther. Its length follows the pace the pieces arrive at, so
-   * the distance carried never outgrows one piece. The waiting line enters
-   * with the column. After its entrance, the reverse slide keeps it pinned.
+   * the distance carried never outgrows one piece.
    */
   const startSlide = (flow: HTMLElement, scroller: Element | null, grew: number, arrival: boolean) => {
     const { distance, speed } = carried()
@@ -286,8 +283,6 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     const phase = flow.getAttribute(WAIT_ARRIVAL_ATTR)
     const { duration, arrivalEnds } = grew < 0 && glide
       ? { duration: glide.duration - Number(glide.column.currentTime), arrivalEnds: glide.arrivalEnds }
-      : phase === WAIT_STAGE.waiting
-      ? { duration: motionMs('--dsh-claude-duration-move'), arrivalEnds: 0 }
       : phase === WAIT_STAGE.message && arrival && !streaming(STREAMING_SELECTOR)
         ? { duration: motionMs('--dsh-claude-duration-enter'), arrivalEnds: 0 }
         : startDuration(arrival)
@@ -297,12 +292,6 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
       // new target is very close, reach it sooner rather than overshooting it.
       if (speed > 0) slide.duration = Math.min(duration, 3 * from / speed)
       slide.slope = speed * slide.duration / from
-    }
-    // A late group can join partway through the status entrance. Cancel
-    // only its new growth on the status, retaining the unfinished travel.
-    if (phase === WAIT_STAGE.waiting) slide.waitingFrom = from
-    else if (phase === WAIT_STAGE.late && glide?.waitingFrom && glide.from > 0) {
-      slide.waitingFrom = distance * glide.waitingFrom / glide.from
     }
     animateSlide(flow, scroller, slide)
   }
@@ -327,23 +316,22 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     // Starting a replacement on the next compositor tick would hold the
     // sampled position for a frame and lose the velocity at the join.
     if (slide.slope !== undefined) columnSlide.startTime = document.timeline.currentTime
-    const counter = (element: HTMLElement, travelling = 0) => {
-      const animation = element.animate(frames(travelling - from), timing)
+    const counter = (element: HTMLElement) => {
+      const animation = element.animate(frames(-from), timing)
       if (columnSlide.startTime !== null) animation.startTime = columnSlide.startTime
       return animation
     }
-    const counters = headers.map(header => counter(header))
-    // The waiting row travels with the column on its own entrance. Once
-    // visible it stands still through later growth, including late records.
-    const phase = flow.getAttribute(WAIT_ARRIVAL_ATTR)
+    const counters = headers.map(counter)
+    // The status rises within its reserved space. Even during the fade,
+    // its pin must cancel the entire slide caused by late records (D95).
     let pinned: HTMLElement | undefined
     const syncPin = () => {
-      const row = phase === WAIT_STAGE.waiting ? undefined : runningRow(flow)
+      const row = runningRow(flow)
       if (row === pinned) return
       if (pinned !== undefined) counters.pop()?.cancel()
       pinned = row
       if (row === undefined) return
-      counters.push(counter(row, slide.waitingFrom))
+      counters.push(counter(row))
     }
     syncPin()
     const running = { column: columnSlide, counters, syncPin, ...slide }

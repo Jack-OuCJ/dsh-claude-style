@@ -87,7 +87,7 @@ const CHAT_ARRIVED_CEILING_MS = 500
 export interface ChatSendHandle extends FeatureHandle {
   /** Follow carries layout changes from the press through possible late growth (D95). */
   isEntering(): boolean
-  /** The bubble is entering; records and the waiting line can join it in flight. */
+  /** Records can join the moving bubble; the waiting line needs its landing. */
   isAnimating(): boolean
   /** Put a stand-in in the air back on its row after the row moved within this frame. */
   followRow(): void
