@@ -30,19 +30,20 @@ async function play(page, preview, button, atlas) {
     const ink = image.nextElementSibling
     const result = { source: image.currentSrc, masked: ink !== null && getComputedStyle(ink).maskImage !== 'none' }
     if (!atlas) return result
-    const columns = Math.min(8, atlas.frames)
+    const columns = 12
+    const frameMs = 1000 / 60
     const { effect } = image.getAnimations()[0]
     const { duration, iterations, direction } = effect.getTiming()
     const poses = effect.getKeyframes().slice(0, -1)
     const [first, last] = !atlas.loop ? [0, atlas.frames - 1] : iterations === Infinity ? atlas.loop : [0, atlas.loop[0] - 1]
     result.valid = image.naturalWidth === columns * 276 && image.naturalHeight === Math.ceil(atlas.frames / columns) * 264
-      && direction === (atlas.alternate ? 'alternate' : 'normal')
-      && poses.length === last - first + 1 && Math.abs(duration - poses.length * 1000 / 24) < 0.001
+      && direction === 'normal'
+      && poses.length === last - first + 1 && Math.abs(duration - poses.length * frameMs) < 0.001
       && poses.every((pose, index) => {
         const matrix = new DOMMatrixReadOnly(pose.transform)
         const drawing = first + index
         return matrix.m41 === -(drawing % columns) * element.width && matrix.m42 === -Math.floor(drawing / columns) * element.height
-          && Math.abs(pose.computedOffset * duration - index * 1000 / 24) < 0.001
+          && Math.abs(pose.computedOffset * duration - index * frameMs) < 0.001
       })
     return result
   }, atlas)
@@ -96,7 +97,7 @@ async function checkCharacter(page, cards, [id, name, sample], check) {
   const invalid = []
   for (const key of sample ? [sample] : expected) {
     const label = (copy[`${id}-${key}`] ?? copy[`action-${key}`]).zh
-    const atlas = id === 'knitgirl' ? { ...knitFrames[key], alternate: key === 'idle-yawn' || key === 'waking' } : undefined
+    const atlas = id === 'knitgirl' ? knitFrames[key] : undefined
     const { source, masked, valid } = await play(page, preview, actions.getByRole('button', { name: label, exact: true }), atlas)
     if (id === 'knitgirl' && !valid) invalid.push(label)
     const pressed = await actions.getByRole('button', { pressed: true }).innerText()
@@ -107,7 +108,30 @@ async function checkCharacter(page, cards, [id, name, sample], check) {
     if (key === 'thinking') results.push(check(`${name} 思考时持续托腮，暂停后可继续播放`, await thinkingLoop(page, preview, pause), label))
   }
   results.push(check(`${name} 播放对应的图集`, mismatches.length === 0, `异常 ${JSON.stringify(mismatches)}`))
-  if (id === 'knitgirl') results.push(check(`${name} 按图集行列每秒播放 24 帧`, invalid.length === 0, `异常 ${JSON.stringify(invalid)}`))
+  if (id === 'knitgirl') {
+    results.push(check(`${name} 按图集行列每秒播放 60 帧`, invalid.length === 0, `异常 ${JSON.stringify(invalid)}`))
+    const choose = key => actions.locator(`[data-action="${key}"]`)
+    await play(page, preview, choose('idle-monocle'))
+    await pause.click()
+    // Interrupt a paused reading, then change the destination during the book's descent.
+    await screen.evaluate(element => {
+      element.contentDocument.images[0].getAnimations()[0].currentTime = 1750
+    })
+    await choose('sleeping').click()
+    const release = await screen.evaluate(element => {
+      const animation = element.contentDocument.images[0].getAnimations()[0]
+      const poses = animation.effect.getKeyframes()
+      return poses.map(({ transform }) => {
+        const matrix = new DOMMatrixReadOnly(transform)
+        return -matrix.m41 / element.width - 12 * matrix.m42 / element.height
+      })
+    })
+    await play(page, preview, choose('idle-tea'))
+    results.push(check(`${name} 从暂停的阅读姿势收书，连续切换时播放最后选择的动作`,
+      release[0] === 105 && release.at(-1) === 0 && release.every((pose, index) => !index ||
+        pose < release[index - 1] && pose >= release[index - 1] - 2) && await choose('idle-tea').getAttribute('aria-pressed') === 'true',
+      `收书 ${release[0]} → ${release.at(-1)}，共 ${release.length} 帧`))
+  }
   await pause.click()
   const frame = await preview.locator('iframe').elementHandle()
   await page.waitForFunction(element => element.contentDocument.getAnimations().some(animation => animation.playState === 'paused'), frame)

@@ -5,7 +5,7 @@ import { createModalHost, ModalFrame } from '../../shared/modal-host'
 import { usePageAppearance } from '../../shared/page-state'
 import { actionLabel, copy } from './copy'
 import { actionExit, isGestureStrip, playActionCycle, poseKeyframes } from './action-cycle'
-import { knitGirlExit } from './knit-girl-motion'
+import { knitGirlExit, knitGirlTransition } from './knit-girl-motion'
 import { animatePreview, frameTranslate } from './preview-animation'
 import { characters, previewStrip } from './preview-characters'
 import type { MascotName } from './mascot-player'
@@ -37,33 +37,44 @@ function prepareStrip(body: HTMLElement, spec: ReturnType<typeof previewStrip>, 
   return { strip, ready: Promise.all([image.decode(), mask.decode()]) }
 }
 
-function playStrip(strip: HTMLElement, spec: ReturnType<typeof previewStrip>, action: string) {
+function playStrip(strip: HTMLElement, spec: ReturnType<typeof previewStrip>, action: string, seekMs: number) {
   const { sheet } = spec
   const translate = (frame: number) => frameTranslate(spec, frame)
-  const cycle = playActionCycle(strip, sheet, spec.frameMs, translate)
+  const skipIntro = Boolean(sheet.loop && seekMs >= sheet.loop[0] * spec.frameMs)
+  const cycle = playActionCycle(strip, sheet, spec.frameMs, translate, skipIntro)
   // Claude Lady's two idle bookends form a single beat on replay.
   const gesture = spec.id === MASCOT_CLAUDEGIRL && isGestureStrip(action)
-  // The yawn ends asleep and waking begins asleep; reverse on replay.
   const knit = spec.id === MASCOT_KNITGIRL
-  const alternate = knit && (action === 'idle-yawn' || action === 'waking')
   const active = cycle ?? animatePreview(strip, gesture ? {
     ...spec, sheet: { ...sheet, frames: sheet.frames - 1, durs: sheet.durs?.slice(0, -1) },
-  } : spec, alternate)
+  } : spec)
+  if (seekMs && !skipIntro) active.currentTime = Math.ceil(seekMs * 1000) / 1000
   let playing = active
+  let releasePath: number[] | undefined
 
-  function release() {
-    // Further clicks during release only replace the destination.
-    if (playing !== active) return playing.finished
-    if ((!cycle && !gesture && !knit) || active.playState === 'paused' || motionReduced()) return
-    const timing = active.effect!.getComputedTiming()
-    const elapsed = alternate ? Number(timing.progress) * Number(timing.duration) : Number(active.currentTime)
-    const repeating = !alternate && timing.iterations === Infinity
-    const steps = knit ? knitGirlExit(action, elapsed, repeating).steps : actionExit(action, elapsed, repeating)
+  async function release(next: string) {
+    if (!knit && playing !== active) {
+      await playing.finished
+      return 0
+    }
+    if ((!cycle && !gesture && !knit) || (!knit && active.playState === 'paused') || motionReduced()) return 0
+    const elapsed = Number(playing.currentTime)
+    const repeating = playing.effect!.getTiming().iterations === Infinity
+    const position = Math.floor(elapsed / spec.frameMs)
+    const visible = releasePath?.[Math.min(position, releasePath.length - 1)]
+    const transition = !knit ? { steps: actionExit(action, elapsed, repeating), seekMs: 0 }
+      : visible === undefined ? knitGirlExit(action, elapsed, repeating, next) : knitGirlTransition(action, visible, next)
+    const { steps } = transition
     const duration = steps[steps.length - 1].at
-    if (duration === 0) return
-    active.cancel()
+    if (knit) releasePath = steps.map(step => step.frame)
+    if (duration === 0) {
+      if (knit) playing.pause()
+      return transition.seekMs
+    }
+    playing.cancel()
     playing = strip.animate(poseKeyframes(steps, translate), { duration, fill: 'both' })
-    return playing.finished
+    await playing.finished
+    return transition.seekMs
   }
   return { active, release, cancel: () => playing.cancel() }
 }
@@ -99,11 +110,11 @@ function ActionPlayer({ id, action, take }: { id: MascotName, action: string, ta
     // Decode off screen during the release. Keep the previous drawing in
     // the same iframe until both are ready, including on a slow connection.
     const { strip, ready } = prepareStrip(body, spec, label)
-    Promise.all([ready, player.current?.release()]).then(() => {
+    Promise.all([ready, player.current?.release(action)]).then(([, seek]) => {
       if (!current) return
       player.current?.cancel()
       body.replaceChildren(strip)
-      player.current = playStrip(strip, spec, action)
+      player.current = playStrip(strip, spec, action, seek ?? 0)
       const startPaused = take === 0 && motionReduced()
       if (startPaused) player.current.active.pause()
       setPaused(startPaused)

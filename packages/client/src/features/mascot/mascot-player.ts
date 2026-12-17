@@ -3,7 +3,7 @@ import { motionReduced } from '../../core/prefs'
 import { MASCOT_KNITGIRL, MASCOT_STANDING_ATTR } from '../../constants'
 import { playActionCycle, poseKeyframes } from './action-cycle'
 import { beginMascotExit, createMascotDrag, mascotDragTarget, pokeSeekMs } from './claude-girl-motion'
-import { knitGirlExit, knitPoke } from './knit-girl-motion'
+import { knitGirlExit, knitGirlFrames, knitGirlSeekMs, knitGirlTransition, knitPoke } from './knit-girl-motion'
 import { createMascotBubble } from './mascot-bubble'
 import { createMascotSignals } from './mascot-signals'
 import type { MascotMoment } from './mascot-signals'
@@ -119,10 +119,11 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
    * (mascot-stage.ts decides on it).
    */
   let stage = freshStage(Date.now())
+  let knitRelease: { next: string, steps: { frame: number, at: number }[], seekMs: number } | undefined
 
   // In the composer the lift hands off at its apex. Previews play each
   // complete strip, and the crop always uses the full atlas dimensions.
-  const playFrames = (key: string) => knit && key === 'drag-lift' ? SHEETS[key].still + 1 : SHEETS[key].frames
+  const playFrames = (key: string) => knit ? knitGirlFrames(key) : SHEETS[key].frames
 
   /** How long one round of an animation lasts: its own per-frame durations, or its frame count at the character's pace. */
   const playMs = (key: string) => {
@@ -309,6 +310,7 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
    * schedule() arms is the backstop for a throttled tab.
    */
   function play(strip: HTMLElement, key: string, mode: PlayMode, skipIntro = false) {
+    knitRelease = undefined
     if (stage.animation !== null) {
       stage.animation.cancel()
       stage.animation = null
@@ -373,14 +375,28 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
   }
 
   function releaseKnit(current: NonNullable<typeof stage.current>, next: MascotPick, now: number, elapsed: number, repeating: boolean) {
-    if (current.exitAt !== undefined || current.done || stage.animation === null) return null
-    const { steps, seekMs } = knitGirlExit(current.key, elapsed, repeating, next.key)
+    if (stage.animation === null) return null
+    let visible: number | undefined
+    if (current.exitAt !== undefined && knitRelease) {
+      if (knitRelease.next === next.key || !knitRelease.seekMs) return null
+      // A tap during a handoff can change the destination after the hands
+      // have already started moving. Resume from the drawing now on screen.
+      const { steps } = knitRelease
+      visible = steps[Math.min(steps.length - 1, Math.floor(elapsed / FRAME_MS))].frame
+      delete current.exitAt
+    } else if (current.done) {
+      if (current.key !== 'drag-lift' && current.key !== 'idle-yawn') return null
+      visible = playFrames(current.key) - 1
+    }
+    const { steps, seekMs } = visible === undefined ? knitGirlExit(current.key, elapsed, repeating, next.key)
+      : knitGirlTransition(current.key, visible, next.key)
+    knitRelease = { next: next.key, steps, seekMs }
     if (stage.reaction) stage.reaction.seekMs = seekMs
     // During a decode the old gesture keeps moving. Re-evaluate its phase
     // on arrival unless a release already owns the strip and its deadline.
     if (steps.length === 1) return null
     current.exitAt = now + steps[steps.length - 1].at
-    if (current.mode === 'once') {
+    if (current.mode === 'once' && !current.done) {
       current.done = true
       finish(current.key, now)
     }
@@ -468,10 +484,11 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
   function show(root: HTMLElement, strip: HTMLElement, next: MascotPick, now: number) {
     const sheet = SHEETS[next.key]
     const [cellWidth, cellHeight] = cellSize(sheet)
-    // Lift's peak, the two ends of the swing and drawing 5 of the landing
-    // share a pose. A reduced-motion drag has no lift to join from.
-    const lifted = knit && next.key === 'drag' && stage.current?.key === 'drag-lift' && stage.current.done === true
-    const seek = knit && next.key === 'drag-land' ? 5 * FRAME_MS : stage.reaction?.seekMs ?? 0
+    // Lift's peak and both ends of the swing share the landing's raised pose.
+    // A reduced-motion drag has no lift to join from.
+    const carriedMs = knitRelease?.next === next.key ? knitRelease.seekMs : stage.reaction?.seekMs ?? 0
+    const skipIntro = knit && sheet.loop !== undefined && carriedMs === sheet.loop[0] * FRAME_MS
+    const seek = skipIntro ? 0 : knit ? knitGirlSeekMs(next.key, carriedMs) : carriedMs
     stage.current = { ...next, start: now - seek }
     if (stage.reaction !== null && stage.reaction.key === next.key) stage.reaction.fresh = false
     const style = root.style
@@ -486,7 +503,7 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
     style.setProperty('--dsh-claude-mascot-columns', String(sheet.columns ?? 8))
     style.setProperty('--dsh-claude-mascot-strip-h', String(cellHeight * Math.ceil(sheet.frames / (sheet.columns ?? 8))))
     setAttributeIfChanged(root, 'data-animation', next.key)
-    play(strip, next.key, next.mode, lifted)
+    play(strip, next.key, next.mode, skipIntro)
     if (seek > 0 && stage.animation !== null) stage.animation.currentTime = seek
     if (!root.hasAttribute('data-ready')) root.setAttribute('data-ready', '')
   }

@@ -55,7 +55,7 @@ export { HOME_REFRESH_FLOOR_MS, HOME_REFRESH_MS, homeRefreshDue } from './featur
 export { readColour } from './features/home-ripple/ripple-field'
 export { createWaveField } from './features/home-ripple/ripple-wave'
 export { beginMascotExit, mascotDragTarget, pokeSeekMs } from './features/mascot/claude-girl-motion'
-export { knitGirlExit } from './features/mascot/knit-girl-motion'
+export { knitGirlExit, knitGirlSeekMs } from './features/mascot/knit-girl-motion'
 export { actionCycles, CLAUDE_GIRL_SHEETS, KNIT_GIRL_FRAME_MS, KNIT_GIRL_SHEETS } from './features/mascot/sheets'
 export { mascotLevel } from './features/mascot/mascot-signals'
 export type { MascotLevel, MascotReading } from './features/mascot/mascot-signals'

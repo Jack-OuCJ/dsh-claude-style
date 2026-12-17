@@ -3,6 +3,6 @@
   "group": "new",
   "order": 0,
   "external": false,
-  "zh": "「外观 → 吉祥物」新增暖茶少女，带有 26 组每秒 24 帧的动作。轻戳左侧会微笑，轻戳右侧会捂嘴笑，连续戳三下会大笑。「动作预览」只列出当前角色的动作，跟随主题时也会显示对应角色。",
-  "en": "Appearance → Mascot now includes Knit Girl with 26 animations at 24 fps. Tap her left side for a smile, her right for a shy giggle, or tap three times quickly for a laugh. Preview actions shows the selected character’s moves, including when following the theme."
+  "zh": "「外观 → 吉祥物」新增暖茶少女，带有 26 组每秒 60 帧的动作。轻戳左侧会微笑，轻戳右侧会捂嘴笑，连续戳三下会大笑。「动作预览」只列出当前角色的动作，跟随主题时也会显示对应角色。",
+  "en": "Appearance → Mascot now includes Knit Girl with 26 animations at 60 fps. Tap her left side for a smile, her right for a shy giggle, or tap three times quickly for a laugh. Preview actions shows the selected character’s moves, including when following the theme."
 }

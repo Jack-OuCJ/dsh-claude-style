@@ -220,11 +220,9 @@ export const CLAUDE_GIRL_SHEETS: Record<string, GirlSheet & { durs: number[] }> 
 
 // The exported atlas has one 276×264 drawing per 69×66 logical cell. The
 // last row can contain padding, which must never become a playable frame.
-export const KNIT_GIRL_FRAME_MS = 1000 / 24
+export const KNIT_GIRL_FPS = 60
+export const KNIT_GIRL_FRAME_MS = 1000 / KNIT_GIRL_FPS
 const knitDrawings: Record<ClaudeGirlAction, GirlFrames> = knitGirlFrames
 export const KNIT_GIRL_SHEETS: Record<string, GirlSheet> = Object.fromEntries(
-  CLAUDE_GIRL_ACTIONS.map(key => {
-    const drawing = knitDrawings[key]
-    return [key, { ...drawing, columns: Math.min(8, drawing.frames), box: [0, 0, 69, 66] }]
-  }),
+  CLAUDE_GIRL_ACTIONS.map(key => [key, { ...knitDrawings[key], columns: 12, box: [0, 0, 69, 66] }]),
 )

@@ -61,7 +61,7 @@ export default spec({ page: 'crab-states' }, ({ test }) => {
     })
     t.expectThat.equal(raisedOnce, true, 'the opening plays once')
     t.expectThat.equal(held, true, 'the reasoning loop never returns to the opening pose')
-    if (knit) t.expectThat.equal(Math.abs(pace - 1000 / 24) < 0.001, true, 'Knit Girl holds each drawing for one twenty-fourth of a second')
+    if (knit) t.expectThat.equal(Math.abs(pace - 1000 / 60) < 0.001, true, 'Knit Girl holds each drawing for one sixtieth of a second')
     t.expectThat.equal(released, true, 'the hand passes through distinct release poses outside the loop')
     await t.page.waitForSelector(`${lady}[${action}="typing"]`, { timeout: 10000 })
   })
