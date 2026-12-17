@@ -1,3 +1,4 @@
+import { followingScroller } from '@dsh-claude-style/engine/chat-dom'
 import { WAIT_ARRIVAL_ATTR, WAIT_STAGE } from '../../constants'
 import { stoppedContext } from '../../shared/context-records'
 import { observeSendArrival } from '../../shared/send-arrival'
@@ -5,11 +6,12 @@ import { motionEase, motionMs, motionValue } from '../../shared/motion'
 import type { HostContext } from '@dsh-claude-style/engine/host'
 
 const PENDING = 'data-dsh-claude-context-pending'
+const RESERVE = 'data-dsh-claude-wait-reserve'
 const MESSAGE_MS = motionMs('--dsh-claude-duration-enter')
 const RECORDS_MS = motionMs('--dsh-claude-duration-slide')
 
-/** The host keeps its live region and its scroll pin. Each row joins layout
- * when it enters, so the column only carries that stage's growth (D43, D95). */
+/** The host keeps its live region and its scroll pin. The echo and the
+ * status share one layout change, even across separate commits (D43, D95). */
 export function waitArrival(ctx: HostContext, moving: () => boolean, refresh: () => void) {
   let column: HTMLElement | null = null
   let records: HTMLElement | null = null
@@ -24,14 +26,18 @@ export function waitArrival(ctx: HostContext, moving: () => boolean, refresh: ()
     else column?.setAttribute(WAIT_ARRIVAL_ATTR, value)
   }
 
+  function reserve(needed: boolean) {
+    column?.toggleAttribute(RESERVE, needed && followingScroller(column) !== null)
+  }
+
   const stop = observeSendArrival(ctx, {
     held(now, landing) {
       if (landing && !stopped.length) return moving()
       if (waiting) return false
-      if (shown) return entrances.records !== undefined && Number(entrances.records.currentTime) < RECORDS_MS / 2
-      // Share the echo's clock across the swap to the keyed user row. Give
-      // the host a little more of that entrance to supply a missing group.
-      return now - messageAt < MESSAGE_MS * (records ? 0.45 : 0.65) && moving()
+      // Share the echo's clock across the swap to the keyed user row. Only
+      // records join the moving column; the status fades into its final seat.
+      if (records && !shown) return now - messageAt < MESSAGE_MS * 0.45 && moving()
+      return entrances.records !== undefined || moving()
     },
     hold(flow, group, row, answered) {
       if (column !== flow) {
@@ -39,6 +45,7 @@ export function waitArrival(ctx: HostContext, moving: () => boolean, refresh: ()
         messageAt = Number(document.timeline.currentTime)
         phase(WAIT_STAGE.message)
       }
+      reserve(!row && !answered && !waiting)
       if (!shown && group !== records) {
         records?.removeAttribute(PENDING)
         records = group
@@ -63,11 +70,14 @@ export function waitArrival(ctx: HostContext, moving: () => boolean, refresh: ()
       // retained list together at the group's ordinary entrance.
       const retained = stoppedContext(records)
       if (shown || waiting || !retained) return false
+      // Keep the departed status's space until the titles can take it.
+      reserve(true)
       stopped = [retained.heading, retained.tail]
       for (const item of stopped) item.setAttribute(PENDING, '')
       return true
     },
     clear() {
+      column?.removeAttribute(RESERVE)
       phase(null)
       for (const item of stopped) item.removeAttribute(PENDING)
       stopped = []
@@ -89,13 +99,12 @@ export function waitArrival(ctx: HostContext, moving: () => boolean, refresh: ()
         phase(WAIT_STAGE.waiting)
         refresh()
       }
-      const animation = (group ?? row).animate([
+      const animation = group ? group.animate([
         { opacity: 0, translate: `0 ${motionValue('--dsh-claude-distance-travel')}`, clipPath: 'inset(0 0 100% 0)' },
         { opacity: 1, translate: '0 0', clipPath: 'inset(0)' },
-      ], {
-        duration: group ? RECORDS_MS : motionMs('--dsh-claude-duration-move'),
-        easing: motionEase('--dsh-claude-ease-glide'),
-      })
+      ], { duration: RECORDS_MS, easing: motionEase('--dsh-claude-ease-glide') }) : row.animate([
+        { opacity: 0, translate: `0 ${motionValue('--dsh-claude-distance-nudge')}` }, {},
+      ], { duration: motionMs('--dsh-claude-duration-reveal'), easing: motionEase('--dsh-claude-ease-out') })
       const kind = group ? 'records' : 'waiting'
       entrances[kind] = animation
       animation.onfinish = animation.oncancel = () => {

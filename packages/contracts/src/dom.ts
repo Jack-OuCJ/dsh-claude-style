@@ -89,6 +89,9 @@ export const FOLLOW_THRESHOLD_PX = 25
 /**
  * The live turn's status line, the host's "deep diving" row: the chat flow's
  * last row while the session runs, with its own label and ticking clock.
+ * Until the host exposes its occupied block size, the echo reserves the 12px
+ * row gap, 4px content margin and 28px line plus the content font delta. A
+ * mismatch moves the transcript again when the live row mounts (D43).
  */
 export const CHAT_RUNNING_SELECTOR = '[data-chat-running]'
 /**

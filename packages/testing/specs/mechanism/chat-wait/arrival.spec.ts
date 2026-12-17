@@ -5,7 +5,7 @@
  */
 import { expect, test } from 'vitest'
 import { WAIT_SHEET, waitArrival } from '@dsh-claude-style/client/mechanisms'
-import { CHAT_FLOW_SELECTOR, CHAT_RUNNING_SELECTOR, COMPOSER_INPUT_SELECTOR, CONTEXT_ROW_KIND, CONVERSATION_SCROLL_SELECTOR, CONVERSATION_SESSION_ATTRIBUTE, FLOW_KIND_ATTRIBUTE, PHASE_ATTRIBUTE, PROCESS_CONTENT_SELECTOR, PROCESS_EXPANDED_MODE_ATTRIBUTE, PROCESS_GROUP_SELECTOR, SUBMISSION_ECHO_SELECTOR, TURN_PROCESS_ROW_KIND, TURN_TAIL_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { CHAT_FLOW_SELECTOR, CHAT_RUNNING_SELECTOR, COMPOSER_INPUT_SELECTOR, CONTEXT_ROW_KIND, CONVERSATION_SCROLL_SELECTOR, CONVERSATION_SESSION_ATTRIBUTE, FLOW_KIND_ATTRIBUTE, FOLLOWING_TAIL_ATTRIBUTE, PHASE_ATTRIBUTE, PROCESS_CONTENT_SELECTOR, PROCESS_EXPANDED_MODE_ATTRIBUTE, PROCESS_GROUP_SELECTOR, SUBMISSION_ECHO_SELECTOR, TURN_PROCESS_ROW_KIND, TURN_TAIL_SELECTOR } from '@dsh-claude-style/contracts/dom'
 import { holdReader, releaseReader } from '@dsh-claude-style/engine/scroll-owner'
 import { frames } from '../../fixtures/frames'
 import { attach, hostElement } from '../../fixtures/host-markup'
@@ -24,6 +24,7 @@ function pendingSend() {
   const phase = attach(document.body, `[${PHASE_ATTRIBUTE}]`, 'active')
   const session = attach(phase, `[${CONVERSATION_SESSION_ATTRIBUTE}]`, 'a')
   const scroller = attach(session, CONVERSATION_SCROLL_SELECTOR)
+  scroller.setAttribute(FOLLOWING_TAIL_ATTRIBUTE, '')
   const flow = attach(scroller, CHAT_FLOW_SELECTOR)
   flow.style.display = 'flex'
   flow.style.flexDirection = 'column'
@@ -39,6 +40,8 @@ function pendingSend() {
   const status = attach(flow, CHAT_RUNNING_SELECTOR)
   status.textContent = 'Thinking'
   status.style.marginTop = '12px'
+  // RunningStatus has a 28px line with 4px above it, plus the adjacent row gap.
+  status.style.height = '32px'
   const inject = () => {
     const group = hostElement(PROCESS_GROUP_SELECTOR)
     group.setAttribute(PROCESS_EXPANDED_MODE_ATTRIBUTE, '')
@@ -62,30 +65,47 @@ async function entrance(node: Element) {
   throw new Error('No entrance observed for ' + node.textContent)
 }
 
-test('records join the moving bubble and the status joins the second half of their entrance', async () => {
-  const { flow, message, status, inject } = pendingSend()
-  const group = inject()
-  await expect.poll(() => flow.offsetHeight).toBe(message.offsetHeight)
-  const opening = await entrance(group)
-  expect(group.offsetHeight).toBeGreaterThan(0)
-  // Sample both sides of the handover even on a slow frame (D92).
-  const duration = Number(opening.effect!.getComputedTiming().duration)
-  opening.pause()
-  opening.currentTime = duration / 4
-  const content = group.querySelector(PROCESS_CONTENT_SELECTOR)!
-  content.append(content.firstElementChild!.cloneNode(true))
+test('the echo reserves the live row through handover and the fade leaves the column still', async () => {
+  const { flow, message, status, land } = pendingSend()
+  status.remove()
   await frames(2)
-  expect(status.offsetHeight).toBe(0)
-  opening.currentTime = duration * 0.6
-  await entrance(status)
-  expect(status.offsetHeight).toBeGreaterThan(0)
-  expect(group.getAnimations()).toContain(opening)
-  opening.finish()
+  const reserved = flow.offsetHeight
+  expect(reserved).toBeGreaterThan(message.offsetHeight)
+  flow.append(status)
+  await frames(2)
+  expect(flow.offsetHeight).toBe(reserved)
+  expect(getComputedStyle(status).opacity).toBe('0')
+  land()
+  await (await entrance(status)).finished
+  expect(flow.offsetHeight).toBe(reserved)
+  expect(getComputedStyle(status).opacity).toBe('1')
 })
 
-test('without records the status joins the moving bubble and stays visible through late records', async () => {
-  const { flow, message, status, inject } = pendingSend()
-  await expect.poll(() => flow.offsetHeight).toBe(message.offsetHeight)
+test('records join the moving bubble but the reserved status waits for the landing', async () => {
+  const { flow, status, inject, land } = pendingSend()
+  const group = inject()
+  const opening = await entrance(group)
+  expect(group.offsetHeight).toBeGreaterThan(0)
+  opening.pause()
+  const content = group.querySelector(PROCESS_CONTENT_SELECTOR)!
+  content.append(content.firstElementChild!.cloneNode(true))
+  opening.currentTime = Number(opening.effect!.getComputedTiming().duration) * 0.75
+  await frames(2)
+  expect(status.offsetHeight).toBeGreaterThan(0)
+  expect(entering(status)).toBeUndefined()
+  expect(group.getAnimations()).toContain(opening)
+  const height = flow.offsetHeight
+  opening.finish()
+  await frames(2)
+  expect(getComputedStyle(status).opacity).toBe('0')
+  land()
+  await (await entrance(status)).finished
+  expect(flow.offsetHeight).toBe(height)
+})
+
+test('without records the status stays visible through late records', async () => {
+  const { status, inject, land } = pendingSend()
+  land()
   await (await entrance(status)).finished
   const group = inject()
   await entrance(group)
@@ -126,13 +146,13 @@ test('a session switch releases both pending rows and cancels the landing callba
   }
 })
 
-test('taking over the scroll releases both overlapping entrances', async () => {
-  const { scroller, status, inject } = pendingSend()
+test('taking over the scroll releases the status and overlapping late records', async () => {
+  const { scroller, status, inject, land } = pendingSend()
+  land()
+  const waiting = await entrance(status)
+  waiting.pause()
   const group = inject()
   const records = await entrance(group)
-  records.pause()
-  records.currentTime = Number(records.effect!.getComputedTiming().duration) * 0.75
-  const waiting = await entrance(status)
   holdReader(scroller)
   cleanups.push(() => releaseReader(scroller))
   await expect.poll(() => [records.playState, waiting.playState]).toEqual(['idle', 'idle'])
@@ -157,13 +177,15 @@ test('a stop while opening the records cannot start a stale status', async () =>
 })
 
 test('an early stop brings the final titles and records into the moving column together', async () => {
-  const { flow, message, heading, status, inject } = pendingSend()
+  const { flow, heading, status, inject } = pendingSend()
   const group = inject()
   await expect.poll(() => group.offsetHeight).toBe(0)
+  const reserved = flow.offsetHeight
   group.removeAttribute(PROCESS_EXPANDED_MODE_ATTRIBUTE)
   heading.textContent = 'Stopped'
   status.replaceWith(hostElement(TURN_TAIL_SELECTOR))
-  await expect.poll(() => flow.offsetHeight).toBe(message.offsetHeight)
+  await frames(1)
+  expect(flow.offsetHeight).toBe(reserved)
   await expect.poll(() => heading.offsetHeight).toBeGreaterThan(0)
   expect(group.offsetHeight).toBeGreaterThan(0)
   expect(entering(status)).toBeUndefined()

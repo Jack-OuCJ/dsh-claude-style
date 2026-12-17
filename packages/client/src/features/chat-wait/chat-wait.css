@@ -1,7 +1,19 @@
-/* Keep the live region mounted without committing its height or the host's
-   row gap before its turn. Only the local send's records are staged (D43). */
+/* RunningStatus owns the adjacent row gap, content margin and font-adjusted
+   line. The echo needs the same space before the live region mounts (D43). */
+body[data-dsh-claude-style] [data-chat-flow][data-dsh-claude-wait-reserve]::after {
+  content: "";
+  flex: none;
+  height: calc(12px + 4px + 28px + var(--dsh-content-font-delta, 0px));
+  pointer-events: none;
+}
+
+/* The sticky canvas and mask must stay transparent while the bubble passes. */
 body[data-dsh-claude-style] [data-chat-flow][data-dsh-claude-wait-arrival="message"] [data-chat-running],
-body[data-dsh-claude-style] [data-chat-flow][data-dsh-claude-wait-arrival="records"] [data-chat-running],
+body[data-dsh-claude-style] [data-chat-flow][data-dsh-claude-wait-arrival="records"] [data-chat-running] {
+  opacity: 0;
+  pointer-events: none;
+}
+
 body[data-dsh-claude-style] [data-chat-flow] [data-dsh-claude-context-pending] {
   height: 0;
   min-height: 0;

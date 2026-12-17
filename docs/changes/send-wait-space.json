@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-17",
+  "group": "fixes",
+  "order": 0,
+  "external": true,
+  "zh": "发送消息时为「正在思考」预留一行，对话平滑上移。气泡和列表停稳后，提示从下方淡入，不再把对话往上推一次",
+  "en": "Reserve space for the thinking indicator as the message is sent. Once the bubble and conversation settle, the indicator fades up without pushing the conversation a second time"
+}
