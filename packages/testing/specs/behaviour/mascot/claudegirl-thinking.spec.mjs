@@ -27,13 +27,19 @@ export default spec({ page: 'crab-states' }, ({ test }) => {
     // Capture the opening on the sheet change (D92). A driver round trip can outlast it.
     const trace = await root.evaluateHandle((node, { action, selector, session }) => {
       const strip = node.querySelector(selector)
-      const record = { strip }
+      const record = { strip, ready: [] }
+      const sampleImage = () => {
+        const image = strip.querySelector('img')
+        record.ready.push([node.getAttribute(action), Boolean(image?.complete && image.naturalWidth && image.naturalHeight)])
+      }
+      sampleImage()
       const observer = new MutationObserver(() => {
+        sampleImage()
+        if (node.getAttribute(action) === 'typing') observer.disconnect()
         if (node.getAttribute(action) !== 'thinking') return
         const { effect } = strip.getAnimations()[0]
         record.opening = effect.getKeyframes().map(frame => frame.transform)
         record.once = effect.getTiming().iterations === 1
-        observer.disconnect()
       })
       observer.observe(node, { attributeFilter: [action] })
       window.__deepy.setStatus(session, { running: true })
@@ -64,5 +70,9 @@ export default spec({ page: 'crab-states' }, ({ test }) => {
     if (knit) t.expectThat.equal(Math.abs(pace - 1000 / 60) < 0.001, true, 'Knit Girl holds each drawing for one sixtieth of a second')
     t.expectThat.equal(released, true, 'the hand passes through distinct release poses outside the loop')
     await t.page.waitForSelector(`${lady}[${action}="typing"]`, { timeout: 10000 })
+    if (knit) {
+      t.expectThat.equal(await trace.evaluate(({ ready }) => ready), [['idle', true], ['thinking', true], ['typing', true]],
+        'each sheet change presents a loaded image on the same strip')
+    }
   })
 })

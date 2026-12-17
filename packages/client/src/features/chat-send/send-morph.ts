@@ -85,8 +85,39 @@ export function chatSendSamples(from: TextInsets, to: TextInsets, W0: number, H0
   return samples
 }
 
+/** Hold back the last part of the rightward travel until the bubble has
+ * cleared the mascot. The plate and its text keep their shared scale and
+ * the original take-off and landing boxes (D95). */
+function flightTravel(start: DOMRect, end: DOMRect, obstacle: DOMRect | null, samples: ShapeSample[]) {
+  const dx = end.left - start.left
+  const dy = end.top - start.top
+  const clearance = obstacle && obstacle.bottom > end.top && obstacle.top < start.bottom && obstacle.left > start.left
+    ? Math.max(0, Math.max(start.right, end.right) - obstacle.left) : 0
+  return samples.map(({ u, m, height, visible }) => {
+    let y = dy * chatSendRiseProgress(u)
+    let x = dx * m
+    let scale = 1
+    if (obstacle && clearance > 0) {
+      // Contract the card before it rises past the hands. A long draft may
+      // still occupy the whole column: fit it uniformly through the gap.
+      y *= m
+      const gap = obstacle.top - (start.top + y + height)
+      const room = Math.max(1, obstacle.top - end.bottom)
+      // A short flight can end beside the mascot. Always rejoin the real
+      // row even if scrolling leaves no space above her.
+      const rejoin = (u - CHAT_MORPH_END) / (1 - CHAT_MORPH_END)
+      const t = Math.min(1, Math.max(0, gap / Math.min(room, obstacle.width), rejoin))
+      const inset = Math.min(clearance, m * start.width) * (1 - t * t * (3 - 2 * t))
+      const shift = Math.min(inset, Math.max(0, x))
+      x -= shift
+      if (inset > shift && visible > 0) scale = Math.max(0, 1 - (inset - shift) / visible)
+    }
+    return { offset: u, transform: `translate(${x}px, ${y}px)` + (scale === 1 ? '' : ` scale(${scale})`) }
+  })
+}
+
 /** shell is the visible shape measured by send-flight's landing gate; capped messages use bubble text layout immediately. */
-export function startMorph(snapshot: ComposerSnapshot, bubble: HTMLElement, end: DOMRect, capped = false) {
+export function startMorph(snapshot: ComposerSnapshot, bubble: HTMLElement, end: DOMRect, capped = false, obstacle: DOMRect | null = null) {
   if (end.width === 0 || end.height === 0) return null
   const start = snapshot.box
   const style = window.getComputedStyle(bubble)
@@ -119,7 +150,6 @@ export function startMorph(snapshot: ComposerSnapshot, bubble: HTMLElement, end:
   const boxWidth = Math.max(W0, W1)
   const boxHeight = Math.max(H0, H1)
   const dx = end.left - start.left
-  const dy = end.top - start.top
   const samples = chatSendSamples(from, to, W0, H0, W1, H1, R0, R1, dx)
 
   const wrapper = document.createElement('div')
@@ -247,11 +277,7 @@ export function startMorph(snapshot: ComposerSnapshot, bubble: HTMLElement, end:
   }
 
   // Share duration and offsets with shape so displacement and width stall together.
-  const travel = run(mover, samples.map(sample => ({
-    offset: sample.u,
-    transform: 'translate(' + dx * sample.m + 'px, '
-      + dy * chatSendRiseProgress(sample.u) + 'px)',
-  })))
+  const travel = run(mover, flightTravel(start, end, obstacle, samples))
   // The shape: the shell scales to the stretch that can really be drawn right
   // now. `sample.visible` is the right-edge clamp, and `sample.m` is the
   // same one the displacement uses, so the right-edge equation holds.

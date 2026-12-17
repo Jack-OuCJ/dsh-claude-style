@@ -24,7 +24,7 @@ export interface Handles {
   questionCard: FeatureHandle
   homeLayout: FeatureHandle
   homeRipple: FeatureHandle
-  mascot: FeatureHandle
+  mascot: FeatureHandle & { flightObstacle(): HTMLElement | null }
   permissions: FeatureHandle
   contextStats: ContextStatsHandle
   meterRing: MeterRingHandle

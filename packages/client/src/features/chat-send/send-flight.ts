@@ -23,6 +23,7 @@ import type { ComposerSnapshot } from './send-snapshot'
 interface SendOrigin {
   snapshot: ComposerSnapshot
   card: HTMLElement
+  mascot: DOMRect | null
 }
 
 interface Takeoff {
@@ -30,7 +31,7 @@ interface Takeoff {
   followsSlide: boolean
   previous: HTMLElement | null
   hidden: HTMLElement
-  destination: { bubble: HTMLElement, box: DOMRect } | null
+  destination: { bubble: HTMLElement, box: DOMRect, obstacle: DOMRect | null } | null
 }
 
 interface Offset {
@@ -185,11 +186,24 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     if (takeoff !== entry) return
     const { draft, hidden, previous, destination } = entry
     if (destination === null) return settle()
-    const { bubble, box } = destination
+    const { bubble, box, obstacle } = destination
     // A message the fold holds flies as the folded message it will stand as
     // (send-morph.ts's capped flight).
-    const morph = startMorph(draft.snapshot, bubble, box, bubble.hasAttribute(MESSAGE_FOLD_ATTR))
+    const morph = startMorph(draft.snapshot, bubble, box, bubble.hasAttribute(MESSAGE_FOLD_ATTR), obstacle)
     if (morph === null) return settle()
+    // Clearing a multiline draft lowers the composer. Keep the hands on its
+    // original edge at take-off and ease to the new one as the bubble lifts.
+    // The independent translate leaves the drag spring's transform intact.
+    const mascot = ui.mascot?.flightObstacle()
+    if (mascot && obstacle && draft.mascot) {
+      const x = draft.mascot.left - obstacle.left
+      const y = draft.mascot.top - obstacle.top
+      if (x || y) {
+        morph.animations.push(mascot.animate([{ translate: `${x}px ${y}px` }, { translate: '0px 0px' }], {
+          duration: CHAT_FLIGHT_MS, easing: motionEase('--dsh-claude-ease-out'), fill: 'backwards',
+        }))
+      }
+    }
     takeoff = null
     flight = {
       morph,
@@ -249,7 +263,8 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
         const box = visibleTarget(inPageBox(rect), composerTop(draft, card.top))
         const viewport = pageViewport()
         if (sameScreen(card.left, box.left, viewport.width) && sameScreen(card.top, box.top, viewport.height)) {
-          entry.destination = { bubble, box }
+          const obstacle = ui.mascot?.flightObstacle()?.getBoundingClientRect()
+          entry.destination = { bubble, box, obstacle: obstacle?.width ? inPageBox(obstacle) : null }
         }
       },
       write() { startFlight(entry) },
@@ -265,7 +280,8 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     if (!(card instanceof HTMLElement)) return
     const snapshot = snapshotComposer(input, card)
     if (snapshot === null) return
-    origin = { snapshot, card }
+    const mascot = ui.mascot?.flightObstacle()?.getBoundingClientRect()
+    origin = { snapshot, card, mascot: mascot?.width ? inPageBox(mascot) : null }
     if (stopEchoWatch === null) stopEchoWatch = subscribeMutations(document.body, { childList: true, subtree: true, beforePaint: true }, onEchoRecords)
   })
 

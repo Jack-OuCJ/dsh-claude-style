@@ -4,6 +4,7 @@ export default {
   id: 'chatSend',
   order: 230,
   load: 'deferred',
+  reads: ['mascot'],
   contracts: ['chat.flow', 'chat.message-actions', 'chat.turn-attribute', 'chat.turn-tail', 'chat.user-kind', 'chat.user-row', 'composer.card', 'composer.echo', 'composer.input', 'composer.scroll', 'composer.trailing', 'conversation.session', 'conversation.session-attribute', 'shell.slot-anchor'],
   pref: 'chatSend',
   yieldsTo: 'dsh-chat-ux',

@@ -1,4 +1,5 @@
 import { DEPLOY_ROOT, assetUrlUnder } from '@dsh-claude-style/contracts/routes'
+import { MASCOT_KNITGIRL } from '../../constants'
 
 /**
  * A mascot's sheets, as the addresses the sprite paints from.
@@ -17,7 +18,9 @@ import { DEPLOY_ROOT, assetUrlUnder } from '@dsh-claude-style/contracts/routes'
  * @param onFailure - wake a player waiting for a sheet at a resting frame.
  */
 export function createRoutedSheets(urls: Record<string, string>, name: string, onReady: (key: string) => void, onFailure?: () => void) {
-  const sheets = new Map<string, 'loading' | 'ready' | 'failed'>()
+  // A cached URL does not guarantee a decoded bitmap on a later visit. Keep
+  // the actual image through handoff and reuse it for successive taps.
+  const sheets = new Map<string, 'loading' | 'ready' | 'failed' | HTMLImageElement>()
   /** False once disposed: a load landing after the character left is dropped. */
   let alive = true
   // The build bakes origin-root addresses; resolve them against the page's deployment
@@ -30,16 +33,19 @@ export function createRoutedSheets(urls: Record<string, string>, name: string, o
    */
   function ready(key: string) {
     const known = sheets.get(key)
-    if (known !== undefined) return known === 'ready'
+    if (known !== undefined) return known === 'ready' || known instanceof HTMLImageElement
     const address = addresses[key]
     // The table and the sheets are one list; a name outside it is a bug here.
     if (address === undefined) throw new Error(`dsh-claude-style: no ${name} sheet for "${key}"`)
     sheets.set(key, 'loading')
     const image = new Image()
+    image.alt = ''
+    image.draggable = false
+    if (name === MASCOT_KNITGIRL) image.decoding = 'sync'
     image.src = address
     const settle = (ok: boolean) => {
       if (sheets.get(key) !== 'loading') return
-      sheets.set(key, ok ? 'ready' : 'failed')
+      sheets.set(key, !ok ? 'failed' : name === MASCOT_KNITGIRL ? image : 'ready')
       if (alive) {
         if (ok) onReady(key)
         else onFailure?.()
@@ -62,12 +68,25 @@ export function createRoutedSheets(urls: Record<string, string>, name: string, o
     return addresses[key]
   }
 
+  function showDecoded(strip: HTMLElement, key: string) {
+    const image = sheets.get(key)
+    if (!(image instanceof HTMLImageElement)) throw new Error(`dsh-claude-style: missing decoded ${name} sheet for "${key}"`)
+    if (strip.firstElementChild !== image) strip.replaceChildren(image)
+    // Both cheeks must be ready at contact: a complete tap burst can arrive
+    // in one task. The strip owns the active atlas; release unused preloads.
+    for (const [candidate, value] of sheets) {
+      if (!(value instanceof HTMLImageElement) || candidate === 'poke-left' || candidate === 'poke-right') continue
+      if (candidate !== key && (candidate.startsWith('drag') || candidate === 'tickle') && key !== 'idle') continue
+      sheets.delete(candidate)
+    }
+  }
+
   function dispose() {
     alive = false
     sheets.clear()
   }
 
-  return { ready, failed, forgetFailure, url, dispose }
+  return { ready, failed, forgetFailure, url, showDecoded, dispose }
 }
 
 /**
@@ -85,7 +104,8 @@ export function createRoutedSheetAdapter(urls: Record<string, string>, name: str
       ready: sheets.ready,
       failed: sheets.failed,
       forgetFailure: sheets.forgetFailure,
-      paint(style: CSSStyleDeclaration, key: string) {
+      paint(style: CSSStyleDeclaration, key: string, strip: HTMLElement) {
+        if (name === MASCOT_KNITGIRL) return sheets.showDecoded(strip, key)
         style.setProperty('--dsh-claude-mascot-sheet', `url("${sheets.url(key)}")`)
       },
       dispose: sheets.dispose,

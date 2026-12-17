@@ -32,7 +32,7 @@ export interface MascotSheets {
   ready(key: string): boolean
   failed(key: string): boolean
   forgetFailure?(key: string): void
-  paint(style: CSSStyleDeclaration, key: string): void
+  paint(style: CSSStyleDeclaration, key: string, strip: HTMLElement): void
   dispose(): void
 }
 
@@ -492,7 +492,7 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
     stage.current = { ...next, start: now - seek }
     if (stage.reaction !== null && stage.reaction.key === next.key) stage.reaction.fresh = false
     const style = root.style
-    sheets.paint(style, next.key)
+    sheets.paint(style, next.key, strip)
     style.setProperty('--dsh-claude-mascot-x', String(sheet.box[0]))
     style.setProperty('--dsh-claude-mascot-y', String(sheet.box[1]))
     style.setProperty('--dsh-claude-mascot-w', String(sheet.box[2]))
@@ -654,5 +654,9 @@ export function createMascotPlayer(ctx: HostContext, ui: FeatureUi<typeof manife
     strip = null
   }
 
-  return { sync, reseat, release, onActivity, dispose }
+  function standingElement() {
+    return root?.isConnected && root.hasAttribute('data-ready') ? root : null
+  }
+
+  return { sync, reseat, release, onActivity, dispose, standingElement }
 }

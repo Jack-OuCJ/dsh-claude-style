@@ -30,6 +30,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
 
   ui.mascot = {
     sync,
+    flightObstacle: () => active === players.knitgirl ? active.standingElement() : null,
     onComposerMount(card, main) {
       if (!main || readPrefs().mascotScope !== MASCOT_SCOPE_ALL) return
       active?.reseat(card)
