@@ -13,28 +13,21 @@
    its own. The feature stamps the panel, and it takes the cards' own short
    rise (the shared keyframe) once the skin has placed it, so hovering either
    control opens the same way. */
-/* The host places the panel from the anchor's LEFT edge and only then clamps it
-   into the viewport, which at the end of the composer row parks it against the
-   window's right margin, past the ring. Its vertical answer comes off the same
-   measured box, which a page drawn at a zoom factor scales again — and that
-   anchor is the host's own meter, a node with no box while the skin's ring
-   stands in its place, so the host's answer is the window's corner.
-   stats-binding.ts reads the face the reader pressed and the window in the
-   panel's own pixels and writes both values, above that face by the host's gap
-   — the hand-over the hero menu makes for the menu the host places below its
-   own trigger. The mark is written together with the values, so these
-   declarations never run on a reading that has gone, and the panel is held
-   unpainted until they do: a panel painted in the frame it mounts in would
-   stand in that corner for one frame. */
+/* stats-binding.ts places the card in page pixels (D81). The host's anchor
+   margins would add the title bar clearance to those coordinates a second time. */
 body[data-dsh-claude-style] [data-dsh-claude-context-panel]:not([data-dsh-claude-context-aligned]) {
   visibility: hidden;
 }
 body[data-dsh-claude-style] [data-dsh-claude-context-panel][data-dsh-claude-context-aligned] {
   animation: dsh-claude-surface-in var(--dsh-claude-timing-surface);
-}
-body[data-dsh-claude-style] [data-dsh-claude-context-panel][data-dsh-claude-context-aligned] {
+  position-area: none;
+  position-try-fallbacks: none;
+  margin: 0;
+  --panel-inset: max(12px, var(--dsh-frame-overlay-top, 0px));
   left: var(--dsh-claude-context-panel-left) !important;
-  top: var(--dsh-claude-context-panel-top) !important;
+  top: max(var(--panel-inset), var(--dsh-claude-context-panel-top)) !important;
+  max-height: calc(var(--dsh-claude-context-panel-limit) - var(--panel-inset));
+  overflow-y: auto;
 }
 body[data-dsh-claude-style] .dsh-claude-context-stats {
   display: flex;

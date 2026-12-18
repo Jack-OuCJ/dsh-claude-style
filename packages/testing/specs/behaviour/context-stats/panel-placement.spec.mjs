@@ -118,6 +118,27 @@ export default spec({ page: 'context-stats' }, ({ test }) => {
     judgeThePlacement(t, await readPlacement(t, panel), 'at the page\'s own scale')
   })
 
+  test('the last statistics remain reachable above the ring in a short desktop window', async (t) => {
+    const inset = 68
+    await t.page.setViewportSize({ width: 1280, height: 340 })
+    await seatComposer(t)
+    // Desktop reserves the title bar with a margin on the host's anchored dialog.
+    await t.page.addStyleTag({ content: `
+      :root { --dsh-frame-overlay-top: ${inset}px; }
+      [role="dialog"] { margin: var(--dsh-frame-overlay-top) 12px 8px 0; }
+    ` })
+    const panel = await openPanel(t)
+    const reading = await readPlacement(t, panel)
+    judgeThePlacement(t, reading, 'short desktop window')
+    t.expectThat.equal(reading.panel.top >= inset, true, 'the card clears the title bar')
+    const reached = await t.page.locator(panel).evaluate((element) => {
+      element.scrollTop = element.scrollHeight
+      const last = element.lastElementChild.getBoundingClientRect()
+      return element.scrollTop > 0 && last.bottom <= Math.min(innerHeight, element.getBoundingClientRect().bottom) + 1
+    })
+    t.expectThat.equal(reached, true, 'scrolling reveals the bottom of the final statistics group')
+  })
+
   test('under page zoom the context popover still opens over the ring, inside the window', async (t) => {
     await seatComposer(t)
     await t.prefs({ pageZoom: '1.25' })
