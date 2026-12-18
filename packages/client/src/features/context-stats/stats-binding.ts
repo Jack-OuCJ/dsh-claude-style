@@ -289,25 +289,7 @@ export function createContextStatsBinding(ring: () => HTMLElement | null) {
     setAttributeIfChanged(line, 'aria-label', copy('statsLineLabel'))
   }
 
-  /**
-   * Place the panel over the meter: both edges, in the page's own pixels.
-   *
-   * The panel is the host's and its coordinates are inline: ui-chat places it
-   * above the anchor from the box `getBoundingClientRect` answers in the
-   * window's pixels and the panel's own laid-out height, and writes the answer
-   * into the inline style. The anchor it reads is the host's own trigger, which
-   * stands in a dock the skin's ring replaces — a node with no box, so the
-   * host's answer is the window's corner. The stylesheet reads that space at
-   * the page's zoom factor, which scales a written `left` or `top` again — at
-   * 125% the panel lands a quarter of its distance from the window's top too
-   * low and runs past the bottom edge. The skin reads the face the reader
-   * pressed and the window in the same pixels (shared/page-zoom.ts), keeps the
-   * host's own placement — above that face, by the gap ui-chat's stat dialog
-   * keeps — and hands the stylesheet two values (features/composer/
-   * inline-bar.css), the hand-over the hero menu makes for the menu the host
-   * places below its own trigger. The properties and the mark are written
-   * together, so the rule never runs on a reading that has gone.
-   */
+  /** Place the panel from the visible face in page pixels (D81). The hidden host meter has no box. */
   function alignContextPanel(panel: HTMLElement) {
     const face = openFace()
     if (face === null) return
@@ -318,12 +300,19 @@ export function createContextStatsBinding(ring: () => HTMLElement | null) {
     const width = panel.offsetWidth
     const height = panel.offsetHeight
     if (width === 0 || height === 0) return
+    const viewport = pageViewport()
     const { x, y } = resolveAnchoredPosition(anchor, width, height, {
       side: 'above',
       gap: CONTEXT_PANEL_GAP,
       margin: CONTEXT_PANEL_MARGIN,
-      viewport: pageViewport(),
+      viewport,
     })
+    // Base the height limit on the available space, independent of the panel
+    // height that the size observer measures after applying this limit.
+    const limit = anchor.top >= viewport.height - anchor.bottom
+      ? anchor.top - CONTEXT_PANEL_GAP
+      : viewport.height - CONTEXT_PANEL_MARGIN
+    panel.style.setProperty('--dsh-claude-context-panel-limit', `${Math.round(limit)}px`)
     panel.style.setProperty(CONTEXT_PANEL_LEFT, `${Math.round(x)}px`)
     panel.style.setProperty(CONTEXT_PANEL_TOP, `${Math.round(y)}px`)
     panel.setAttribute(CONTEXT_PANEL_ALIGNED_ATTR, '')

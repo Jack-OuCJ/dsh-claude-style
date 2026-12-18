@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-18",
+  "group": "fixes",
+  "order": 0,
+  "external": true,
+  "zh": "上下文卡片在窗口内展开，空间不足时可在卡片内滚动查看缓存读取和输出用量",
+  "en": "Keep the context card inside the window and let readers scroll to cached input and output usage in short windows"
+}
