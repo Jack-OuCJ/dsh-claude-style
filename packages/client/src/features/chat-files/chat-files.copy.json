@@ -1,3 +1,10 @@
 {
+  "fileRunReads": { "zh": "读取 {count} 个文件", "en": "Read {count} files" },
+  "fileRunEdits": { "zh": "编辑 {count} 个文件", "en": "Edit {count} files" },
+  "fileRunSeparator": { "zh": "、", "en": ", " },
+  "fileRunTabs": { "zh": "切换编辑文件", "en": "Edited files" },
+  "fileRunLines": { "zh": "差异片段行号", "en": "Diff fragment lines" },
+  "fileRunCall": { "zh": "1 次调用", "en": "1 call" },
+  "fileRunCalls": { "zh": "{count} 次调用", "en": "{count} calls" },
   "fileRowMergedOperations": { "zh": "同一文件的 {count} 次操作合并为这一行", "en": "{count} calls on the same file are merged into this row" }
 }

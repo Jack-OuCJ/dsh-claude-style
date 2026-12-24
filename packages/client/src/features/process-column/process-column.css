@@ -9,6 +9,17 @@
    than growing the transcript. The shape takes the ladder's 8px radius and the
    1px card border, the separators the 0.5px divider (docs/STYLE.md). */
 
+/* A lone tool has its own disclosure. Leave the host's searchable fold state
+   intact so a second member or a layout change restores it (D3, D88). */
+body[data-dsh-claude-style][data-dsh-claude-process-column] [data-dsh-claude-single-call] button[data-process-activity] {
+  display: none;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-process-column] [data-dsh-claude-single-call] > [data-step-process-body][hidden="until-found"] {
+  content-visibility: visible;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-process-column] [data-dsh-claude-single-call] > [data-step-process-body],
 body[data-dsh-claude-style][data-dsh-claude-process-column] [data-step-process] > [data-step-process-body]:not([hidden]),
 body[data-dsh-claude-style] .dsh-claude-process-sample[data-layout="column"] .dsh-claude-process-sample-body {
   box-sizing: border-box;

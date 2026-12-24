@@ -230,7 +230,7 @@ export function chatFileIntendedHunks(name: string, args: CallArgs | null): File
  * Read the hunks the result metadata says were really applied.
  * @returns the hunks, `empty` when the metadata says nothing changed, or null when it is unusable.
  */
-export function chatFileAppliedHunks(meta: unknown): FileHunk[] | 'empty' | null {
+export function chatFileAppliedHunks(meta: unknown, allowMissingOldText = false): FileHunk[] | 'empty' | null {
   if (typeof meta !== 'object' || meta === null || Array.isArray(meta)) return null
   // The tool's own metadata: it arrives as JSON, so every field is checked here.
   const diffs = (meta as { diffs?: unknown }).diffs
@@ -240,12 +240,33 @@ export function chatFileAppliedHunks(meta: unknown): FileHunk[] | 'empty' | null
   for (const hunk of diffs) {
     if (typeof hunk !== 'object' || hunk === null) return null
     const { path, oldText, newText } = hunk as { path?: unknown, oldText?: unknown, newText?: unknown }
-    if (typeof path !== 'string') return null
-    if (oldText !== null && oldText !== undefined && typeof oldText !== 'string') return null
+    if (typeof path !== 'string' || (!allowMissingOldText && !path.trim())) return null
+    if (oldText !== null && typeof oldText !== 'string' && !(allowMissingOldText && oldText === undefined)) return null
     if (typeof newText !== 'string') return null
     hunks.push({ path, oldText: oldText ?? null, newText })
   }
   return hunks
+}
+
+/** DSH 0.3.0-rc.4 renderPatch lists completed targets in the result envelope.
+ * A creation or unbounded removal has no hunk. Keep its result and leave its
+ * counts unknown. The patch input only describes intentions (D43). */
+export function patchFiles(output: string | null, hunks: FileHunk[] | null) {
+  const targets = new Map<string, boolean>()
+  const [title, ...rows] = output?.split('\n') ?? []
+  if (title === 'Success. Updated the following files:') {
+    for (const row of rows) {
+      const match = /^([AMD]) (.+)$/u.exec(row)
+      if (match) targets.set(match[2], match[1] === 'D')
+    }
+  }
+  const groups = Map.groupBy(hunks ?? [], hunk => hunk.path)
+  // A move lists only the destination as completed. The source survives in
+  // the deletion hunk for history, without a file that can still be opened.
+  for (const [path, diffs] of groups) {
+    if (!targets.has(path)) targets.set(path, diffs.every(diff => diff.newText === ''))
+  }
+  return [...targets].map(([path, deleted]) => ({ path, deleted, diffs: groups.get(path) ?? null }))
 }
 
 /**
@@ -262,7 +283,8 @@ export function chatFileDiffHunks(block: HostChatBlock, args: CallArgs | null) {
     return chatFileIntendedHunks(block.name ?? '', args)
   }
   if (block.isError) return null
-  const applied = chatFileAppliedHunks(block.meta)
+  // The flat layout also accepts legacy inserts that omitted oldText.
+  const applied = chatFileAppliedHunks(block.meta, true)
   if (applied !== null && applied !== 'empty') return applied
   if (block.call === undefined || block.call === null) return null
   return chatFileIntendedHunks(block.call.name, args)
@@ -276,14 +298,17 @@ export function chatFileRowModel(toolName: string, block: HostChatBlock, args: C
   const done = 'kind' in block
   const head = chatFileCallHead(block)
   const operation = fileToolOperation(toolName) ?? 'edit'
+  const patchStopped = done && toolName === 'apply_patch' && typeof block.meta === 'object' && block.meta !== null
+    && 'stopped' in block.meta && block.meta.stopped === true
   const state: FileRowState = !done
     ? block.phase === 'preparing' ? 'preparing' : 'running'
-    : block.error?.code === 'interrupted' ? 'stopped' : block.isError ? 'error' : 'ok'
+    : block.error?.code === 'interrupted' ? 'stopped' : block.isError || patchStopped ? 'error' : 'ok'
   const path = args === null ? undefined : callString(args, ['path', 'file_path'])
   const output = done ? chatFileResultText(block) || null : null
   return {
     operation,
     titleKey: chatFileOperationTitle(operation),
+    patchStopped,
     variant: operation,
     summary: path === undefined ? '' : chatFileShortenPath(path, cwd, home),
     filePath: path,

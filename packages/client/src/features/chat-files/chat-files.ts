@@ -5,6 +5,14 @@ import { createFileMerge, rowCarrier } from './file-row-merge'
 import { copy } from './copy'
 import { callArgsOf } from '../../shared/call-args'
 import { motionReduced } from '../../core/prefs'
+import { watchChatMode } from '../../shared/chat-mode'
+import { PROCESS_ROWS_COLUMN } from '../../constants'
+import { subscribeMutations } from '@dsh-claude-style/engine/bus'
+import { createFileRuns } from './file-runs'
+import { FileRun, type FileCall } from './file-run-view'
+import { chatFileAppliedHunks, patchFiles, type FileHunk } from './file-row-model'
+import { fileLinkInject, fileLinkProps, useFileLink, type FileLinkOwner } from './file-link'
+import { notifyAll } from '@dsh-claude-style/engine/notify'
 import { createStamp } from '@dsh-claude-style/engine/dom'
 import { motionMs } from '../../shared/motion'
 import type { FileRowState } from './file-row-model'
@@ -14,13 +22,12 @@ import type { HostChatBlock } from '@dsh-claude-style/contracts/services'
 import { hostSlots } from '@dsh-claude-style/engine/host'
 
 /** The seat's owner payload for a file tool row, plus the seat's copy. */
-interface ChatFileRowProps {
+interface ChatFileRowProps extends FileLinkOwner {
   t: HostText
   toolName: string
   block: HostChatBlock
   cwd?: string
   home?: string
-  openFile: (path: string) => void
   inspect?: () => void
   useDisclosure: () => { expanded: boolean, toggle: () => void }
 }
@@ -32,15 +39,14 @@ const ROLL_MS = motionMs('--dsh-claude-duration-roll')
 const SWAP_MS = motionMs('--dsh-claude-duration-swap')
 
 /**
- * Render host file rows for reads, edits and writes, rebuilding chrome from
- * shared primitives and merging one file's calls per process group. Three keyed
- * seats are claimed together at priority -1; dsh-chat-ux yields this feature.
+ * The flat view groups by file. Column mode owns only read and edit seats,
+ * since writes and other tools keep their host views and end the run (D76).
  */
 export function install(ctx: HostContext) {
   const h = React.createElement
 
-  /** The rows of one file read together; one install owns one registry */
   const fileMerge = createFileMerge()
+  const runs = createFileRuns<FileCall>()
 
   /** Roll only changed digits in place; reduced motion drops the outgoing digit (D40). */
   const RollingStat = (props: { className: string, text: string, running: boolean }) => {
@@ -81,13 +87,9 @@ export function install(ctx: HostContext) {
     })
   }
 
-  /**
-   * One row's render.
-   * @param props - the owner payload and the seat's copy seat.
-   * @returns this row.
-   */
-  const ChatFileRow = (props: ChatFileRowProps) => {
-    const { t, toolName, block, cwd, home, openFile, inspect, useDisclosure } = props
+  const createRow = (column: boolean) => function ChatFileRow(props: ChatFileRowProps) {
+    const { t, toolName, block, cwd, home, inspect, useDisclosure } = props
+    const link = useFileLink(props)
     const { expanded, toggle } = useDisclosure()
     const rootRef = React.useRef<HTMLDivElement | null>(null)
     const args = React.useMemo(() => {
@@ -95,13 +97,20 @@ export function install(ctx: HostContext) {
       return head === null ? null : callArgsOf(head.argsRaw)
     }, [block])
     const model = React.useMemo(() => chatFileRowModel(toolName, block, args, cwd, home), [args, block, cwd, home, toolName])
-    const hunks = React.useMemo(() => chatFileDiffHunks(block, args), [args, block])
+    const hunks = React.useMemo(() => {
+      if (!column) return chatFileDiffHunks(block, args)
+      // Only result metadata records applied changes. Arguments may describe a
+      // pending approval or a replacement that never happened (D43).
+      const applied = model.operation === 'edit' && (model.state === 'ok' || model.patchStopped) ? chatFileAppliedHunks(block.meta) : null
+      return applied === 'empty' ? null : applied
+    }, [args, block, model])
     const read = React.useMemo(() => (model.operation === 'read' ? chatFileReadCard(block, model.filePath) : null), [block, model.filePath, model.operation])
     const labels = React.useMemo(() => chatFileDiffBlockLabels(t), [t])
     const readLabels = React.useMemo(() => chatFileReadBlockLabels(t), [t])
-    // The view this row's file asks for: null while it is not registered,
-    // and a group of one call draws exactly what it drew before merging existed.
-    const merge = React.useSyncExternalStore(fileMerge.subscribe, () => fileMerge.viewFor(rootRef.current))
+    const registry = column ? runs : fileMerge
+    const view = React.useSyncExternalStore(registry.subscribe, () => registry.viewFor(rootRef.current))
+    const merge = view && 'head' in view ? view : null
+    const run = view && !('head' in view) ? view : null
     const merged = merge !== null && merge.count > 1
     // Only the row that stands draws the whole file; a row it stands for keeps
     // its own tail and card, which the reader never sees.
@@ -155,7 +164,7 @@ export function install(ctx: HostContext) {
       [hunks, model.filePath, model.operation, model.state, read])
     React.useLayoutEffect(() => {
       const element = rootRef.current
-      if (element === null || own === null) return
+      if (column || element === null || own === null) return
       // The host's id for this call: a row element it keeps for the file's next
       // call adds that call to the file's tail rather than losing the one before
       // it
@@ -164,7 +173,7 @@ export function install(ctx: HostContext) {
 
     // A row the head stands for takes its box off the page: the carrier is the
     // box the host gave this call in its list, so the spacing around it goes too.
-    const hidden = merged && !merge.head
+    const hidden = run ? run[0].element !== rootRef.current : merged && !merge.head
     const carrier = React.useMemo(() => createStamp(CHAT_FILE_MERGE_ATTR), [])
     React.useLayoutEffect(() => {
       const element = rootRef.current
@@ -172,17 +181,7 @@ export function install(ctx: HostContext) {
       return () => carrier.release()
     }, [carrier, hidden])
 
-    const openFileClick = React.useCallback((event: React.MouseEvent) => {
-      event.stopPropagation()
-      if (model.filePath === undefined) return
-      openFile(model.filePath)
-    }, [model.filePath, openFile])
-    // The path link is a button inside the row, and the whole row is also the
-    // open and close target: Enter and space have to land on this button
-    // without bubbling into the row's keydown.
-    const linkKeyDown = React.useCallback((event: React.KeyboardEvent) => {
-      if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
-    }, [])
+    const line = column && operation === 'read' ? args?.offset : undefined
 
     // The operation block: the read family browses its file, the two mutations
     // edit it. The block swaps whole while the file's work moves on.
@@ -204,7 +203,7 @@ export function install(ctx: HostContext) {
       operationLabel,
       summaryText === '' ? null : h('span', { key: 'sep', className: CHAT_FILE_SEP_CLASS, 'aria-hidden': true }),
       summaryText === '' ? null : linkAvailable
-        ? h('button', { key: 'path', type: 'button', className: CHAT_FILE_LINK_CLASS, onClick: openFileClick, onKeyDown: linkKeyDown },
+        ? h('button', { key: 'path', type: 'button', className: CHAT_FILE_LINK_CLASS, ...fileLinkProps(link, model.filePath!, line) },
             h(primitives.TextShimmer, { active: running, children: summaryText }))
         : h('span', { key: 'path', className: chatFileSummaryClassName(state) },
             h(primitives.TextShimmer, { active: running, children: summaryText })),
@@ -213,21 +212,11 @@ export function install(ctx: HostContext) {
         h(RollingStat, { key: 'del', className: CHAT_FILE_STAT_CLASS + ' ' + CHAT_FILE_DEL_CLASS, text: '-' + totals.removed, running })),
     ]
 
-    const inputSection = model.bodyRaw === null ? null : h('div', { className: CHAT_FILE_IO_SECTION_CLASS },
-      h('span', { className: CHAT_FILE_IO_LABEL_CLASS }, t('row.input')),
-      h('span', { className: CHAT_FILE_IO_TEXT_CLASS }, model.bodyRaw))
-    const outputSection = model.output === null ? null : h('div', { className: CHAT_FILE_IO_SECTION_CLASS },
-      h('span', { className: CHAT_FILE_IO_LABEL_CLASS }, t('row.output')),
-      h('span', { className: CHAT_FILE_IO_TEXT_CLASS, 'data-error': state === 'error' || undefined }, model.output))
-    // The body follows the file's own work: its changes while it has any, the
-    // window it was last read at while it has none, and the call's own IN and
-    // OUT where neither is available.
-    const expandedContent = open ? h('div', { className: CHAT_FILE_BODY_CLASS },
-      changedHunks !== null
-        ? h(primitives.DiffBlock, { diffs: changedHunks, labels, maxLines: CHAT_DIFF_MAX_LINES, className: CHAT_FILE_DIFF_CLASS })
-        : shownRead !== null
+    const details = React.useCallback((diffs: FileHunk[] | null = changedHunks) => h('div', { className: CHAT_FILE_BODY_CLASS },
+      diffs && h(primitives.DiffBlock, { diffs, labels, maxLines: CHAT_DIFF_MAX_LINES, className: CHAT_FILE_DIFF_CLASS }),
+      diffs && !model.patchStopped ? null : shownRead !== null
           ? h(primitives.ReadBlock, {
-              label: chatFileShortenPath(shownRead.path, cwd, home),
+              label: column ? shownRead.path : chatFileShortenPath(shownRead.path, cwd, home),
               lines: shownRead.lines,
               labels: readLabels,
               totalLines: shownRead.totalLines,
@@ -236,12 +225,44 @@ export function install(ctx: HostContext) {
               className: CHAT_FILE_READ_CLASS,
             })
           : h('div', { className: CHAT_FILE_IO_CLASS },
-              inputSection,
+              model.bodyRaw === null ? null : h('div', { className: CHAT_FILE_IO_SECTION_CLASS },
+                h('span', { className: CHAT_FILE_IO_LABEL_CLASS }, t('row.input')),
+                h('span', { className: CHAT_FILE_IO_TEXT_CLASS }, model.bodyRaw)),
               model.bodyRaw !== null && model.output !== null ? h('span', { className: CHAT_FILE_IO_DIVIDER_CLASS, 'aria-hidden': true }) : null,
-              outputSection),
+              model.output === null ? null : h('div', { className: CHAT_FILE_IO_SECTION_CLASS },
+                h('span', { className: CHAT_FILE_IO_LABEL_CLASS }, t('row.output')),
+                h('span', { className: CHAT_FILE_IO_TEXT_CLASS, 'data-error': state === 'error' || undefined }, model.output))),
       inspect === undefined ? null : h('button', { type: 'button', className: CHAT_FILE_INSPECT_CLASS, onClick: inspect },
         h(primitives.IconInspectOutlineRegular, null),
-        t('row.inspect'))) : undefined
+        t('row.inspect'))), [changedHunks, labels, shownRead, cwd, home, readLabels, model, state, inspect, t])
+
+    const callId = chatFileCallId(block)
+    React.useLayoutEffect(() => {
+      const element = rootRef.current
+      if (!column || !element || model.state !== 'ok' || model.operation === 'write' || !callId) return
+      const targetPath = read?.path || hunks?.[0]?.path || model.filePath
+      const files = toolName === 'apply_patch' ? patchFiles(model.output, hunks)
+        : targetPath ? [{ path: targetPath, diffs: hunks, deleted: false }] : []
+      const path = files[0]?.path
+      if (!path?.trim()) return
+      const elapsed = typeof block.time === 'number' && typeof block.callTime === 'number' ? block.time - block.callTime : NaN
+      const duration = Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : null
+      // A single apply_patch can touch multiple files. Its carrier and call
+      // count stay singular while each tab receives only its own hunks.
+      const entries = files.map(({ path: target, deleted, diffs }) => ({
+        callId, path: target, duration, linkProps: deleted ? null : fileLinkProps(link, target, line),
+        totals: diffs ? files.length === 1 ? totals : primitives.diffTotals(diffs) : null,
+        details: () => details(diffs),
+      }))
+      return runs.put({ element, callId, path, operation: model.operation, entries })
+    }, [model, callId, block, read, hunks, totals, details, link, line])
+
+    if (run && state === 'ok' && run.some(call => call.callId === callId)) {
+      return h('div', { ref: rootRef, className: CHAT_FILE_ROW_CLASS, 'data-variant': operation,
+        'data-tool': operation, 'data-state': state, [CHAT_FILE_OP_ATTR]: operation },
+      hidden ? null : h(FileRun, { key: JSON.stringify([props.sessionId, callId]), calls: run, expanded, toggle, t }))
+    }
+    const expandedContent = open ? details() : undefined
 
     return h('div', {
       ref: rootRef,
@@ -281,39 +302,39 @@ export function install(ctx: HostContext) {
     slotsFiber = ctx.inject(['slots'], scope => {
       const slots = hostSlots(scope)
       if (slots === undefined || slots === null || typeof slots.inject !== 'function') return
-      /** The three keys' registrations, or null while they are not claimed. */
-      let seatStops: (() => void) | null = null
-      const claimSeats = () => {
-        if (seatStops !== null) return
-        const seat = { name: CHAT_FILE_SEAT, priority: -1, locale: 'conversation' }
-        const stopEdit = slots.register({ ...seat, key: 'edit' }, ChatFileRow)
-        const stopWrite = slots.register({ ...seat, key: 'write' }, ChatFileRow)
-        // A read of a file is the third thing that touches one, and the row that
-        // stands for the file wears whichever of the three came last
-        const stopRead = slots.register({ ...seat, key: 'read' }, ChatFileRow)
-        let stopped = false
-        seatStops = () => {
-          if (stopped) return
-          stopped = true
-          stopEdit()
-          stopWrite()
-          stopRead()
-        }
-      }
-      const releaseSeats = () => {
-        if (seatStops === null) return
-        seatStops()
-        seatStops = null
-      }
       scope.effect(() => {
-        // The seat is the host's to declare, so the keys wait for it.
-        const stopSeat = slots.inject(CHAT_FILE_SEAT, () => {
-          claimSeats()
-          return releaseSeats
-        })
-        return () => {
-          releaseSeats()
-          if (typeof stopSeat === 'function') stopSeat()
+        const lifetime: (() => void)[] = []
+        const stop = () => notifyAll(lifetime.splice(0))
+        const start = () => {
+          const stopMode = watchChatMode(
+            prefs => prefs.processRows === PROCESS_ROWS_COLUMN ? 'column' : prefs.chatAnimations ? 'flat' : null,
+            (mode, release) => {
+              const column = mode === 'column'
+              const row = createRow(column)
+              for (const key of column ? ['read', 'edit', 'apply_patch'] : ['edit', 'write', 'read']) {
+                const inject = column ? fileLinkInject(slots, key) : undefined
+                release.push(slots.register({ name: CHAT_FILE_SEAT, priority: -1, locale: 'conversation', key, inject }, row))
+              }
+              if (column) release.push(subscribeMutations(document.body, { childList: true, subtree: true }, records => {
+                for (const parent of new Set(records.map(record => record.target))) runs.refresh(parent)
+              }))
+            },
+          )
+          lifetime.push(stopMode)
+          return () => {
+            const at = lifetime.indexOf(stopMode)
+            if (at >= 0) lifetime.splice(at, 1)
+            stopMode()
+          }
+        }
+        try {
+          const stopSeat = slots.inject(CHAT_FILE_SEAT, start)
+          if (typeof stopSeat === 'function') lifetime.push(stopSeat)
+          return stop
+        } catch (error) {
+          // An injector can call start synchronously before returning its disposer.
+          stop()
+          throw error
         }
       }, 'dsh-claude-style: file change row')
     })

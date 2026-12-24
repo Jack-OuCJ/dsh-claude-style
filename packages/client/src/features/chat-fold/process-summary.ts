@@ -155,7 +155,7 @@ function directChildByClass(parent: Element, className: string): HTMLElement | n
   return null
 }
 
-export function createProcessSummary() {
+export function createProcessSummary(animated = true) {
   /** Each summarised header: the name written there, and the summary element it carries. */
   const named = new Map<HTMLElement, { name: string, summary: HTMLElement }>()
   const summaryWidths = new WeakMap<HTMLElement, number>()
@@ -232,7 +232,7 @@ export function createProcessSummary() {
     if (current !== null && current.textContent === text) return
     const sizer = roll.firstElementChild as HTMLElement
     sizer.textContent = text
-    const animate = current !== null && !motionReduced()
+    const animate = animated && current !== null && !motionReduced()
     if (current !== null) {
       if (animate) {
         current.setAttribute(ROLL_ATTR, 'exit')
@@ -483,7 +483,7 @@ export function createProcessSummary() {
     }
     for (const [header, { group, summary, form, reading }] of forms) {
       if (!group.isConnected || !header.isConnected) continue
-      const running = header.querySelector(SHIMMER_SELECTOR) !== null
+      const running = animated && header.querySelector(SHIMMER_SELECTOR) !== null
       const previous = renderedStates.get(summary)
       const stale = previous === undefined || previous.epoch !== copyEpoch || previous.name !== reading.name
         || previous.form !== form || previous.running !== running || summary.childElementCount !== previous.children

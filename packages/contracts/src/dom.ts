@@ -34,6 +34,16 @@ export const CHAT_CALL_SELECTOR = `[${CHAT_CALL_ID_ATTRIBUTE}]`
 export const CHAT_CALL_TOOL_SELECTOR = '[data-tool]'
 /** The same contract as an attribute name: the tool a call row runs. */
 export const CHAT_CALL_TOOL_ATTRIBUTE = 'data-tool'
+
+/** D3/D43: DSH 0.3.0-rc.4 DiffBlock has no row markers. Its toolbar precedes
+ * one body of text-only line + kind pairs, optionally split by FoldToggle. */
+export const DIFF_ATTRIBUTE = 'data-diff'
+export const DIFF_BANNER_ATTRIBUTE = 'data-code-block-banner'
+export const DIFF_PARTS = {
+  body: 'body', line: 'line', path: 'path', gap: 'gap',
+  del: 'del', add: 'add', context: 'context', expand: 'expand',
+} as const
+
 /**
  * A program-tool call's header wrapper (`run_code` / `cua_run_code`): while folded
  * it stands in for the call's tool view and names the wire tool directly.
@@ -285,7 +295,8 @@ export const GENERIC_TOOL_ROW_SELECTOR = '[data-variant="others"]'
  * open. A thinking row is folded when this is absent.
  */
 export const EXPANDED_ATTRIBUTE = 'data-expanded'
-export const FOLD_TOGGLE_SELECTOR = '[aria-expanded]'
+export const FOLD_TOGGLE_ATTRIBUTE = 'aria-expanded'
+export const FOLD_TOGGLE_SELECTOR = `[${FOLD_TOGGLE_ATTRIBUTE}]`
 /** Controls whose opening is skipped whole: a turn's header and its trigger notice. */
 export const FOLD_SKIPPED_CONTROL_SELECTOR = '[data-turn-process], [data-turn-trigger]'
 

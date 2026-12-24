@@ -120,6 +120,22 @@ function mergeGroup(members: readonly FileMergeRow[]) {
   }] as const)
 }
 
+export function createFileRowSubscriptions() {
+  const listeners: (() => void)[] = []
+  return {
+    notify: () => notifyAll(listeners),
+    subscribe(listener: () => void) {
+      // Two registrations of the same callback must release independently.
+      const subscription = () => listener()
+      listeners.push(subscription)
+      return () => {
+        const index = listeners.indexOf(subscription)
+        if (index >= 0) listeners.splice(index, 1)
+      }
+    },
+  }
+}
+
 function emptyViews() {
   return new Map<HTMLElement, FileMergeView>()
 }
@@ -151,7 +167,7 @@ export function createFileMerge() {
   const rows = new Map<HTMLElement, { container: Element, path: string, calls: Map<string, FileMergeRow> }>()
   /** Rows whose unregister is waiting to see whether the host moves them on. */
   const leaving = new Set<HTMLElement>()
-  const listeners: (() => void)[] = []
+  const { notify, subscribe } = createFileRowSubscriptions()
   let views = new Map<HTMLElement, FileMergeView>()
   /** Per install: unchanged file groups keep their merged entries; removed groups leave on rebuild. */
   let groupCache: { container: Element, path: string, members: readonly FileMergeRow[], entries: ReturnType<typeof mergeGroup> }[] = []
@@ -171,7 +187,7 @@ export function createFileMerge() {
     }
     groupCache = nextCache
     views = nextViews
-    notifyAll(listeners)
+    notify()
   }
 
   return {
@@ -212,13 +228,6 @@ export function createFileMerge() {
         })
       }
     },
-    /** Hear about every change; returns the unsubscriber. */
-    subscribe(listener: () => void) {
-      listeners.push(listener)
-      return () => {
-        const at = listeners.indexOf(listener)
-        if (at !== -1) listeners.splice(at, 1)
-      }
-    },
+    subscribe,
   }
 }

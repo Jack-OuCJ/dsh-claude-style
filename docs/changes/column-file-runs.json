@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-24",
+  "group": "new",
+  "order": 0,
+  "external": false,
+  "zh": "单列布局把连续的读取或编辑合成一行。展开读取可逐次查看结果，展开编辑可按文件切换代码差异。",
+  "en": "Column layout combines consecutive reads or edits into one row. Expand reads to inspect each result, or expand edits to switch between file diffs."
+}
