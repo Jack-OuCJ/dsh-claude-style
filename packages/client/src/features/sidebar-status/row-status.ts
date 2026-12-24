@@ -1,7 +1,9 @@
-import { SIDEBAR_RUNNING_TITLE_ATTR, SIDEBAR_STATUS_ATTR } from '../../constants'
+import { QUIET_ATTR, SIDEBAR_RUNNING_TITLE_ATTR, SIDEBAR_STATUS_ATTR } from '../../constants'
 import { observeSize } from '@dsh-claude-style/engine/bus'
-import { SESSION_PHASE_ATTRIBUTE, SESSION_STATUS_OUTLET_SELECTOR, SLOT_ERROR_ATTRIBUTE, SLOT_ITEM_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
+import { SIDEBAR_SECTION_SELECTOR, SESSION_PHASE_ATTRIBUTE, SESSION_SCHEDULE_SELECTOR, SESSION_STATUS_OUTLET_SELECTOR, SLOT_ERROR_ATTRIBUTE, SLOT_ITEM_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
 import { setAttributeIfChanged } from '@dsh-claude-style/engine/dom'
+
+const ROW_PHASE = 'data-dsh-claude-row-phase'
 
 /**
  * Whether a list-slot outlet renders any visible content. List slots wrap each
@@ -9,16 +11,16 @@ import { setAttributeIfChanged } from '@dsh-claude-style/engine/dom'
  * registrant returns null; empty wrappers, error boundaries and whitespace hold
  * no leading decoration.
  */
-function outletHasContent(outlet: Element): boolean {
+function outletHasContent(outlet: Element, except?: Element): boolean {
   for (const node of outlet.childNodes) {
     if (node instanceof Text) {
       if ((node.textContent ?? '').trim().length > 0) return true
       continue
     }
     if (node instanceof Element) {
-      if (node.hasAttribute(SLOT_ERROR_ATTRIBUTE)) continue
+      if (node === except || node.hasAttribute(SLOT_ERROR_ATTRIBUTE)) continue
       if (node.hasAttribute(SLOT_ITEM_ATTRIBUTE)) {
-        if (outletHasContent(node)) return true
+        if (outletHasContent(node, except)) return true
         continue
       }
       return true
@@ -29,9 +31,10 @@ function outletHasContent(outlet: Element): boolean {
 
 /** Keep the host's primary status, screen-reader labels and event targets in place. */
 export class RightSessionStatus {
+  private icon: HTMLElement | null = null
   private title: HTMLElement | null = null
   private stopTitleSize: (() => void) | null = null
-  private measured: { state: 'active' | 'idle' | 'foreign'; title: HTMLElement | null; applicable: boolean } | null = null
+  private measured: { state: 'active' | 'idle' | 'foreign' | 'scheduled'; phase: string | null; title: HTMLElement | null; applicable: boolean } | null = null
 
   constructor(readonly row: HTMLElement, private readonly changed?: () => void) {}
 
@@ -46,14 +49,16 @@ export class RightSessionStatus {
 
   measure() {
     const slot = this.row.querySelector(':scope > [data-dsh-claude-part~="row-slot"]')
-    let state: 'active' | 'idle' | 'foreign' = 'idle'
-    let running = false
+    let state: 'active' | 'idle' | 'foreign' | 'scheduled' = 'idle'
+    const dot = slot?.querySelector(`:scope > [${SESSION_PHASE_ATTRIBUTE}]`)
+    const phase = dot?.getAttribute(SESSION_PHASE_ATTRIBUTE) ?? null
     if (slot) {
-      const dot = slot.querySelector(`:scope > [${SESSION_PHASE_ATTRIBUTE}]`)
-      running = dot?.getAttribute(SESSION_PHASE_ATTRIBUTE) === 'ongoing'
       const outlet = [...slot.children].find(child => child.matches(SESSION_STATUS_OUTLET_SELECTOR))
-      if (outlet && outletHasContent(outlet)) state = 'foreign'
-      else if (dot && dot.getAttribute(SESSION_PHASE_ATTRIBUTE) === 'idle') state = 'idle'
+      // Only ui-schedule's standalone clock can travel with the resting controls (D43).
+      const clock = !dot && this.row.closest(SIDEBAR_SECTION_SELECTOR) ? outlet?.querySelector(SESSION_SCHEDULE_SELECTOR) : null
+      if (outlet && outletHasContent(outlet, clock ?? undefined)) state = 'foreign'
+      else if (clock) state = 'scheduled'
+      else if (phase === 'idle') state = 'idle'
       else if (dot) state = 'active'
       else {
         // An empty native outlet occupies no content; another plugin's leading decoration stays leading.
@@ -65,15 +70,28 @@ export class RightSessionStatus {
         }
       }
     }
-    const candidate = state === 'active' && running ? this.row.querySelector(':scope > [data-dsh-claude-part~="row-title"]') : null
+    const candidate = state === 'active' && phase === 'ongoing' ? this.row.querySelector(':scope > [data-dsh-claude-part~="row-title"]') : null
     const title = candidate instanceof HTMLElement ? candidate : null
-    this.measured = { state, title, applicable: title !== null && this.titleApplicable(title) }
+    this.measured = { state, phase, title, applicable: title !== null && this.titleApplicable(title) }
   }
 
   sync() {
     if (this.measured === null) return
-    const { state, title, applicable } = this.measured
+    const { state, phase, title, applicable } = this.measured
+    if (state === 'active' && phase) setAttributeIfChanged(this.row, ROW_PHASE, phase)
+    else this.row.removeAttribute(ROW_PHASE)
     setAttributeIfChanged(this.row, SIDEBAR_STATUS_ATTR, state)
+    // The host owns both row pseudo-elements for drag insertion markers (D43).
+    if (state === 'foreign' || !this.row.closest(SIDEBAR_SECTION_SELECTOR)) {
+      this.icon?.remove()
+      this.icon = null
+    } else if (this.icon?.parentElement !== this.row) {
+      this.icon = document.createElement('span')
+      this.icon.className = 'dsh-claude-session-icon'
+      this.icon.setAttribute('aria-hidden', 'true')
+      this.icon.setAttribute(QUIET_ATTR, '')
+      this.row.append(this.icon)
+    }
     if (title !== this.title) {
       this.stopTitleSize?.()
       this.title = title
@@ -110,11 +128,14 @@ export class RightSessionStatus {
   }
 
   dispose() {
+    this.icon?.remove()
+    this.icon = null
     this.stopTitleSize?.()
     this.stopTitleSize = null
     this.title = null
     this.measured = null
     this.row.removeAttribute(SIDEBAR_RUNNING_TITLE_ATTR)
     this.row.removeAttribute(SIDEBAR_STATUS_ATTR)
+    this.row.removeAttribute(ROW_PHASE)
   }
 }

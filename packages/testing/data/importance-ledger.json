@@ -103,7 +103,6 @@
     "body[data-dsh-claude-style] [data-sidebar-collapsed] button[data-dsh-claude-part~=new-session]:hover|background": {"verdict":"unmatched"},
     "body[data-dsh-claude-style] [data-dsh-claude-part~=group-section]+[data-dsh-claude-part~=group-section]|margin-top": {"verdict":"unmatched"},
     "body[data-dsh-claude-style][data-dsh-claude-sidebar-layout=compact] [data-dsh-claude-part~=group-section]+[data-dsh-claude-part~=group-section]|margin-top": {"verdict":"unmatched"},
-    "body[data-dsh-claude-style] [data-dsh-claude-part~=group-section]:hover [data-dsh-claude-part~=project-row] [data-dsh-claude-part~=row-chevron]|display": {"verdict":"unmatched"},
     "body[data-dsh-claude-style]:not([data-dsh-claude-search-style=icon]) [data-slot=sidebar] [data-dsh-claude-part~=section-actions-hidden]|opacity": {"verdict":"unmatched"},
     "body[data-dsh-claude-style]:not([data-dsh-claude-search-style=icon]) [data-slot=sidebar] [data-dsh-claude-part~=section-actions-hidden]|visibility": {"verdict":"unmatched"},
     "body[data-dsh-claude-style]:not([data-dsh-claude-search-style=icon]) [data-slot=sidebar] [data-dsh-claude-part~=section-actions-hidden]|max-width": {"verdict":"unmatched"},

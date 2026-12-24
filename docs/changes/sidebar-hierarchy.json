@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-24",
+  "group": "improvements",
+  "order": 0,
+  "external": false,
+  "zh": "侧栏用气泡、文件夹、机器人和回复图标区分会话层级，任务日期收起后仍显示任务数。运行圆环固定在右侧，收起项目或整个项目栏目后仍能看到运行提示。",
+  "en": "Sidebar icons distinguish conversations, folders, tasks and replies. Collapsed dates keep their task counts. Running rings stay on the right and follow the visible conversation, workspace or Projects heading."
+}

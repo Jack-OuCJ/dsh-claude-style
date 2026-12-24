@@ -9,8 +9,9 @@
  * @risk A closed workspace with a running session goes unmarked, an open or unrelated row gains a mark, a status change never repaints, or a torn-down host source takes the whole feature down.
  */
 import { expect, test } from 'vitest'
-import { WorkspaceGroupStatus, createAttentionFeed } from '@dsh-claude-style/client/mechanisms'
+import { adoptPrefs, clearPrefsAttributes, WorkspaceGroupStatus, createAttentionFeed } from '@dsh-claude-style/client/mechanisms'
 import { SESSION_ROW_KEY_ATTRIBUTE, WORKSPACE_ROW_EXPANDED_ATTRIBUTE, WORKSPACE_ROW_RUNNING_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
+import { clampPrefs } from '@dsh-claude-style/contracts/prefs'
 import type { HostContext } from '@dsh-claude-style/engine/host'
 import { surfaceAttribute } from '../../fixtures/surface'
 import { PART, removeAfterTest } from './fixture'
@@ -31,12 +32,13 @@ function source(snapshot: () => unknown) {
   }
 }
 
-function harness(options: { withStatus?: boolean, phase?: string, broken?: boolean, nested?: boolean } = {}) {
+function harness(options: { withStatus?: boolean, phase?: string, broken?: boolean, nested?: boolean, catalog?: boolean } = {}) {
   const running = new Set<string>()
   const status = source(() => ({ get: (id: string) => ({ running: running.has(id) }) }))
   const sessions = source(() => ({
     phase: 'ready',
     ids: ['s1', 'sub', 'side'],
+    projectionsBySession: options.catalog ? { s1: { values: { subagentCatalog: [{ id: 'sub' }] } } } : {},
     byId: {
       s1: { running: options.withStatus === false, origin: 'session' },
       sub: { running: true, origin: 'subagent' },
@@ -148,7 +150,26 @@ test('a status change asks for a pass and the next sync follows it', () => {
   expect(h.workspaces.listeners.size).toBe(0)
 })
 
-test('a running subagent or side session marks nothing', () => {
+test('legacy ring aggregation follows only direct catalog children and live status overrides summaries', () => {
+  const h = harness({ catalog: true, nested: true })
+  const view = mount(h)
+  try {
+    adoptPrefs(clampPrefs({ ongoingIndicator: 'ring' }))
+    expect(marked(view)).toBe(false)
+    h.running.add('sub')
+    expect(marked(view)).toBe(true)
+    expect(view.foreign.hasAttribute(RUNNING)).toBe(true)
+    h.running.clear()
+    expect(marked(view)).toBe(false)
+    expect(view.foreign.hasAttribute(RUNNING)).toBe(false)
+  } finally {
+    view.groups.dispose()
+    adoptPrefs(clampPrefs({}))
+    clearPrefsAttributes()
+  }
+})
+
+test('an uncatalogued subagent or side session marks nothing', () => {
   const h = harness()
   h.running.add('sub')
   h.running.add('side')

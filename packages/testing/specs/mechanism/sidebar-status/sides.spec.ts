@@ -4,7 +4,9 @@
  * @risk A chosen side moves the title, or leaves the host's leading band unpainted so a third-party mark covers the title's first glyph.
  */
 import { expect, test } from 'vitest'
-import { bodyAttribute, mount } from './fixture'
+import { SIDEBAR_SECTION_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { attach } from '../../fixtures/host-markup'
+import { bodyAttribute, mount, nativeDot, PART, removeAfterTest } from './fixture'
 import { surfaceAttribute } from '../../fixtures/surface'
 
 const SIDE = surfaceAttribute('sidebar-status.side')
@@ -14,6 +16,42 @@ const STATUS = surfaceAttribute('sidebar-status.row')
 function titleOffset(row: Element, title: Element): number {
   return Math.round(title.getBoundingClientRect().left - row.getBoundingClientRect().left)
 }
+
+test('grouped sessions keep the title fixed while unread and leading dots share the icon corner', () => {
+  const section = attach(document.body, SIDEBAR_SECTION_SELECTOR, 'pinned')
+  removeAfterTest(section)
+  const view = mount('done')
+  section.append(view.row)
+  const start = () => titleOffset(view.row, view.title)
+  bodyAttribute(SIDE, 'left')
+  view.sync()
+  const initial = start()
+  const unread = view.dot!.getBoundingClientRect()
+  const row = view.row.getBoundingClientRect()
+  expect(unread.top).toBeGreaterThan(row.top + row.height / 2)
+  expect(unread.right).toBeLessThan(view.title.getBoundingClientRect().left)
+  view.row.setAttribute(PART, 'session-row row-menu-open')
+  expect(getComputedStyle(view.dot!).visibility).toBe('visible')
+  view.row.setAttribute(PART, 'session-row')
+  bodyAttribute(SIDE, 'right')
+  expect(view.dot!.getBoundingClientRect().left).toBe(unread.left)
+  const running = nativeDot('ongoing')
+  view.dot!.replaceWith(running)
+  view.sync()
+  expect(running.getBoundingClientRect().left).toBeGreaterThan(row.left + row.width / 2)
+  expect(start()).toBe(initial)
+  bodyAttribute(SIDE, 'left')
+  expect(running.getBoundingClientRect().left).toBe(unread.left)
+  const warning = nativeDot('warning')
+  running.replaceWith(warning)
+  view.sync()
+  expect(warning.getBoundingClientRect().left).toBeGreaterThan(row.left + row.width / 2)
+  expect(start()).toBe(initial)
+  warning.remove()
+  view.sync()
+  expect(getComputedStyle(view.seat).visibility).toBe('hidden')
+  expect(start()).toBe(initial)
+})
 
 test('the trailing side keeps the host leading band reserved', () => {
   bodyAttribute(SIDE, 'right')

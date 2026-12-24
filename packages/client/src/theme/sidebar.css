@@ -526,8 +526,8 @@ body[data-dsh-claude-style] [data-dsh-claude-part~="project-row"] [data-dsh-clau
   justify-content: center;
   color: var(--dsw-alias-label-secondary, #70686a);
 }
-body[data-dsh-claude-style] [data-dsh-claude-part~="group-section"]:hover [data-dsh-claude-part~="project-row"] [data-dsh-claude-part~="row-chevron"] {
-  display: inline-flex !important;
+body[data-dsh-claude-style] [data-dsh-claude-part~="group-section"]:hover [data-dsh-claude-part~="project-row"] [data-dsh-claude-part~="row-chevron"]:not([data-sidebar-section] *) {
+  display: inline-flex;
 }
 body[data-dsh-claude-style] [data-dsh-claude-part~="project-row"] [data-dsh-claude-part~="row-actions"] {
   order: 3;
