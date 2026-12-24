@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-24",
+  "group": "fixes",
+  "order": 0,
+  "external": true,
+  "zh": "展开 SuperAgent 工单进度时，步骤底色的左边缘与上方文字齐平",
+  "en": "Align the background of expanded SuperAgent steps with the ticket text above"
+}

@@ -84,6 +84,12 @@ body[data-dsh-claude-style] [data-slot="conversation.input.right"] > [data-slot-
   margin-right: 0;
 }
 
+/* SuperAgent's negative margins extend the shaded steps past the ticket
+   heading. Keep the list padding and let the heading set the column (D3). */
+body[data-dsh-claude-style] .dt-dispatch-rows article > ol {
+  margin-inline: 0;
+}
+
 /* WorkBuddyModelLabel renders an inline-flex row inside the host's block
    triggerLabel and modelName boxes without a width ceiling of its own, so a
    narrow trigger or menu row clips the trailing promotion pill and load icon
