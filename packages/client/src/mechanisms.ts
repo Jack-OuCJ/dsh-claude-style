@@ -6,6 +6,7 @@
 export { default as SETTINGS_BRAND_LOCKUP_SHEET } from './features/settings/settings-brand-lockup.css?raw'
 export { default as BRAND_CARDS_SHEET } from './features/settings/brand-cards.css?raw'
 export { createFooterMirror } from './features/account/footer-mirror'
+export { FRAGMENT_LINE_ATTRIBUTE, markFragmentLines } from './features/chat-files/fragment-lines'
 export { createReasoningFold } from './features/chat-fold/reasoning-fold'
 export { createProcessFold } from './features/chat-fold/process-fold'
 export { CHAT_FOLD_ATTR, CHAT_STYLE_ATTR } from './constants'

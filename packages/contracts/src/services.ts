@@ -175,6 +175,7 @@ export interface HostSlotOptions {
   order?: number
   priority?: number
   locale?: string
+  inject?: HostSlotRegistration['inject']
   label?(): string
 }
 
@@ -224,6 +225,7 @@ export interface HostSlotRegistration {
   /** The registrant's business face; a session-scoped slot hands it the session id, and the sidebar's carries its pin list. */
   inject?(sessionId?: string): Record<string, unknown> & {
     setPinned?: unknown
+    resolveFilePath?: (path: string) => string
     hooks?: Record<string, unknown> & { entryPins?: unknown }
     keyedHooks?: Record<string, unknown>
   }
@@ -373,6 +375,10 @@ export interface HostChatBlock {
   argsRaw?: string
   /** Stable across running/settled stages; distinguishes calls when the host reuses a row element. */
   callId?: string
+  /** Session event time in Unix milliseconds; on a settled block this is the result time. */
+  time?: number
+  /** Paired call time in Unix milliseconds; null when the call left the loaded window. */
+  callTime?: number | null
   /** The call a settled node reports: its tool name and the raw arguments. */
   call?: { name: string, argsRaw: string }
   isError?: boolean

@@ -5,9 +5,10 @@
  * the group, and the flat layout is the host's list untouched.
  *
  * @capability process-column
- * @features process-column
+ * @features process-column,chat-fold
  * @risk The column layout leaves a group as the host's flat list, hides the only words a row has, stacks rows over each other, grows the transcript with a long group instead of scrolling it inside the card, or leaves its card behind once the reader goes back to the flat layout.
  */
+import parser from 'postcss-selector-parser'
 import { CONVERSATION_PARTS, PAGE_PARTS } from '@dsh-claude-style/engine/parts-table'
 import { spec, host } from '../../fixtures/behaviour.mjs'
 import { partClass } from '../../fixtures/parts.mjs'
@@ -57,12 +58,19 @@ async function mountGroup(t) {
       row(m.toolKind, null, [], '查找文件', '*.md'),
       row(m.stepKind, m.reasoning, m.think, '思考', null),
     )
+    const shell = document.createElement('div')
+    const activity = element(m.activity, undefined, 'button')
+    const label = document.createElement('span')
+    label.textContent = 'Read'
+    activity.append(label)
+    shell.append(activity)
     body.append(content)
-    group.append(body)
+    group.append(shell, body)
     document.querySelector(m.scroller).append(group)
   }, {
     scroller: host('chat.scroller'),
     group: host.attributes('process.group'),
+    activity: parser().astSync(host('process.activity')).first.nodes.filter(node => node.type === 'attribute').map(node => [node.attribute, 'read']),
     body: host.attributes('process.body'),
     content: host.attributes('process.content'),
     kind: host('chat.user-row'),
@@ -135,6 +143,73 @@ export default spec({ page: 'composer' }, ({ test }) => {
 
     await t.prefs({ processRows: 'flat' })
     t.expectThat.equal(await readGroup(t), flat, 'going back to the flat layout leaves the group as the host drew it')
+  })
+
+  test('the column header counts hidden calls even with chat animations off', async (t) => {
+    await t.prefs({ chatAnimations: false, motion: 'full', processRows: 'column' })
+    await mountGroup(t)
+    await t.page.evaluate(content => {
+      const list = document.querySelector(content)
+      const call = list.children[1]
+      const hiddenCall = call.cloneNode(true)
+      hiddenCall.hidden = true
+      list.replaceChildren(call, hiddenCall, hiddenCall.cloneNode(true))
+    }, host('process.content'))
+    const expectTitle = async (count, reason) => {
+      const title = await t.page.waitForFunction(([activity, expected]) => {
+        const header = document.querySelector(activity)
+        if (!header.innerText.includes(expected)) return null
+        return [header.getAttribute('aria-label')?.match(/\d+/g) ?? [], header.firstElementChild.checkVisibility(), header.getAnimations({ subtree: true }).length]
+      }, [host('process.activity'), count ?? 'Read'])
+      t.expectThat.equal(await title.jsonValue(), [count ? [count] : [], count === null, 0], reason)
+    }
+    await expectTitle('3', 'three calls share one visible row and replace the category label')
+    await t.page.evaluate(content => {
+      const list = document.querySelector(content)
+      list.append(list.firstElementChild.cloneNode(true))
+    }, host('process.content'))
+    await expectTitle('4', 'a new call increments the total without rolling')
+    await t.prefs({ chatAnimations: true })
+    await expectTitle('4', 'animated summaries count the same calls')
+    await t.prefs({ chatAnimations: false })
+    await expectTitle('4', 'switching animations off keeps the count')
+    await t.prefs({ processRows: 'flat' })
+    await expectTitle(null, 'flat mode returns the original label')
+  })
+
+  test('a single call needs no group toggle, and growing or leaving the column restores it', async (t) => {
+    await mountGroup(t)
+    await t.page.evaluate(content => {
+      const list = document.querySelector(content)
+      list.replaceChildren(list.children[1])
+      list.parentElement.setAttribute('hidden', 'until-found')
+    }, host('process.content'))
+    const visibility = async () => {
+      await t.settle()
+      return t.page.evaluate(([activity, content]) => [document.querySelector(activity).checkVisibility(),
+        document.querySelector(content).firstElementChild.getBoundingClientRect().height > 0], [host('process.activity'), host('process.content')])
+    }
+    await t.prefs({ processRows: 'column' })
+    t.expectThat.equal(await visibility(), [false, true], 'only the call is shown')
+    const revealed = await t.page.evaluate(content => {
+      const list = document.querySelector(content)
+      let requested = false
+      list.parentElement.addEventListener('beforematch', () => { requested = true }, { once: true })
+      list.firstElementChild.click()
+      return requested
+    }, host('process.content'))
+    t.expectThat.equal(revealed, true, 'interacting with the single call requests a reveal from its searchable host fold')
+    await t.page.evaluate(([content, kind, context]) => {
+      const injection = document.createElement('div')
+      injection.setAttribute(kind, context)
+      document.querySelector(content).prepend(injection)
+    }, [host('process.content'), host('chat.user-row'), host('chat.context-kind')])
+    t.expectThat.equal((await visibility())[0], false, 'session context does not add a call')
+    await t.page.evaluate(content => document.querySelector(content).append(document.createElement('div')), host('process.content'))
+    t.expectThat.equal((await visibility())[0], true, 'a second member brings back the group toggle')
+    await t.page.evaluate(content => document.querySelector(content).lastElementChild.remove(), host('process.content'))
+    await t.prefs({ processRows: 'flat' })
+    t.expectThat.equal((await visibility())[0], true, 'the original control returns')
   })
 
   test('the column layout keeps the host’s window on the group body, and an opened thought scrolls with it', async (t) => {

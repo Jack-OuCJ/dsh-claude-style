@@ -1,0 +1,172 @@
+body[data-dsh-claude-style] .dsh-claude-run-content {
+  flex: 1;
+  min-width: 0;
+}
+
+body[data-dsh-claude-style] .dsh-claude-run-layout {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+body[data-dsh-claude-style] .dsh-claude-run-title {
+  flex: none;
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+body[data-dsh-claude-style] .dsh-claude-run-names {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--dsw-alias-label-secondary);
+  font: 400 12px/20px var(--dsh-claude-font-code);
+}
+
+body[data-dsh-claude-style] .dsh-claude-run-repeat,
+body[data-dsh-claude-style] .dsh-claude-run-meta {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+body[data-dsh-claude-style] .dsh-claude-run-counts {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+  font: 500 12px/20px var(--dsh-claude-font-code);
+}
+
+body[data-dsh-claude-style] .dsh-claude-run-counts .dsh-claude-file-add {
+  color: color-mix(in srgb, var(--dsh-claude-diff-added) 62%, var(--dsw-alias-label-primary));
+}
+
+body[data-dsh-claude-style] .dsh-claude-run-counts .dsh-claude-file-del {
+  color: color-mix(in srgb, var(--dsh-claude-diff-deleted) 72%, var(--dsw-alias-label-primary));
+}
+
+body[data-dsh-claude-style] .dsh-claude-run-body {
+  padding: 0 0 8px 22px;
+  min-width: 0;
+  font: 400 13px/20px var(--dsh-claude-font-code);
+}
+
+body[data-dsh-claude-style] .dsh-claude-run-read {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+  padding: 8px 0;
+  border: none;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  overflow-wrap: anywhere;
+}
+
+body[data-dsh-claude-style] .dsh-claude-run-read::before {
+  content: '›';
+}
+
+body[data-dsh-claude-style] .dsh-claude-run-read[aria-expanded="true"]::before {
+  transform: rotate(90deg);
+}
+
+body[data-dsh-claude-style] .dsh-claude-run-meta,
+body[data-dsh-claude-style] .dsh-claude-run-tabs {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+body[data-dsh-claude-style] .dsh-claude-run-meta {
+  padding-block: 8px;
+  gap: 8px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+body[data-dsh-claude-style] .dsh-claude-run-tabs {
+  overflow-x: auto;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
+}
+
+body[data-dsh-claude-style] .dsh-claude-run-meta button,
+body[data-dsh-claude-style] .dsh-claude-run-tabs button {
+  cursor: pointer;
+  border: none;
+  padding: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--dsw-alias-label-secondary);
+  outline-offset: -2px;
+}
+
+body[data-dsh-claude-style] .dsh-claude-run-meta button {
+  min-width: 0;
+  margin-inline-end: auto;
+  text-align: start;
+  overflow-wrap: anywhere;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+body[data-dsh-claude-style] .dsh-claude-run-tabs button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-height: 36px;
+  gap: 6px;
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+}
+
+body[data-dsh-claude-style] .dsh-claude-run-tabs button[aria-selected="true"] {
+  border-color: var(--dsw-alias-brand-primary);
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+body[data-dsh-claude-style] .dsh-claude-run-body button:hover {
+  color: var(--dsw-alias-label-primary);
+}
+
+body[data-dsh-claude-style] [data-dsh-claude-fragment-body] {
+  padding-block: 4px;
+  font: 400 13px/22px var(--dsh-claude-font-code);
+}
+
+body[data-dsh-claude-style] [data-dsh-claude-fragment-path] {
+  display: none;
+}
+
+body[data-dsh-claude-style] [data-dsh-claude-fragment-line] {
+  position: relative;
+  padding-inline: 5ch 8px;
+  color: var(--dsw-alias-label-primary);
+}
+
+/* DiffBlock owns ::before for its +/- prefixes (D43). */
+body[data-dsh-claude-style] [data-dsh-claude-fragment-line]::after {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4ch;
+  text-align: end;
+  content: attr(data-dsh-claude-fragment-line);
+  color: var(--dsw-alias-label-secondary);
+  user-select: none;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-page-under-600] .dsh-claude-run-body {
+  padding-inline-start: 0;
+}
+
+body[data-dsh-claude-style][data-dsh-claude-page-under-600] .dsh-claude-run-tabs button {
+  min-height: 40px;
+}

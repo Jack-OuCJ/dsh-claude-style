@@ -1,4 +1,5 @@
-import { CHAT_FOLD_ATTR } from '../../constants'
+import { watchChatMode } from '../../shared/chat-mode'
+import { CHAT_FOLD_ATTR, PROCESS_ROWS_COLUMN } from '../../constants'
 import { isChatFoldBusy } from './fold-glide-parts'
 import { installChatFoldGlide } from './fold-glide'
 import { createMessageFold } from './message-fold'
@@ -18,12 +19,27 @@ export interface ChatFoldHandle extends FeatureHandle {
   hasPendingWindow(flow: Element): boolean
 }
 
-/* One preference controls every fold behaviour. Install only while dsh-chat-ux is absent (D76);
-   ui.chatFold lets the follow guard exclude an active glide and disappears on teardown. */
+/** A single owner releases the previous summary and its pending frames before changing modes (D12, D40). */
 export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
+  return watchChatMode(
+    prefs => prefs.chatAnimations ? 'animated' : prefs.processRows === PROCESS_ROWS_COLUMN ? 'counts' : null,
+    (mode, release) => {
+      release.push(() => { delete ui.chatFold })
+      if (mode === 'animated') return installFolds(ui, release)
+      const summary = createProcessSummary(false)
+      release.push(summary.stop)
+      ui.chatFold = { isBusy: () => false, hasPendingWindow: () => false, onCopyChange: summary.rewrite }
+    },
+  )
+}
+
+function installFolds(ui: FeatureUi<typeof manifest>, release: (() => void)[]) {
   document.body.setAttribute(CHAT_FOLD_ATTR, '')
+  release.push(() => document.body.removeAttribute(CHAT_FOLD_ATTR))
   const stream = createReasoningStream()
+  release.push(stream.stop)
   let stopReasoning: (() => void) | null = null
+  release.push(() => stopReasoning?.())
   const startReasoning = () => {
     // An automatic press needs the saved choice: the defaults holding until the
     // first form snapshot must not open a row whose stored choice is collapsed.
@@ -33,11 +49,13 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     })
   }
   startReasoning()
-  const stopPrefs = subscribePrefs(startReasoning)
-  const stopProcess = createProcessFold()
+  release.push(subscribePrefs(startReasoning))
+  release.push(createProcessFold())
   const summary = createProcessSummary()
+  release.push(summary.stop)
   const messageFold = createMessageFold(() => ui.schedule?.())
-  const stopGlide = installChatFoldGlide()
+  release.push(messageFold.stop)
+  release.push(installChatFoldGlide())
   ui.chatFold = {
     isBusy: isChatFoldBusy,
     hasPendingWindow: stream.hasPendingWindow,
@@ -63,16 +81,5 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
       stream.sync()
       messageFold.reposition()
     },
-  }
-  return () => {
-    delete ui.chatFold
-    stopPrefs()
-    stream.stop()
-    stopReasoning?.()
-    stopProcess()
-    summary.stop()
-    messageFold.stop()
-    stopGlide()
-    document.body.removeAttribute(CHAT_FOLD_ATTR)
   }
 }

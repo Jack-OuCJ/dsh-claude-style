@@ -4,7 +4,7 @@ export default {
   id: 'chatFold',
   order: 200,
   contracts: ['conversation.session', 'conversation.session-attribute', 'shell.phase', 'chat.assistant-step-kind', 'chat.flow', 'chat.follow-threshold', 'chat.group-part', 'chat.group-part-reasoning', 'chat.message-bubble', 'chat.motion-scope', 'chat.pending-steering', 'chat.phase', 'chat.process-answer', 'chat.process-member', 'chat.reasoning-text', 'chat.scroller', 'chat.shimmer', 'chat.shimmer-attribute', 'chat.steering-kind', 'chat.streaming-attribute', 'chat.think-row', 'chat.think-running', 'chat.tool-call-kind', 'chat.turn-attribute', 'chat.turn-error', 'chat.turn-tail', 'chat.user-kind', 'chat.user-row', 'composer.composing', 'composer.echo', 'fold.disclosure', 'fold.disclosure-header', 'fold.expandable', 'fold.expanded', 'fold.skipped', 'fold.toggle', 'process.activity', 'process.body', 'process.expanded-mode', 'process.group', 'process.header-label'],
-  pref: 'chatAnimations',
+  ungated: 'Column counts follow processRows; folding and animated summaries follow chatAnimations (D76).',
   yieldsTo: 'dsh-chat-ux',
   stylesheets: [
     { file: 'fold.css', rank: 170 },

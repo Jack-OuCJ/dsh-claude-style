@@ -14,7 +14,7 @@ body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flo
    stands in for — and hides that marked element alone, so anything else the host keeps
    inside the control stays visible. */
 
-body[data-dsh-claude-style][data-dsh-claude-chat-fold] [data-step-process][data-dsh-claude-summary] button[data-process-activity] > [data-dsh-claude-summary-replaced] {
+body[data-dsh-claude-style] [data-step-process][data-dsh-claude-summary] button[data-process-activity] > [data-dsh-claude-summary-replaced] {
   display: none;
 }
 
