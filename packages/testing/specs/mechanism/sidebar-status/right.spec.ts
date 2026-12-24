@@ -7,7 +7,7 @@ import { expect, test } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { SESSION_PHASE_ATTRIBUTE, SLOT_ITEM_SELECTOR } from '@dsh-claude-style/contracts/dom'
 import { hostElement } from '../../fixtures/host-markup'
-import { mount, nativeDot, PART } from './fixture'
+import { bodyAttribute, keyboardFocus, mount, nativeDot, PART } from './fixture'
 import { surfaceAttribute } from '../../fixtures/surface'
 
 const STATUS = surfaceAttribute('sidebar-status.row')
@@ -45,6 +45,81 @@ test.each(['ongoing', 'warning', 'done', 'error'])('%s native status moves visua
   expect(getComputedStyle(view.seat).position).toBe('absolute')
   expect(center(dot).x).toBeGreaterThan(center(view.row).x)
   avoidsMenu(dot, view.menu, 'ltr')
+})
+
+test.each(['left', 'right'])('session ring on the %s preference shares the menu column and clears while open', async side => {
+  bodyAttribute(surfaceAttribute('sidebar-status.side'), side)
+  bodyAttribute(ONGOING_INDICATOR, 'ring')
+  const view = mount('idle')
+  view.menu.setAttribute(PART, 'row-icon-button')
+  view.menu.style.removeProperty('width')
+  view.sync()
+  const start = () => view.title.getBoundingClientRect().left
+  const resting = start()
+  const ring = nativeDot('ongoing')
+  view.dot!.replaceWith(ring)
+  view.sync()
+  expect(center(ring).x).toBeGreaterThan(center(view.row).x)
+  expect(getComputedStyle(ring).pointerEvents).toBe('none')
+  expect(start()).toBe(resting)
+  const x = center(ring).x
+  try {
+    await userEvent.hover(view.row)
+    expect(getComputedStyle(ring).visibility).toBe('hidden')
+    expect(center(view.menu).x).toBeCloseTo(x)
+    expect(start()).toBe(resting)
+    view.row.setAttribute(PART, 'session-row row-menu-open')
+    await userEvent.unhover(view.row)
+    expect(getComputedStyle(ring).visibility).toBe('hidden')
+    ring.replaceWith(nativeDot('idle'))
+    view.sync()
+    view.row.setAttribute(PART, 'session-row')
+    expect(getComputedStyle(view.seat).visibility).toBe('hidden')
+    expect(start()).toBe(resting)
+  } finally {
+    await userEvent.unhover(document.body)
+  }
+})
+
+test.each(['warning', 'error', 'ongoing'])('the trailing %s seat yields pointer hits to the revealed button', async state => {
+  bodyAttribute(surfaceAttribute('sidebar-status.side'), 'right')
+  bodyAttribute(ONGOING_INDICATOR, 'breathe')
+  const view = mount(state)
+  view.sync()
+  let clicks = 0
+  view.menu.addEventListener('click', () => { clicks++ })
+  try {
+    await userEvent.hover(view.row)
+    const { x, y } = center(view.menu)
+    expect(document.elementFromPoint(x, y)).toBe(view.menu)
+    await userEvent.click(view.menu)
+    expect(clicks).toBe(1)
+  } finally {
+    await userEvent.unhover(document.body)
+  }
+})
+
+test('keyboard focus replaces even a static session ring and preserves the external leading action', () => {
+  bodyAttribute(ONGOING_INDICATOR, 'ring')
+  bodyAttribute(surfaceAttribute('skin.motion'), 'reduced')
+  const view = mount('ongoing')
+  view.sync()
+  expect(getComputedStyle(view.dot!).animationName).toBe('none')
+  expect(getComputedStyle(view.dot!).visibility).toBe('visible')
+  const label = document.createElement('span')
+  label.textContent = 'Running'
+  view.seat.append(label)
+  keyboardFocus(view.row)
+  expect(getComputedStyle(view.dot!).visibility).toBe('hidden')
+  expect(getComputedStyle(label).visibility).toBe('visible')
+  view.row.blur()
+  expect(getComputedStyle(view.dot!).visibility).toBe('visible')
+  view.dot!.remove()
+  const extension = document.createElement('button')
+  view.outlet.append(extension)
+  view.sync()
+  extension.focus()
+  expect(getComputedStyle(extension).visibility).toBe('visible')
 })
 
 test('idle state, an empty seat and an empty native outlet paint no hollow indicator', () => {
@@ -162,12 +237,12 @@ test.each(['ltr', 'rtl'] as const)('%s hover and open menus hide the status seat
   expect(getComputedStyle(view.row).paddingInlineEnd).toBe('26px')
   try {
     await userEvent.hover(view.row)
-    expect(getComputedStyle(view.seat).visibility).toBe('hidden')
+    expect(getComputedStyle(view.dot!).visibility).toBe('hidden')
     expect(getComputedStyle(view.row).paddingInlineEnd).toBe('6px')
     await userEvent.unhover(view.row)
     expect(getComputedStyle(view.seat).visibility).toBe('visible')
     view.row.setAttribute(PART, 'session-row row-menu-open')
-    expect(getComputedStyle(view.seat).visibility).toBe('hidden')
+    expect(getComputedStyle(view.dot!).visibility).toBe('hidden')
     expect(getComputedStyle(view.row).paddingInlineEnd).toBe('6px')
     view.row.setAttribute(PART, 'session-row')
     expect(getComputedStyle(view.seat).visibility).toBe('visible')

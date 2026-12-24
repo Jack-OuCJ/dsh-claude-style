@@ -1,6 +1,6 @@
 /**
  * The mark a closed workspace row carries while a session under it runs: the
- * reader's dot at the chosen end, the ring before the name, the title handed
+ * reader's dot at the chosen end, the ring in the action column, the title handed
  * to the shimmer, and nothing left behind when the session stops.
  *
  * @capability sidebar-status
@@ -11,7 +11,7 @@ import { expect, test } from 'vitest'
 import { CHROME_SHEET, SIDEBAR_STATUS_SHEET, WorkspaceRunningMark } from '@dsh-claude-style/client/mechanisms'
 import { SESSION_TITLE_MARQUEE_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
 import { surfaceAttribute, surfaceClass } from '../../fixtures/surface'
-import { bodyAttribute, PART, removeAfterTest, sheetRules } from './fixture'
+import { bodyAttribute, keyboardFocus, PART, removeAfterTest, sheetRules } from './fixture'
 
 const RUNNING = surfaceAttribute('sidebar-status.workspace-running')
 const SIDE = surfaceAttribute('sidebar-status.side')
@@ -117,11 +117,14 @@ test('the trailing dot stands in the reserved column and the leading dot follows
   view.mark.dispose()
 })
 
-test('the ring leads the workspace name on either marker side, leaving room for the row actions', () => {
+test('the workspace ring yields its column to actions without moving the name on either side', () => {
   bodyAttribute(INDICATOR, 'ring')
-  bodyAttribute(SIDE, 'left')
   const view = mountRow()
-  const restingInset = getComputedStyle(view.row).paddingInlineEnd
+  view.button.setAttribute(PART, 'row-icon-button')
+  view.button.style.removeProperty('width')
+  const start = () => view.title.getBoundingClientRect().left
+  const resting = start()
+  const control = view.button.getBoundingClientRect()
   view.mark.update(true, 'ring')
   for (const side of ['left', 'right']) {
     bodyAttribute(SIDE, side)
@@ -129,14 +132,39 @@ test('the ring leads the workspace name on either marker side, leaving room for 
     expect(rings.length).toBe(1)
     const ring = rings[0]!
     expect(getComputedStyle(ring).animationName).not.toBe('none')
-    expect(ring.getBoundingClientRect().right).toBeLessThanOrEqual(view.title.getBoundingClientRect().left)
+    expect(getComputedStyle(ring).pointerEvents).toBe('none')
+    const box = ring.getBoundingClientRect()
+    expect(box.left + box.width / 2).toBeCloseTo(control.left + control.width / 2)
     expect(view.title.getBoundingClientRect().right).toBeLessThanOrEqual(view.actions.getBoundingClientRect().left)
-    expect(getComputedStyle(view.row).paddingInlineEnd).toBe(restingInset)
+    expect(start()).toBe(resting)
+    view.row.setAttribute(PART, 'project-row row-menu-open')
+    expect(getComputedStyle(ring).visibility).toBe('hidden')
+    expect(view.button.getBoundingClientRect().left).toBe(control.left)
+    expect(start()).toBe(resting)
+    view.row.setAttribute(PART, 'project-row')
+    expect(getComputedStyle(ring).visibility).toBe('visible')
   }
+  view.mark.update(false, 'ring')
+  expect(start()).toBe(resting)
   view.mark.dispose()
 })
 
-test('the workspace mute icon follows the name between the running ring and the actions', () => {
+test('keyboard focus exposes workspace actions until focus leaves the running row', () => {
+  bodyAttribute(INDICATOR, 'ring')
+  const view = mountRow()
+  view.mark.update(true, 'ring')
+  const ring = view.row.querySelector(`.${MARK}`)!
+  keyboardFocus(view.row)
+  expect(getComputedStyle(ring).visibility).toBe('hidden')
+  expect(getComputedStyle(view.actions).display).toBe('flex')
+  view.button.focus()
+  expect(getComputedStyle(ring).visibility).toBe('hidden')
+  view.button.blur()
+  expect(getComputedStyle(ring).visibility).toBe('visible')
+  view.mark.dispose()
+})
+
+test('the workspace mute icon follows the name before actions and the running ring', () => {
   bodyAttribute(INDICATOR, 'ring')
   const view = mountRow()
   const badge = document.createElement('span')

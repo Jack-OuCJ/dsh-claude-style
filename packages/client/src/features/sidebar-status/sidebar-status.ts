@@ -4,6 +4,7 @@ import { findSidebarRoot } from '@dsh-claude-style/engine/host'
 import type { HostContext } from '@dsh-claude-style/engine/host'
 import type { FeatureUi } from '../../core/feature'
 import { RightSessionStatus } from './row-status'
+import { createSectionStatus } from './section-status'
 import { watchWorkspaceExpansion, WorkspaceGroupStatus } from './group-status'
 import { PART_ATTR } from '../../constants'
 import type manifest from './sidebar-status.manifest'
@@ -18,6 +19,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   const rows = observeMatches<HTMLElement>(`${SIDEBAR_SLOT_SELECTOR} [data-dsh-claude-part~="session-row"]`, schedule)
   const groupRows = observeMatches<HTMLElement>(`${SIDEBAR_SLOT_SELECTOR} ${WORKSPACE_ROW_SELECTOR}`, schedule)
   const groups = new WorkspaceGroupStatus(ctx, () => groupRows.all(), schedule)
+  const sections = createSectionStatus(ctx, schedule)
   const tracked = new Map<HTMLElement, RightSessionStatus>()
   let present = new Set<HTMLElement>()
   // Per row: the titles the tracked rows hold, rebuilt by each write after the
@@ -59,10 +61,12 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
       view.measure()
     }
     groups.measure()
+    sections.measure()
   }
   function sync() {
     for (const row of present) tracked.get(row)?.sync()
     groups.sync()
+    sections.sync()
     for (const [row, view] of tracked) if (present.has(row) === false) {
       view.dispose()
       tracked.delete(row)
@@ -81,6 +85,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     watchedRoot = null
     rows.release()
     groups.dispose()
+    sections.dispose()
     groupRows.release()
     for (const view of tracked.values()) view.dispose()
     tracked.clear()

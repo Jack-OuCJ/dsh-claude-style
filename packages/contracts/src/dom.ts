@@ -408,6 +408,12 @@ export const SIDEBAR_SLOT_SELECTOR = '[data-slot="sidebar"]'
 export const SIDEBAR_WORKSPACE_HEADER_SELECTOR = '[data-sidebar-workspace-header]'
 /** The persistent list seat on hosts that own the sidebar's collapsible sections. */
 export const NATIVE_SIDEBAR_SECTIONS_SELECTOR = '[data-sidebar-sections]'
+/** WorkspaceBrowser marks section ownership independently of localized labels (D3). */
+export const SIDEBAR_SECTION_SELECTOR = '[data-sidebar-section]'
+export const TASK_DAY_SELECTOR = '[data-task-day]'
+export const SIDEBAR_FOLDED_SELECTOR = '[inert][aria-hidden="true"]'
+export const SESSION_SCHEDULE_SELECTOR = '[data-session-schedule-mark]'
+export const KEYBOARD_INPUT_SELECTOR = 'html[data-input-modality="keyboard"]'
 /** The independent host search row above the sidebar list. */
 export const SIDEBAR_SEARCH_ROW_SELECTOR = '[data-sidebar-search-row]'
 export const CONVERSATION_HEADER_SLOT_SELECTOR = '[data-slot="conversation.header"]'

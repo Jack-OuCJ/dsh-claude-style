@@ -34,6 +34,7 @@
     "packages/client/src/features/session-panel/composer-clearance.ts": 1,
     "packages/client/src/features/sidebar-status/group-status.ts": 4,
     "packages/client/src/features/sidebar-status/sidebar-status.ts": 3,
+    "packages/client/src/features/sidebar-status/task-labels.ts": 1,
     "packages/client/src/features/sodium/flow-items.ts": 2,
     "packages/client/src/features/workspace/archived-list.ts": 2,
     "packages/client/src/shared/held-writes.ts": 1,

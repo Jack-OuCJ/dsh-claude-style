@@ -1,7 +1,9 @@
-import { SESSION_ROW_KEY_ATTRIBUTE, WORKSPACE_ROW_EXPANDED_ATTRIBUTE, WORKSPACE_ROW_RUNNING_ATTRIBUTE, WORKSPACE_ROW_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { SESSION_ROW_KEY_ATTRIBUTE, SIDEBAR_FOLDED_SELECTOR, WORKSPACE_ROW_EXPANDED_ATTRIBUTE, WORKSPACE_ROW_RUNNING_ATTRIBUTE, WORKSPACE_ROW_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { ONGOING_INDICATOR_RING } from '@dsh-claude-style/contracts/prefs'
 import { isNonPrimarySessionOrigin } from '@dsh-claude-style/contracts/services'
+import type { HostSectionService, HostSectionView } from '@dsh-claude-style/contracts/workspace-sections'
 import { subscribeMutations } from '@dsh-claude-style/engine/bus'
-import { hostSessionStatus, hostSessions, hostSnapshot, hostWorkspaceView, hostWorkspaces } from '@dsh-claude-style/engine/host'
+import { currentSessionId, hostSessionStatus, hostSessions, hostSnapshot, hostUiWorkspace, hostWorkspaceView, hostWorkspaces } from '@dsh-claude-style/engine/host'
 import type { HostContext } from '@dsh-claude-style/engine/host'
 import { PART_ATTR } from '../../constants'
 import { readPrefs } from '../../core/prefs'
@@ -9,6 +11,8 @@ import { createIdentityMemo } from '../../shared/identity-memo'
 import { createSourceFollow } from '../../shared/source-follow'
 import { WorkspaceRunningMark } from './group-mark'
 import { runningWorkspaces } from './running-groups'
+import { childRings, ringMembership } from './section-model'
+import { TaskLabels } from './task-labels'
 
 /** The host keys a workspace row `workspace:` and the Workspace id. */
 const KEY_PREFIX = 'workspace:'
@@ -52,23 +56,19 @@ export function watchWorkspaceExpansion(root: HTMLElement) {
   })
 }
 
-/**
- * The mark a closed workspace row carries while a session under it runs.
- *
- * Native rows publish running state for their own section's tree (D3, D43).
- * Only unmarked legacy rows need the host's running-session and workspace lists
- * to infer a closed group's status. The inferred ids are rebuilt when those
- * snapshots change. The mark itself is written after the measure phase.
- */
+interface GroupActivity {
+  children?: ReadonlySet<string>
+  legacy(): ReadonlySet<string>
+}
+
+/** Native rows publish primary session activity for their own tree. Rings also reflect direct children (D3, D43). */
 export class WorkspaceGroupStatus {
   /** 按行: the mark each marked row owns, dropped when the row leaves the document. */
   private readonly marks = new Map<HTMLElement, WorkspaceRunningMark>()
   /** 按行: the rows that carry a mark after the last measure, rebuilt from the page's rows. */
   private wanted = new Set<HTMLElement>()
-  /** The three lists this mark reads, followed so a status change with no page node asks for a pass. */
   private readonly sources: ReturnType<typeof createSourceFollow>
-  /** The workspace ids holding a running session, kept while the snapshots they came from stand. */
-  private readonly marked = createIdentityMemo<ReadonlySet<string> | null>()
+  private readonly marked = createIdentityMemo<GroupActivity | null>()
 
   /**
    * @param ctx - the host context the lists are read from.
@@ -79,11 +79,16 @@ export class WorkspaceGroupStatus {
     this.sources = createSourceFollow(schedule)
   }
 
+  private readonly labels = new TaskLabels()
+
   measure() {
-    this.wanted = this.read()
+    const rows = this.rows()
+    this.labels.measure(rows)
+    this.wanted = this.read(rows)
   }
 
   sync() {
+    this.labels.sync()
     const look = readPrefs().ongoingIndicator
     for (const [row, mark] of this.marks) {
       if (this.wanted.has(row) && row.isConnected) continue
@@ -102,57 +107,71 @@ export class WorkspaceGroupStatus {
   }
 
   /** The workspace ids a closed row is marked for, or null while the lists have not answered. */
-  private runningIds(): ReadonlySet<string> | null {
+  private runningIds(ring: boolean): GroupActivity | null {
     const statusSource = hostSessionStatus(this.ctx)
     const sessionsSource = hostSessions(this.ctx)?.list ?? null
     const workspacesSource = hostWorkspaces(this.ctx)?.list ?? null
-    this.sources.follow([statusSource, sessionsSource, workspacesSource])
+    const store = hostWorkspaceView(this.ctx)
+    this.sources.follow([statusSource, sessionsSource, workspacesSource, store])
     const workspaces = hostSnapshot(workspacesSource)
     const sessions = hostSnapshot(sessionsSource)
     const status = hostSnapshot(statusSource)
-    const view = hostWorkspaceView(this.ctx)
-    const nested = view !== null && view.getSnapshot().groupBy === 'workspace-tree'
-    return this.marked.get([workspaces, sessions, status, nested], () => {
-      // A list that has not answered says nothing about who runs; no mark is
-      // drawn from a guess, and a mark already standing is taken away.
-      if (workspaces === null || sessions === null || workspaces.phase === 'pending' || !Array.isArray(workspaces.items)) return null
-      const running = new Set<string>()
-      for (const id of sessions.ids) {
-        const summary = sessions.byId?.[id]
-        if (summary === undefined || summary === null || isNonPrimarySessionOrigin(summary.origin)) continue
-        const live = typeof status?.get === 'function' ? status.get(id)?.running : undefined
-        if ((live ?? summary.running) === true) running.add(id)
+    const view: HostSectionView | undefined = store?.getSnapshot()
+    const owner: HostSectionService | null = ring ? hostUiWorkspace(this.ctx) : null
+    const classify = owner?.sectionForWorkspace
+    const current = ring ? currentSessionId(this.ctx) : null
+    const today = classify ? new Date().setHours(0, 0, 0, 0) : null
+    return this.marked.get([workspaces, sessions, status, view, ring, classify, current, today], () => {
+      if (!workspaces || !sessions || sessions.phase === 'pending' || workspaces.phase === 'pending' || !Array.isArray(workspaces.items)) return null
+      const active = ring ? ringMembership(workspaces, sessions, current, status) : null
+      const children = active && classify && view && today !== null ? childRings(workspaces.items, classify, view, today, active) : undefined
+      // Avoid building a second tree on hosts that publish all workspace flags.
+      let inferred: ReadonlySet<string> | undefined
+      return {
+        children,
+        legacy() {
+          if (inferred) return inferred
+          const running = new Set<string>()
+          for (const id of sessions.ids) {
+            const summary = sessions.byId?.[id]
+            if (!summary || isNonPrimarySessionOrigin(summary.origin)) continue
+            const live = active ? active(id, view?.archivedFilter) : status?.get(id)?.running ?? summary.running
+            if (live) running.add(id)
+          }
+          inferred = runningWorkspaces(workspaces.items, running, view?.groupBy === 'workspace-tree')
+          return inferred
+        },
       }
-      return runningWorkspaces(workspaces.items, running, nested)
     })
   }
 
   /** The rows that should carry a mark now: closed workspaces holding a running session. */
-  private read(): Set<HTMLElement> {
+  private read(rows: HTMLElement[]): Set<HTMLElement> {
     // 按行: one measure's wanted rows, all still on the page.
     const wanted = new Set<HTMLElement>()
-    let marked: ReadonlySet<string> | null | undefined
-    for (const row of this.rows()) {
+    let marked: GroupActivity | null | undefined
+    const ring = readPrefs().ongoingIndicator === ONGOING_INDICATOR_RING
+    for (const row of rows) {
+      if (ring && row.closest(SIDEBAR_FOLDED_SELECTOR)) continue
       const key = row.getAttribute(SESSION_ROW_KEY_ATTRIBUTE)
       // The native Recent heading also has a workspace key for keyboard traversal.
       if (key === null || !key.startsWith(KEY_PREFIX) || !row.matches(PROJECT_ROW_SELECTOR)) continue
       if (row.getAttribute(WORKSPACE_ROW_EXPANDED_ATTRIBUTE) === 'true') continue
       const id = key.slice(KEY_PREFIX.length)
       const native = id === '' ? null : row.getAttribute(WORKSPACE_ROW_RUNNING_ATTRIBUTE)
-      if (native !== null) {
-        if (native === 'true') wanted.add(row)
+      if (native === 'true') {
+        wanted.add(row)
         continue
       }
-      if (marked === undefined) {
-        try {
-          marked = this.runningIds()
-        } catch {
-          // A legacy host can still hand out a torn-down source. The failure
-          // leaves only those inferred marks absent; native rows remain usable.
-          marked = null
-        }
+      if (native !== null && !ring) continue
+      try {
+        if (marked === undefined) marked = this.runningIds(ring)
+        const ids = native === null ? marked?.legacy() : marked?.children
+        if (ids?.has(id)) wanted.add(row)
+      } catch {
+        // A torn-down source leaves only inferred marks absent; native rows remain usable (D12).
+        marked = null
       }
-      if (marked?.has(id)) wanted.add(row)
     }
     if (marked === undefined) {
       this.sources.release()
@@ -162,6 +181,7 @@ export class WorkspaceGroupStatus {
   }
 
   dispose() {
+    this.labels.dispose()
     this.sources.release()
     this.marked.clear()
     for (const mark of this.marks.values()) mark.dispose()

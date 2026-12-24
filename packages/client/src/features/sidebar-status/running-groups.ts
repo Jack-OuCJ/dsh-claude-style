@@ -20,7 +20,7 @@ export interface RunningWorkspace {
 }
 
 /** The host's own spelling of a directory (ui-workspace's folderPath). */
-function folderPath(path: string) {
+export function folderPath(path: string) {
   return (/^[A-Za-z]:[/\\]/.test(path) || path.startsWith('\\\\') ? path.replaceAll('\\', '/') : path).replace(/\/+$/, '')
 }
 
@@ -29,7 +29,7 @@ function folderPath(path: string) {
  * longest registered path that contains this one, compared on directory
  * boundaries so `C:/work/app` is not inside `C:/work/a`.
  */
-function owningParent(path: string, paths: readonly string[]): string | undefined {
+export function owningParent(path: string, paths: readonly string[]): string | undefined {
   const child = folderPath(path)
   let owner: string | undefined
   let length = -1
@@ -41,6 +41,23 @@ function owningParent(path: string, paths: readonly string[]): string | undefine
     }
   }
   return owner
+}
+
+/** Walk only active branches of this section or day, stopping where another branch already marked the path. */
+export function markAncestors(rows: readonly RunningWorkspace[], marked: Set<string>) {
+  const active = rows.filter(row => marked.has(row.workspaceId))
+  if (!active.length) return
+  const byPath = new Map(rows.map(row => [row.path, row.workspaceId]))
+  const paths = [...byPath.keys()]
+  for (const row of active) {
+    let parent = owningParent(row.path, paths)
+    while (parent !== undefined) {
+      const id = byPath.get(parent)
+      if (id === undefined || marked.has(id)) break
+      marked.add(id)
+      parent = owningParent(parent, paths)
+    }
+  }
 }
 
 /**
@@ -58,20 +75,7 @@ export function runningWorkspaces(workspaces: readonly RunningWorkspace[], runni
       if (running.has(id)) marked.add(workspace.workspaceId)
     }
   }
-  if (nested) {
-    const paths = workspaces.map(workspace => workspace.path)
-    const idByPath = new Map<string, string>()
-    for (const workspace of workspaces) idByPath.set(folderPath(workspace.path), workspace.workspaceId)
-    const parents = new Map<string, string>()
-    for (const workspace of workspaces) {
-      const parent = owningParent(workspace.path, paths)
-      const parentId = parent === undefined ? undefined : idByPath.get(folderPath(parent))
-      if (parentId !== undefined) parents.set(workspace.workspaceId, parentId)
-    }
-    for (const id of [...marked]) {
-      for (let parent = parents.get(id); parent !== undefined; parent = parents.get(parent)) marked.add(parent)
-    }
-  }
+  if (nested) markAncestors(workspaces, marked)
   for (const id of running) if (!accounted.has(id)) marked.add('')
   return marked
 }

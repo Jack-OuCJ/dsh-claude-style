@@ -1,6 +1,6 @@
 import { afterEach, beforeEach } from 'vitest'
-import { RightSessionStatus, SIDEBAR_BASE_SHEET, SIDEBAR_STATUS_SHEET } from '@dsh-claude-style/client/mechanisms'
-import { DARK_THEME_ATTRIBUTE, SESSION_PHASE_ATTRIBUTE, SESSION_STATUS_OUTLET_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { RightSessionStatus, SIDEBAR_BASE_SHEET, SIDEBAR_STATUS_SHEET, SIDEBAR_LAYOUT_SHEET } from '@dsh-claude-style/client/mechanisms'
+import { DARK_THEME_ATTRIBUTE, KEYBOARD_INPUT_SELECTOR, SESSION_PHASE_ATTRIBUTE, SESSION_STATUS_OUTLET_SELECTOR } from '@dsh-claude-style/contracts/dom'
 import { hostElement } from '../../fixtures/host-markup'
 import { literalThemeSheet } from '../../fixtures/theme-tokens'
 import { surfaceAttribute } from '../../fixtures/surface'
@@ -15,7 +15,7 @@ beforeEach(() => {
   bodyAttribute(ENABLED, '')
   const tokens = literalThemeSheet(`body[${ENABLED}]`, DARK_THEME_ATTRIBUTE)
     + `body[${ENABLED}]{--dsw-alias-label-primary:rgb(22,22,22);}`
-  for (const css of [tokens, SIDEBAR_BASE_SHEET, SIDEBAR_STATUS_SHEET]) {
+  for (const css of [tokens, SIDEBAR_BASE_SHEET, SIDEBAR_STATUS_SHEET, SIDEBAR_LAYOUT_SHEET]) {
     const element = document.createElement('style')
     element.append(document.createTextNode(css))
     document.head.appendChild(element)
@@ -83,14 +83,26 @@ export function nativeDot(state: string): Element {
   return dot
 }
 
-export function bodyAttribute(name: string, value: string | null) {
-  const before = document.body.getAttribute(name)
-  if (value === null) document.body.removeAttribute(name)
-  else document.body.setAttribute(name, value)
+function temporaryAttribute(element: HTMLElement, name: string, value: string | null) {
+  const before = element.getAttribute(name)
+  if (value === null) element.removeAttribute(name)
+  else element.setAttribute(name, value)
   teardown.push(() => {
-    if (before === null) document.body.removeAttribute(name)
-    else document.body.setAttribute(name, before)
+    if (before === null) element.removeAttribute(name)
+    else element.setAttribute(name, before)
   })
+}
+
+export function bodyAttribute(name: string, value: string | null) {
+  temporaryAttribute(document.body, name, value)
+}
+
+export function keyboardFocus(row: HTMLElement) {
+  for (const { name, value } of hostElement(KEYBOARD_INPUT_SELECTOR).attributes) {
+    temporaryAttribute(document.documentElement, name, value)
+  }
+  row.tabIndex = 0
+  row.focus()
 }
 
 export function removeAfterTest(element: Element) {

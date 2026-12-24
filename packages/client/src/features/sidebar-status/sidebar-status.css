@@ -5,7 +5,7 @@
    otherwise cover the title's first glyph. */
 body[data-dsh-claude-style] [data-dsh-claude-part~="session-row"][data-dsh-claude-row-status] {
   position: relative;
-  padding-inline-end: 26px;
+  padding-inline-end: var(--dsh-claude-action-inset, 26px);
 }
 /* A row whose leading seat carries another plugin's content stands outside the
    skin's own mark: with the mark on the leading side no column is kept at the
@@ -19,7 +19,7 @@ body[data-dsh-claude-style][data-dsh-claude-ongoing-side="left"] [data-dsh-claud
    padding as it was: that content still stands in the host's slot. */
 body[data-dsh-claude-style]:not([data-dsh-claude-ongoing-side="left"]) [data-dsh-claude-part~="session-row"][data-dsh-claude-row-status="active"],
 body[data-dsh-claude-style]:not([data-dsh-claude-ongoing-side="left"]) [data-dsh-claude-part~="session-row"][data-dsh-claude-row-status="idle"] {
-  padding-inline-start: calc(20px + var(--dsh-workspace-indent, 0px));
+  padding-inline-start: var(--dsh-claude-row-inset, calc(20px + var(--dsh-workspace-indent, 0px)));
 }
 /* The list's own overflow row — “Show N more sessions” — carries the host's
    inset for a row that still holds the leading status band, so its words stand
@@ -49,6 +49,56 @@ body[data-dsh-claude-style]:not([data-dsh-claude-ongoing-side="left"]) [data-dsh
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+/* Native status is non-interactive. Keep its labels exposed to assistive
+   technology while the underlying action receives the click (D43). */
+body[data-dsh-claude-style] [data-dsh-claude-row-status="active"] > [data-dsh-claude-part~="row-slot"] {
+  pointer-events: none;
+}
+/* The 16px ring seat replaces the final row button. Keep the leading band
+   reserved in flat lists even when the reader chose a leading dot. */
+body[data-dsh-claude-style][data-dsh-claude-ongoing-indicator="ring"] [data-dsh-claude-part~="session-row"][data-dsh-claude-row-phase="ongoing"] {
+  padding-inline-start: var(--dsh-claude-row-inset, calc(20px + var(--dsh-workspace-indent, 0px)));
+  padding-inline-end: var(--dsh-claude-action-inset, 26px);
+}
+body[data-dsh-claude-style][data-dsh-claude-ongoing-indicator="ring"] [data-dsh-claude-part~="session-row"][data-dsh-claude-row-phase="ongoing"] > [data-dsh-claude-part~="row-slot"] {
+  position: absolute;
+  inset-inline-end: 6px;
+  top: calc(50% - 8px);
+  width: 16px;
+}
+/* In native sections the icon carries the leading inset. The host keeps the
+   status and its accessible labels in one slot (D43); only its paint moves. */
+body[data-dsh-claude-style] [data-sidebar-section] [data-dsh-claude-part~="session-row"]:is([data-dsh-claude-row-status="active"], [data-dsh-claude-row-status="idle"]) > [data-dsh-claude-part~="row-slot"] {
+  position: absolute;
+  inset-inline-end: 6px;
+  top: calc(50% - 8px);
+}
+body[data-dsh-claude-style] [data-sidebar-section] [data-dsh-claude-part~="session-row"]:is([data-dsh-claude-row-phase="warning"], [data-dsh-claude-row-phase="error"]) {
+  padding-inline-end: var(--dsh-claude-action-inset, 26px);
+}
+body[data-dsh-claude-style] [data-sidebar-section] [data-dsh-claude-part~="session-row"]:is([data-dsh-claude-row-phase="done"], [data-dsh-claude-row-status="idle"]) {
+  padding-inline-end: 6px;
+}
+body[data-dsh-claude-style] [data-sidebar-section] [data-dsh-claude-part~="session-row"][data-dsh-claude-row-phase="done"] > [data-dsh-claude-part~="row-slot"],
+body[data-dsh-claude-style][data-dsh-claude-ongoing-side="left"]:not([data-dsh-claude-ongoing-indicator="ring"]) [data-sidebar-section] [data-dsh-claude-row-phase="ongoing"] > [data-dsh-claude-part~="row-slot"] {
+  --dsh-claude-action-status: visible;
+  inset-inline: calc(var(--dsh-claude-row-inset, 8px) + 12px) auto;
+  top: calc(50% + 3px);
+  width: 6px;
+  height: 6px;
+}
+body[data-dsh-claude-style] [data-sidebar-section] [data-dsh-claude-row-status="active"] > [data-dsh-claude-part~="row-slot"] > [data-state="done"],
+body[data-dsh-claude-style][data-dsh-claude-ongoing-side="left"]:not([data-dsh-claude-ongoing-indicator="ring"]) [data-sidebar-section] [data-dsh-claude-row-status="active"] > [data-dsh-claude-part~="row-slot"] > [data-state="ongoing"] {
+  max-width: 6px;
+  max-height: 6px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--dsh-claude-sidebar-canvas);
+}
+/* StateDot normally paints the middle 60% of a 10px box. The corner already
+   gives the dot its final footprint (D3). */
+body[data-dsh-claude-style] [data-sidebar-section] [data-dsh-claude-row-phase="done"] > [data-dsh-claude-part~="row-slot"] > [data-state="done"]::after {
+  inset: 0;
 }
 /* Completion here means an unread background response, not a generic successful task. */
 body[data-dsh-claude-style] [data-dsh-claude-row-status="active"] > [data-dsh-claude-part~="row-slot"] > [data-state="done"] {
@@ -152,22 +202,9 @@ body[data-dsh-claude-style] [data-dsh-claude-row-status="idle"] > [data-dsh-clau
 body[data-dsh-claude-style] [data-dsh-claude-part~="session-row"][data-dsh-claude-row-status] > [data-dsh-claude-part~="row-slot"]::after,
 body[data-dsh-claude-style] [data-dsh-claude-part~="session-row"][data-dsh-claude-row-status] > [data-dsh-claude-part~="row-slot"] > [data-slot]::after,
 body[data-dsh-claude-style] [data-dsh-claude-part~="session-row"][data-dsh-claude-row-status] > [data-dsh-claude-part~="row-slot"] > [data-slot][data-dsh-claude-holds~="leading-slot-item"]::after { content: none; }
-/* The row's actions stand in the resting line's place on hover: the status seat
-   steps aside with it, and the trailing room it reserved goes back to the inline
-   buttons. The time label is inside the host's resting box, which the host hides
-   on the same hover. */
-@media (hover: hover) {
-  body[data-dsh-claude-style] [data-dsh-claude-part~="session-row"][data-dsh-claude-row-status]:is(:hover, [data-dsh-claude-part~="row-menu-open"]) {
-    padding-inline-end: 6px;
-  }
-  body[data-dsh-claude-style] [data-dsh-claude-part~="session-row"][data-dsh-claude-row-status]:is(:hover, [data-dsh-claude-part~="row-menu-open"]) > [data-dsh-claude-part~="row-slot"] {
-    visibility: hidden;
-  }
-}
 
-/* A closed workspace shows the running mark for its hidden sessions. The ring
-   takes the leading slot; the dot keeps the reader's marker-side preference.
-   The mark itself is shared with session rows (theme/sidebar.css). */
+/* A closed workspace shares the session action column for rings. Only the
+   dot follows the reader's marker-side preference. */
 body[data-dsh-claude-style] [data-dsh-claude-part~="project-row"][data-dsh-claude-workspace-running] {
   position: relative;
 }
@@ -182,28 +219,36 @@ body[data-dsh-claude-style] [data-dsh-claude-part~="project-row"][data-dsh-claud
   order: 2;
   margin-inline-end: 2px;
 }
-/* The appended ring must lead both the name and any inline workspace decorations. */
 body[data-dsh-claude-style][data-dsh-claude-ongoing-indicator="ring"] [data-dsh-claude-part~="project-row"][data-dsh-claude-workspace-running] > .dsh-claude-sidebar-group-seat {
-  order: -1;
-  margin: 0;
+  width: 16px;
+  pointer-events: none;
 }
-/* The trailing dot reserves the same column as a session row's status seat. */
-body[data-dsh-claude-style]:not([data-dsh-claude-ongoing-side="left"], [data-dsh-claude-ongoing-indicator="ring"]) [data-dsh-claude-part~="project-row"][data-dsh-claude-workspace-running] {
-  padding-inline-end: 26px;
+body[data-dsh-claude-style]:is(:not([data-dsh-claude-ongoing-side="left"]), [data-dsh-claude-ongoing-indicator="ring"]) [data-dsh-claude-part~="project-row"][data-dsh-claude-workspace-running] {
+  padding-inline-end: var(--dsh-claude-action-inset, 26px);
 }
-body[data-dsh-claude-style]:not([data-dsh-claude-ongoing-side="left"], [data-dsh-claude-ongoing-indicator="ring"]) [data-dsh-claude-part~="project-row"][data-dsh-claude-workspace-running] .dsh-claude-sidebar-group-seat {
+body[data-dsh-claude-style]:is(:not([data-dsh-claude-ongoing-side="left"]), [data-dsh-claude-ongoing-indicator="ring"]) [data-dsh-claude-part~="project-row"][data-dsh-claude-workspace-running] .dsh-claude-sidebar-group-seat {
   position: absolute;
   inset-inline-end: 6px;
   top: calc(50% - 8px);
   margin: 0;
 }
-/* The row's actions take that end while the pointer is on the group, as they do
-   on a session row: the seat steps aside and its reserved column goes back. */
+/* Match the host's keyboard modality: a mouse click can leave focus in a
+   resting row. Touch keeps its permanent controls beside the status (D43). */
 @media (hover: hover) {
-  body[data-dsh-claude-style] [data-dsh-claude-part~="project-row"][data-dsh-claude-workspace-running]:is(:hover, [data-dsh-claude-part~="row-menu-open"]) .dsh-claude-sidebar-group-seat {
-    visibility: hidden;
+  html[data-input-modality="keyboard"] body[data-dsh-claude-style] [data-dsh-claude-part~="project-row"]:focus-within > [data-dsh-claude-part~="row-actions"] {
+    display: inline-flex;
   }
-  body[data-dsh-claude-style]:not([data-dsh-claude-ongoing-side="left"], [data-dsh-claude-ongoing-indicator="ring"]) [data-dsh-claude-part~="project-row"][data-dsh-claude-workspace-running]:is(:hover, [data-dsh-claude-part~="row-menu-open"]) {
-    padding-inline-end: 6px;
+  html[data-input-modality="keyboard"] body[data-dsh-claude-style] :is([data-dsh-claude-row-status], [data-dsh-claude-workspace-running]):focus-within,
+  body[data-dsh-claude-style] :is([data-dsh-claude-row-status], [data-dsh-claude-workspace-running]):hover {
+    --dsh-claude-action-inset: 6px;
+    --dsh-claude-action-status: hidden;
   }
+}
+body[data-dsh-claude-style] [data-dsh-claude-part~="row-menu-open"] {
+  --dsh-claude-action-inset: 6px;
+  --dsh-claude-action-status: hidden;
+}
+body[data-dsh-claude-style] [data-dsh-claude-workspace-running] > .dsh-claude-sidebar-group-seat,
+body[data-dsh-claude-style] [data-dsh-claude-row-status="active"] > [data-dsh-claude-part~="row-slot"] > [data-state] {
+  visibility: var(--dsh-claude-action-status, inherit);
 }
