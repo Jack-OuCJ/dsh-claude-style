@@ -111,7 +111,7 @@
       var coveredEcho = sendEcho.cloneNode(true)
       coveredEcho.style.top = '0'
       sendFlow.appendChild(coveredEcho)
-      // The tail pin is followed by a compositor offset after take-off (D95).
+      // The tail pin is followed by a compositor offset after take-off (D118).
       // Move the row once the original trajectory is already in flight.
       var coveredGhost = null
       await probe.until(function () {

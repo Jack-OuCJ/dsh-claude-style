@@ -124,6 +124,7 @@ export function createFileRowSubscriptions() {
   const listeners: (() => void)[] = []
   return {
     notify: () => notifyAll(listeners),
+    clearListeners() { listeners.length = 0 },
     subscribe(listener: () => void) {
       // Two registrations of the same callback must release independently.
       const subscription = () => listener()
@@ -167,7 +168,8 @@ export function createFileMerge() {
   const rows = new Map<HTMLElement, { container: Element, path: string, calls: Map<string, FileMergeRow> }>()
   /** Rows whose unregister is waiting to see whether the host moves them on. */
   const leaving = new Set<HTMLElement>()
-  const { notify, subscribe } = createFileRowSubscriptions()
+  const { notify, subscribe, clearListeners } = createFileRowSubscriptions()
+  let flushLeavingScheduled = false
   let views = new Map<HTMLElement, FileMergeView>()
   /** Per install: unchanged file groups keep their merged entries; removed groups leave on rebuild. */
   let groupCache: { container: Element, path: string, members: readonly FileMergeRow[], entries: ReturnType<typeof mergeGroup> }[] = []
@@ -188,6 +190,15 @@ export function createFileMerge() {
     groupCache = nextCache
     views = nextViews
     notify()
+  }
+
+  /** Drain all pending unregisters in one pass so a session switch pays one rebuild instead of one per row. */
+  const flushLeaving = () => {
+    flushLeavingScheduled = false
+    if (leaving.size === 0) return
+    for (const element of leaving) rows.delete(element)
+    leaving.clear()
+    rebuild()
   }
 
   return {
@@ -220,14 +231,19 @@ export function createFileMerge() {
         // The row that lands next puts itself in during the same flush, before
         // this microtask runs, and clears the mark.
         leaving.add(element)
-        queueMicrotask(() => {
-          if (!leaving.has(element)) return
-          leaving.delete(element)
-          rows.delete(element)
-          rebuild()
-        })
+        if (flushLeavingScheduled) return
+        flushLeavingScheduled = true
+        queueMicrotask(flushLeaving)
       }
     },
     subscribe,
+    /** Drop every retained element, cached group, and subscriber on feature teardown. */
+    clear() {
+      rows.clear()
+      leaving.clear()
+      groupCache = []
+      views = emptyViews()
+      clearListeners()
+    },
   }
 }

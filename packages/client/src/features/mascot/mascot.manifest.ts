@@ -12,6 +12,9 @@ export default {
   stylesheets: [
     { file: 'mascot-frame.css', rank: 345 },
     { file: 'mascot-preview.css', rank: 346 },
+    { file: 'pack.css', rank: 347 },
+    { file: 'workshop.css', rank: 348 },
+    { file: 'studio.css', rank: 349 },
     { file: 'crab.css', rank: 350 },
     { file: 'whale.css', rank: 360 },
     { file: 'whale-girl.css', rank: 365 },

@@ -1,5 +1,5 @@
 /**
- * Scroll-ownership regression invariants: horizontal wheel isolation and same-rank write arbitration (D40, D95).
+ * Scroll-ownership regression invariants: horizontal wheel isolation and same-rank write arbitration (D40, D118).
  *
  * @capability scroll-ownership
  * @features engine

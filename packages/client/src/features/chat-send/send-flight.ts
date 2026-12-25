@@ -86,7 +86,7 @@ const CHAT_ARRIVED_CEILING_MS = 500
 
 /** What the rest of the skin reads off the entrance (ui.chatSend). */
 export interface ChatSendHandle extends FeatureHandle {
-  /** Follow carries layout changes from the press through possible late growth (D95). */
+  /** Follow carries layout changes from the press through possible late growth (D118). */
   isEntering(): boolean
   /** Records can join the moving bubble; the waiting line needs its landing. */
   isAnimating(): boolean
@@ -250,7 +250,7 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     const entry: Takeoff = { draft, followsSlide: false, previous: lastUserRow(), hidden: echo, destination: null }
     takeoff = entry
     echo.setAttribute(CHAT_FLYING_ATTR, '')
-    stopRowWatch = subscribeMutations(document.body, { childList: true, subtree: true, beforePaint: true }, onRowRecords)
+    stopRowWatch = subscribeMutations(document.body, { childList: true, subtree: true, beforePaint: true, skipQuiet: true }, onRowRecords)
     rescue = window.setTimeout(settle, CHAT_FLIGHT_MS + CHAT_RESCUE_MARGIN_MS)
     cancelFrame = requestFrame({
       read() {
@@ -282,7 +282,7 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     if (snapshot === null) return
     const mascot = ui.mascot?.flightObstacle()?.getBoundingClientRect()
     origin = { snapshot, card, mascot: mascot?.width ? inPageBox(mascot) : null }
-    if (stopEchoWatch === null) stopEchoWatch = subscribeMutations(document.body, { childList: true, subtree: true, beforePaint: true }, onEchoRecords)
+    if (stopEchoWatch === null) stopEchoWatch = subscribeMutations(document.body, { childList: true, subtree: true, beforePaint: true, skipQuiet: true }, onEchoRecords)
   })
 
   const grow = watchGrowEnter(handled)
@@ -349,7 +349,7 @@ function composerTop(owner: SendOrigin | Flight, originTop: number) {
   return box.width === 0 ? originTop : inPageBox(box).top
 }
 
-/** The follow slide can draw a new row below the composer for a few frames (D95). */
+/** The follow slide can draw a new row below the composer for a few frames (D118). */
 function visibleTarget(box: DOMRect, fieldTop: number, height = box.height, blend = 0) {
   const edge = fieldTop - height
   // A long scroll brings the destination through the composer at speed.
@@ -390,7 +390,7 @@ function arrived({ shell, rect }: FlightMeasure) {
   ) < CHAT_ARRIVED_PX
 }
 
-/** The column already eases its own displacement (D95). Weight its current
+/** The column already eases its own displacement (D118). Weight its current
  * endpoint by the mover's two curves so the shell and words travel together. */
 function followTarget(value: Flight, box: DOMRect, progress: number) {
   const { wrapper } = value.morph

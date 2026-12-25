@@ -2,9 +2,9 @@ diff --git a/packages/client/src/theme/tokens.json b/packages/client/src/theme/t
 index a282fcea..8c586f35 100644
 --- a/packages/client/src/theme/tokens.json
 +++ b/packages/client/src/theme/tokens.json
-@@ -805,6 +805,16 @@
-         "token": "--dsw-alias-label-caption",
-         "tone": "ink-4"
+@@ -962,6 +962,16 @@
+         "host": "var(--dsw-alias-label-caption)",
+         "use": "composer placeholder and caption ink on the skin's input surface"
        },
 +      {
 +        "token": "--dsw-alias-label-shimmer",

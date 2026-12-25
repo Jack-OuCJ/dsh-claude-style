@@ -2,6 +2,7 @@ import { requestFrame } from '@dsh-claude-style/engine/frame'
 import { mountingHistory } from '../../shared/chat-history'
 import { observeMatches } from '@dsh-claude-style/engine/bus'
 import { motionReduced, readPrefs, subscribePrefs } from '../../core/prefs'
+import { pageHidden, subscribePageHidden } from '../../core/page-visibility'
 import { REASONING_DISPLAY_STEPPED } from '../../constants'
 import { motionMs } from '../../shared/motion'
 import { EXPANDED_ATTRIBUTE, PROCESS_BODY_SELECTOR, REASONING_TEXT_SELECTOR, ROW_PHASE_ATTRIBUTE, RUNNING_STATE, THINK_ROW_SELECTOR } from '@dsh-claude-style/contracts/dom'
@@ -44,6 +45,8 @@ interface WindowState {
   text: HTMLElement
   timer: number
   offset: number
+  /** Cached line height in px; invalidated on prefs/copy sync to skip getComputedStyle(text) every step. */
+  lineHeight: number
   /** Whether the last read found the row running and expanded: what tells the read after it that the phase has just left. */
   running: boolean
 }
@@ -133,7 +136,8 @@ export function createReasoningStream() {
 
   /** Each tick remeasures growth and catches up by whole steps without passing the newest line. */
   function tick(row: Element, state: WindowState) {
-    if (windows.get(row) !== state) return
+    state.timer = 0
+    if (windows.get(row) !== state || pageHidden()) return
     const active = row.getAttribute(ROW_PHASE_ATTRIBUTE) === RUNNING_STATE && row.hasAttribute(EXPANDED_ATTRIBUTE)
     // Phase left running before the fold's frame ran: hand off to readRows's
     // leaving grace so the automatic fold still starts from the capped height.
@@ -145,7 +149,8 @@ export function createReasoningStream() {
   }
 
   function stepPxOf(state: WindowState, style: CSSStyleDeclaration) {
-    return Math.round(lineHeightOf(state.text) * tokenNumber(style.getPropertyValue('--dsh-claude-reason-lines'), FALLBACKS.lines))
+    if (state.lineHeight <= 0) state.lineHeight = lineHeightOf(state.text)
+    return Math.round(state.lineHeight * tokenNumber(style.getPropertyValue('--dsh-claude-reason-lines'), FALLBACKS.lines))
   }
 
   /** Resolved cap in pixels, clamped inside a capped process body so the thinking row's header clears `.fadeTop`. */
@@ -236,7 +241,7 @@ export function createReasoningStream() {
       state.text.style.transitionDuration = `${Math.min(HOLD_MS, Math.max(STEP_MS, pace))}ms`
     }
     writeOffset(state, step.offset)
-    state.timer = window.setTimeout(() => tick(row, state), HOLD_MS)
+    if (!pageHidden()) state.timer = window.setTimeout(() => tick(row, state), HOLD_MS)
   }
 
   /** Grow the window a row holds to what its text measures now; the step's own clock keeps the text where it stands. */
@@ -281,7 +286,7 @@ export function createReasoningStream() {
         plans.push({ row, state: held, step: null, grow: measureOf(row, held) })
         continue
       }
-      const state: WindowState = { window: viewport, text, timer: 0, offset: 0, running: active }
+      const state: WindowState = { window: viewport, text, timer: 0, offset: 0, lineHeight: 0, running: active }
       plans.push({ row, state, step: readStep(row, state), grow: null })
     }
     for (const row of graced) queue(row)
@@ -322,9 +327,25 @@ export function createReasoningStream() {
 
   /** Re-read every thinking row after a preference or environment change. */
   function sync() {
+    for (const state of windows.values()) state.lineHeight = 0
     for (const row of thinkRows.all()) queue(row)
   }
   const offPrefs = subscribePrefs(sync)
+  const offVisibility = subscribePageHidden((hidden) => {
+    if (stopped) return
+    if (hidden) {
+      for (const state of windows.values()) {
+        if (state.timer !== 0) {
+          window.clearTimeout(state.timer)
+          state.timer = 0
+        }
+      }
+      return
+    }
+    for (const [row, state] of windows) {
+      if (state.timer === 0 && row.isConnected) state.timer = window.setTimeout(() => tick(row, state), HOLD_MS)
+    }
+  })
 
   return {
     sync,
@@ -349,6 +370,7 @@ export function createReasoningStream() {
       pending.clear()
       plans.length = 0
       offPrefs()
+      offVisibility()
       thinkRows.release()
     },
   }

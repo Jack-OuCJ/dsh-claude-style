@@ -7,6 +7,7 @@ import { REWIND_PEER_PACKAGE } from '@dsh-claude-style/contracts/session-rewind'
 
 /** One per flow block: a new block means this piece of the stream moved on. */
 export const FLOW_BLOCK_SELECTOR = '[data-chat-flow-key]'
+export const CHAT_GROUP_KEY_SELECTOR = '[data-chat-group-key]'
 export const CHAT_FLOW_SELECTOR = '[data-chat-flow]'
 /**
  * The node a flow item renders its one message into. The host's flow rules
@@ -316,8 +317,10 @@ export const COMPOSER_STACK_SELECTOR = '[data-dsh-claude-part~="composer-stack"]
 export const COMPOSER_DOCK_SELECTOR = '[data-dsh-claude-part~="composer-dock"]'
 /** The toolbar's trailing cluster containing the model and context controls. */
 export const COMPOSER_TRAILING_SELECTOR = '[data-dsh-claude-part~="trailing"]'
-/** ui-attachment's local class remains usable before part marking reaches a newly mounted rail. */
-export const COMPOSER_ATTACHMENT_RAIL_SELECTOR = '[class*="_rail"]'
+/** The ui-attachment rail, named by the parts walk before the composer reads it (D3). */
+export const COMPOSER_ATTACHMENT_RAIL_SELECTOR = '[data-dsh-claude-part~="attachment-rail"]'
+/** Every draft attachment shape named by the parts walk: image, generic item, or file card. */
+export const COMPOSER_ATTACHMENT_ITEM_SELECTOR = ':is([data-dsh-claude-part~="attachment-image-item"], [data-dsh-claude-part~="attachment-thumbnail"], [data-dsh-claude-part~="attachment-item"], [data-dsh-claude-part~="composer-card-box"])'
 /** The placeholder the host's own editor draws inside the draft. */
 export const COMPOSER_PLACEHOLDER_SELECTOR = '[data-composer-placeholder]'
 /** The host's own sentence for the composer card's field, which the skin reads beside whether the card carries it. */
@@ -328,7 +331,7 @@ export const COMPOSER_STAT_SELECTOR = '[data-composer-stat]'
 export const MOBILE_PORTRAIT_SELECTOR = 'body.dsh-remote-portrait'
 /** The filled meter circle has a dash array; its track circle does not. */
 export const CONTEXT_METER_FILL_SELECTOR = '[data-dsh-claude-context-meter] circle[stroke-dasharray]'
-/** The composer variant the host puts on the card (`hero` / `default`). */
+/** The composer variant mirrored by the skin onto each card and stack (`hero` / `inline`). */
 export const COMPOSER_VARIANT_ATTRIBUTE = 'data-composer-variant'
 /** The permission slot the host mounts in a composer card's toolbar. */
 export const PERMISSION_SLOT_SELECTOR = '[data-slot="conversation.input.permission"]'
@@ -359,6 +362,8 @@ export const SIDEBAR_BRAND_SELECTOR = '[data-slot="sidebar"] [data-dsh-claude-pa
 export const SIDEBAR_NEW_SESSION_SELECTOR = '[data-slot="sidebar"] [data-dsh-claude-part~="new-session"]'
 /** Desktop fixes this toggle into the caption strip; web keeps it in the top row. */
 export const SIDEBAR_TOGGLE_SELECTOR = '[data-slot="sidebar"] [data-dsh-claude-part~="logo-row"] > [data-dsh-claude-part~="sidebar-toggle"]'
+/** Native sidebar collapse buttons, including the unmarked caption control in DSH Desktop 0.3.0-rc.4 (D3). */
+export const NATIVE_SIDEBAR_TOGGLE_SELECTOR = '[data-sidebar-toggle]'
 /** The host's own composer is replaced by a panel of its own choice; this is that panel's seat. */
 export const CHAIN_OVERLAY_FALLBACK_ATTRIBUTE = 'data-chain-overlay-fallback'
 /** Host modals portal to `<body>`; do not assume they remain near the invoking row. */
@@ -367,6 +372,7 @@ export const MODAL_DIALOG_SELECTOR = '[role="dialog"][aria-modal="true"]'
 export const FOREGROUND_SELECTOR = `${MODAL_DIALOG_SELECTOR}, [role="menu"]`
 /** The host's menu card and its list, which the skin injects a row into. */
 export const MENU_ROLE_SELECTOR = '[role="menu"]'
+export const MENU_ITEM_ROLE_SELECTOR = '[role="menuitem"]'
 /**
  * A host menu card with a search field (ui-primitives Menu.tsx, since
  * 0.2.3-alpha.1): the card answers `data-menu-popup` instead of `role="menu"`,
@@ -410,13 +416,15 @@ export const SLOT_ITEM_ATTRIBUTE = 'data-slot-item'
 export const SLOT_ITEM_SELECTOR = `[${SLOT_ITEM_ATTRIBUTE}]`
 /** Error boundary wrapper rendered when a slot registrant throws. */
 export const SLOT_ERROR_ATTRIBUTE = 'data-slot-error'
+export const GENERAL_GROUP_SLOT_SELECTOR = '[data-slot="settings.general.group"]'
+export const PANEL_ACTIVITIES_SELECTOR = '[data-session-panel-activities]'
 /** `dsh-client-ui-subagent` embedded conversation column, including its composer. */
 export const SIDEBAR_CHAT_SELECTOR = '[data-sidebar-chat]'
 /** Slot anchors delimit part-walk regions, avoiding document-wide queries (D3). */
 export const SIDEBAR_SLOT_SELECTOR = '[data-slot="sidebar"]'
 
-/** The Projects or Sessions header; on a legacy host it seats the theme's view menu. */
-export const SIDEBAR_WORKSPACE_HEADER_SELECTOR = '[data-sidebar-workspace-header]'
+/** The workspace header by host marker, or by the parts walk on hosts before that marker (D3). */
+export const SIDEBAR_WORKSPACE_HEADER_SELECTOR = ':is([data-sidebar-workspace-header], [data-dsh-claude-part~="section-header"])'
 /** The persistent list seat on hosts that own the sidebar's collapsible sections. */
 export const NATIVE_SIDEBAR_SECTIONS_SELECTOR = '[data-sidebar-sections]'
 /** WorkspaceBrowser marks section ownership independently of localized labels (D3). */
@@ -430,6 +438,13 @@ export const SIDEBAR_SEARCH_ROW_SELECTOR = '[data-sidebar-search-row]'
 export const CONVERSATION_HEADER_SLOT_SELECTOR = '[data-slot="conversation.header"]'
 /** The root slot: the shell frame is its own element child, and the three columns are inside. */
 export const ROOT_SLOT_SELECTOR = '[data-slot="root"]'
+/** The public shell overlay slot: what other plugins contribute above the shell frame. */
+export const SHELL_OVERLAY_SLOT_SELECTOR = '[data-slot="shell.overlay"]'
+/**
+ * Interactive controls contributed to that slot. One standing inside an open
+ * menu or dialog is transient foreground, not a control of the caption row.
+ */
+export const SHELL_OVERLAY_CONTROL_SELECTOR = `${SHELL_OVERLAY_SLOT_SELECTOR} :is(button, a[href], input, select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="switch"], [role="checkbox"], [role="radio"]):not(:is([role="menu"], [role="dialog"], [aria-modal="true"], dialog) *)`
 /** The right sidebar's own column: the host marks it, and its docked panels are the skin's cards. */
 export const RIGHTBAR_COLUMN_SELECTOR = '[data-rightbar-col]'
 /**

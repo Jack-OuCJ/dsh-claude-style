@@ -3,7 +3,7 @@ import { CLAUDE_GIRL_SHEET_URLS, CRAB_SHEET_URLS, DEEPY_SHEET_URLS, KNIT_GIRL_SH
 import { MASCOT_CLAUDEGIRL, MASCOT_CRAB, MASCOT_DEEPY, MASCOT_KNITGIRL, MASCOT_WHALEGIRL } from '../../constants'
 import { CLAUDE_GIRL_FRAME_MS, CLAUDE_GIRL_SHEETS, CRAB_FRAME_MS, CRAB_GUTTER, CRAB_SHEETS, DEEPY_FRAME_MS, DEEPY_GUTTER, DEEPY_SHEETS, KNIT_GIRL_FRAME_MS, KNIT_GIRL_SHEETS, WHALE_GIRL_FRAME_MS, WHALE_GIRL_SHEETS } from './sheets'
 import type { CopyKey } from './copy'
-import type { MascotName, MascotSheet } from './mascot-player'
+import type { BuiltinMascotName, MascotSheet } from './mascot-player'
 
 interface Character {
   labelKey: CopyKey
@@ -17,7 +17,7 @@ interface Character {
 
 const girlSize = { gutter: 0, cardPx: 1, actionPx: 3 }
 
-export const characters: Record<MascotName, Character> = {
+export const characters: Record<BuiltinMascotName, Character> = {
   [MASCOT_CRAB]: {
     labelKey: 'mascotCrab', sheets: CRAB_SHEETS, urls: CRAB_SHEET_URLS,
     frameMs: CRAB_FRAME_MS, gutter: CRAB_GUTTER, cardPx: 2, actionPx: 5,
@@ -40,7 +40,7 @@ export const characters: Record<MascotName, Character> = {
   },
 }
 
-export function previewStrip(id: MascotName, action: string, cellPx: number) {
+export function previewStrip(id: BuiltinMascotName, action: string, cellPx: number) {
   const { sheets, urls, frameMs, gutter } = characters[id]
   const sheet = sheets[action]
   const url = urls[action]
@@ -54,4 +54,4 @@ export function previewStrip(id: MascotName, action: string, cellPx: number) {
   }
 }
 
-export const cards = (Object.keys(characters) as MascotName[]).map(id => previewStrip(id, 'idle', characters[id].cardPx))
+export const cards = (Object.keys(characters) as BuiltinMascotName[]).map(id => previewStrip(id, 'idle', characters[id].cardPx))

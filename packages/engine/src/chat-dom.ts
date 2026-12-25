@@ -1,6 +1,6 @@
 import { CHAT_FLOW_SELECTOR, CONVERSATION_SCROLL_SELECTOR, FOLLOWING_TAIL_SELECTOR, FLOW_KIND_ATTRIBUTE, MESSAGE_BUBBLE_SELECTOR, PENDING_STEERING_SELECTOR, STEERING_ROW_KIND, SUBMISSION_ECHO_SELECTOR, USER_ROW_KIND } from '@dsh-claude-style/contracts/dom'
 import { resolveColour } from './colour'
-import { findConversationScroller, findConversationSession, inCurrentConversation } from './host-seats'
+import { findConversationScroller, findConversationSession, inCurrentConversation, registerSeatReset } from './host-seats'
 
 /** Chat DOM helpers over host-owned literals (D3); skin-owned marks remain with their features. */
 /** The keys that scroll the viewport; the same set the host reads. */
@@ -27,15 +27,20 @@ export function sessionColumn(owner: Element) {
   return owner.querySelector<HTMLElement>(CHAT_FLOW_SELECTOR)
 }
 
-/** A broadcast can change the owner without disconnecting the previous column (D91). */
-let column: HTMLElement | null = null
+/** Cache the column for stream frames; session replacement and teardown release it immediately. */
+const columnCache = {
+  element: null as HTMLElement | null,
+  reset() { this.element = null },
+}
+registerSeatReset(columnCache)
 
 export function conversationColumn() {
-  if (column?.isConnected && inCurrentConversation(column)) return column
+  const cached = columnCache.element
+  if (cached?.isConnected && inCurrentConversation(cached)) return cached
   const owner = findConversationSession()
-  column = owner ? sessionColumn(owner) : document.querySelector<HTMLElement>(CHAT_FLOW_SELECTOR)
-  if (column && !inCurrentConversation(column)) column = null
-  return column
+  const column = owner ? sessionColumn(owner) : document.querySelector<HTMLElement>(CHAT_FLOW_SELECTOR)
+  columnCache.element = column && inCurrentConversation(column) ? column : null
+  return columnCache.element
 }
 
 /**

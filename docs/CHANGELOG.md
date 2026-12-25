@@ -2,6 +2,158 @@
 
 All notable changes to `dsh-claude-style` are documented here, newest first.
 
+## [0.23.5] - 2026-12-20
+
+[中文](#cn-0.23.5) | [English](#en-0.23.5)
+
+<h3 id="cn-0.23.5">体验优化</h3>
+
+- 升级开发依赖并完成 DeepSeek Harness 0.3.0-rc.4 的兼容性验证，现有宿主选择器、会话面板与消息操作保持可用
+- 等待行的加载点按搜索、写入、读取、思考等真实活动选择 corner-dots 的六种姿态，把参数化轨迹预生成 Web Animations 并在合成线程播放，隐藏时暂停、减弱动效时保持所选状态的静态姿态
+
+### 问题修复
+
+- 修复手机端同时使用订阅插件时，顾问的模型名和推理强度让整组控件折到权限行下方、额外占用一行的问题。主题底行继续作为插件的宽度容器，窄屏只保留紧凑的顾问入口，宽屏仍显示完整信息。
+- 修复麦克风与右侧插件控件同时显示时，输入区的模型选择、推理档位和上下文控件逐帧左移、右侧控件收窄后不能复位以及麦克风被挤出卡片的问题
+- 修复与壁纸插件同时启用时，壁纸重新判定背景后主输入框和子代理输入框出现深色背景配黑字的问题，输入框表面、文字、工具控件与占位提示现在跟随同一套明暗色板。
+- 修复从剪贴板粘贴的单文本节点多段草稿末尾连续按 Shift+Enter 时输入区滚动跳回顶部、光标仍停在末尾的问题，原位渲染切换前后恢复滚动容器的位置，跟随草稿末尾的读者保持在底部，主动上滚的读者保留原位置。
+- 回到底部按钮随输入区整体高度调整，避开任务列表等面板。
+- 修复触控区域扩大后会话输入框的发送和停止按钮偏离末行中心的问题。
+- 修复 macOS 桌面版代码界面的聊天与代码切换按钮遮住原生侧栏开关的问题
+- 修复窄屏下消息导航可以展开却无法跳转的问题，缩短侧边刻度，触屏选中消息后收起列表。
+- 输入区通过统一部件标记识别附件并适应当前宿主框架；工作区、账户底部、日期分组和会话面板在宿主契约失效时归还原生布局，底部面板同步清理失效几何覆写
+- 修复已归档会话在应用内重新打开后无法删除的问题，删除时会释放该归档空闲会话的 AgentHandle，并保留非归档或仍在运行会话的拒绝保护
+- 修复多轮会话中对后续轮次执行撤回、编辑、重跑或删除时，分叉出的子会话日志多出空的 forked 结束轮次的问题，分叉切点落在目标轮次开始前最后一个已闭合事件，保留对更早轮次检查点的继承；首轮回退仍受宿主公开分叉接口限制。
+- 修复启用主题后，带设备信息的侧栏会话条目标题与副文字重叠的问题，单行条目保持原有行高。
+- 统一工作室首页问候语、用量面板、工作区控件、输入文字与权限标签的内容左缘
+- Windows 标题栏里，其他插件通过公共浮层放进来的按钮不再与主题提升的会话控件重叠，控件出现、变宽或离开时自动让位
+
+<h3 id="en-0.23.5">Improvements</h3>
+
+- Upgrade development dependencies and verify compatibility with DeepSeek Harness 0.3.0-rc.4 across the existing host selectors, session panel and message actions
+- Choose among corner-dots' six states from real activity such as searching, writing, reading and thinking, precompute the parametric motions as compositor Web Animations, pause them while hidden and hold the selected state's static pose under reduced motion
+
+### Bug Fixes
+
+- Keep the advisor controls in the composer footer on phones when the subscription plugin is active. The themed row remains the plugin's size container, so narrow screens show only the compact advisor entry while wide screens keep its full model and reasoning labels.
+- Keep the model picker, effort selector and context meter from drifting left when the microphone and right-side plugin controls are visible, and restore their positions after the control shrinks.
+- Keep text, toolbar controls and placeholders readable on the main composer and subagent composer when a wallpaper plugin re-evaluates the background, with each input surface and its ink following the same light or dark palette.
+- Fix the composer scrolling back to the top after Shift+Enter at the end of a pasted multi-paragraph draft whose text shares one text node by restoring the scroll position around in-place rendering changes, keeping a reader following the draft at its end and leaving an upward-scrolled reader where they are.
+- Keep the back-to-bottom button above the full composer stack as task lists and other panels resize.
+- Keep the inline send and stop buttons centered on the last input line when their touch targets grow.
+- Fix the macOS desktop Chat and Code switch overlapping the native sidebar toggle in Code mode
+- Fix turn navigation opening without jumping in narrow layouts. Shorten the edge marks and close the list after a touch selection.
+- The composer uses centralized attachment markers and the current host frame; workspace, account-footer, date-group and session-panel enhancements yield when host contracts fail, and the bottom panel restores stale geometry writes
+- Fix deleting an archived session after reopening it in the app by releasing the archived idle session's AgentHandle while keeping the refusal for unarchived or running sessions
+- Fork rewind, edit, rerun and delete on a later turn from the closed event immediately before that turn opens, keeping inherited checkpoints for earlier turns and avoiding an empty synthetic forked turn in the child log; first-turn rewinds remain limited by the host's public fork interface.
+- Keep the sidebar session title and its device line from overlapping when the theme is enabled, while single-line rows keep their existing height.
+- Align the studio home greeting, dashboard, workspace control, draft text and permission label on one content edge
+- Keep the conversation controls the theme lifts into the Windows caption row clear of buttons other plugins contribute to the public shell overlay, following them as they appear, grow or leave
+
+## [0.23.4] - 2026-12-16
+
+[中文](#cn-0.23.4) | [English](#en-0.23.4)
+
+<h3 id="cn-0.23.4">体验优化</h3>
+
+- 升级开发依赖并完成 DeepSeek Harness 0.3.0-rc.3 的兼容性验证，现有宿主选择器、会话面板、权限审批与消息操作保持可用
+
+<h3 id="en-0.23.4">Improvements</h3>
+
+- Upgrade development dependencies and verify compatibility with DeepSeek Harness 0.3.0-rc.3 across the existing host selectors, session panel, approval cards and message actions
+
+## [0.23.3] - 2026-12-16
+
+[中文](#cn-0.23.3) | [English](#en-0.23.3)
+
+<h3 id="cn-0.23.3">新增功能</h3>
+
+- 吉祥物支持导入本地角色包，可固定角色或跟随模型，复用现有场景、默认动作轮播与选段，并提供统一基准身高和可选音效
+- 在「角色工坊」查看 Gemini 的素材来源与许可，按需下载、转换和安装角色包，在右侧栏管理角色并配置动作
+
+### 体验优化
+
+- 优化首页水波纹 WebGL 资源复用与调色板缓存，收窄闲置合成层并在页面不可见时暂停背景动效
+- 收敛 Host 端缓存与轮询开销，数据源离线时不再随每个会话事件重试，已关闭会话复用面板结果
+- 角色工坊的发现角色与我的角色页面铺满侧栏内容区，角色卡片在宽栏中横向排列信息与操作，导入工具和安装目标分别归入统一的操作行与页脚，保留 Gemini 的专属配色。
+- 优化流式回答与消息发送期间的样式读取与帧读写相位，消除发送飞入幽灵副本触发的草稿重排与多余动画查询
+- 减少页面观察分发与模型选择器、文件行合并的内存滞留和重复计算，流式输出时跳过与内容无关的刷新
+- 角色包设置改用主题设置页的统一控件风格，标题说明、分段选择、按钮与卡片布局和现有设置保持一致
+
+### 问题修复
+
+- 主题字体补充西里尔字形，俄语等西里尔文案不再回退到 CJK 字体
+- 放大或缩小页面时，右侧栏按分配的列宽显示，拖拽手柄贴合栏边，避免遮挡对话内容。
+- 模型名称不足十个字符时，模型座位按实际文字宽度收缩，较长名称仍保留十字符的识别宽度。
+- 长对话流式输出时，减少历史消息和未打开面板引起的样式重算，批量读取文字颜色，并在连续慢帧时暂停逐字淡入，改善按钮响应。
+
+<h3 id="en-0.23.3">New Features</h3>
+
+- Import local mascot packs, pin a character or follow the model, and reuse existing scenes with default action rotation, clips, a shared reference height and optional audio
+- Open Mascot Workshop to review Gemini's credits and license, download and install on demand, and manage characters and actions in the sidebar
+
+### Improvements
+
+- Cache the home-ripple palette and reuse WebGL resources across resizes, narrow idle compositor layers, and pause background animations while the page is hidden
+- Bound host-side caches and polling, stop retrying an offline source on every session event, and reuse the panel answer of a closed session
+- Mascot Workshop aligns Discover and Installed with the sidebar content width, places pack details and actions on one row in wide panels, and groups import tools and the installation target into a consistent action row and footer while keeping Gemini's own colours.
+- Optimize style reads and frame read-write phases during streaming and message sends, and stop the flying send ghost from triggering draft markdown reflows and extra animation queries
+- Reduce page-observation dispatch work and memory retention in the model picker and file row merge, and skip content-unrelated passes while streaming
+- Restyle mascot pack settings with the theme's settings vocabulary so headings, segmented choices, buttons and card layout match the existing page
+
+### Bug Fixes
+
+- Theme typefaces gain Cyrillic cuts so Russian and other Cyrillic text keeps its Latin look instead of falling back to a CJK face
+- At page zoom levels above or below 100%, the right sidebar fits its column and the resize handle stays on its edge, keeping the conversation visible.
+- Short model names in the composer seat take their own text width, while longer names keep the ten-character recognition floor.
+- Keep long streams responsive by limiting style recalculation from history and unmounted panels, batching text colour reads and pausing fades during slow frames.
+
+## [0.23.2] - 2026-12-14
+
+[中文](#cn-0.23.2) | [English](#en-0.23.2)
+
+<h3 id="cn-0.23.2">问题修复</h3>
+
+- 高吞吐模型连续输出长思考时，聊天区滚动动画在密集增长阶段改用宿主直接跟随，停止逐片重建整列动画；偶发的单帧卡顿不再立即恢复动画，连续慢帧或停顿后恢复平滑滑动。
+- 流式输出滚动时，消息导航复用已经确认的轨道高度与标记数量，只在窗口、输入区或页面缩放变化后重新测量，减少持续滚动期间的同步布局（#602）。
+
+<h3 id="en-0.23.2">Bug Fixes</h3>
+
+- When a high-throughput model streams long reasoning, chat-area scrolling animation now follows the host directly during dense growth instead of rebuilding a whole-column animation for every piece; an isolated stalled frame no longer restarts it, and gliding resumes after sustained slower output or a pause.
+- During streamed scrolling the message navigator reuses the rail height and mark count it has already confirmed, measuring again only after a window, composer or page-scale change, so sustained scrolling no longer forces repeated synchronous layout (#602).
+
+## [0.23.1] - 2026-12-14
+
+[中文](#cn-0.23.1) | [English](#en-0.23.1)
+
+<h3 id="cn-0.23.1">体验优化</h3>
+
+- 升级开发依赖并完成 DeepSeek Harness 0.3.0-rc.2 的兼容性验证，现有宿主选择器、会话面板与消息操作保持可用
+- 「更多模型」在大型目录中按需加载列表，打开和搜索更快。支持用空格分隔多个关键词，用方向键选择模型，按回车确认。滚动回到之前的模型时，费率和倒计时会同步更新。
+
+### 问题修复
+
+- 修复浅色主题下思考流式输出时标题背景呈纯白色横条的问题，并修复输入法组合期间占位提示与拼音候选文字重叠的问题（#592）。
+- 模型选择器与输入区座位标签改为直接读取宿主模型目录的 badge 字段并按界面语言解析，移除过时的硬编码 1017 标识，并补充 deepseek-v4.1-flash-1214 价格别名
+- 修复宿主重建输入区后模型选择器退化成浏览器默认按钮、出现多余边框和灰色背景的问题（#591）。
+- 对话统计栏选择「独立成行」或因宽度不足换行时，可按「水平位置」设置在输入卡片下方靠左、居中或靠右显示（#594）。
+- 消息导航选择「右侧居中」时贴近聊天区右边缘，列表向聊天区内展开，避免窗口左侧裁切（#593）。
+- 发送新消息时结束读者对历史位置的持有，宿主的跟随跳转不再被旧阅读位置写回，后续流式增长保持在会话末尾（#596）。
+
+<h3 id="en-0.23.1">Improvements</h3>
+
+- Upgrade development dependencies and verify compatibility with DeepSeek Harness 0.3.0-rc.2 across the existing host selectors, session panel and message actions
+- More models loads large catalogs in sections for faster opening and search. Separate search terms with spaces, use the arrow keys to choose a model, and press Enter to confirm. Rates and countdowns refresh when you scroll back to a model.
+
+### Bug Fixes
+
+- Fix the thinking row's sticky header painting a white band while reasoning streams in the light theme, and hide the composer hint during an input-method composition so it no longer overlaps the candidate text (#592).
+- Read model selector and seat tags directly from the host model catalog badge in the active shell locale, removing the hardcoded 1017 tag, and add the deepseek-v4.1-flash-1214 pricing alias
+- Fix the model selector falling back to browser-default buttons with an extra border and grey fill after the host rebuilds the composer row (#591).
+- Honor left, center and right alignment across the input card when the conversation statistics bar occupies its own row or wraps below the toolbar (#594).
+- Keep the right-center message navigator at the right edge of the chat and open its list inward so it stays visible in windowed mode (#593).
+- End the reader's hold on the history when they send a message, so the host's jump to the tail is no longer overwritten by the old reading position and later streaming growth stays at the end (#596).
+
 ## [0.23.0] - 2026-12-11
 
 [中文](#cn-0.23.0) | [English](#en-0.23.0)

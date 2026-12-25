@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { MASCOT_BRAND, MASCOT_OFF } from '../../constants'
+import { MASCOT_BRAND, MASCOT_MODEL, MASCOT_OFF, MASCOT_PACK } from '../../constants'
 import { pageHidden, subscribePageHidden } from '../../core/page-visibility'
 import { resolveMascot } from '../../core/prefs'
 import { useMotionReduced } from '../../shared/page-state'
@@ -10,6 +10,7 @@ import { MascotPreviewButton } from './action-preview'
 import { animatePreview, frameTranslate } from './preview-animation'
 import { cards, characters } from './preview-characters'
 import type { MascotName } from './mascot-player'
+import { PackSettings } from './pack-settings'
 import type { SettingsControlsOf, SettingsRowView } from '../../core/feature'
 import type manifest from './mascot.manifest'
 
@@ -97,7 +98,7 @@ function MascotSpritePreview(props: { spec: typeof cards[number], reduced: boole
 function MascotToggle(props: SettingsRowView) {
   const active = resolveMascot(props.prefs)
   return React.createElement('div', { className: 'dsh-claude-mascot-tools' },
-    active === MASCOT_OFF ? null : React.createElement(MascotPreviewButton, { id: active }),
+    active === MASCOT_OFF || active === MASCOT_MODEL || active === MASCOT_PACK ? null : React.createElement(MascotPreviewButton, { id: active }),
     React.createElement(ClaudeStyleSwitch, {
       on: active !== MASCOT_OFF,
       disabled: props.disabled,
@@ -121,48 +122,53 @@ function MascotPicker(props: SettingsRowView) {
   const follow = () => { if (!disabled) write({ mascot: MASCOT_BRAND }) }
 
   return React.createElement(
-    'div',
-    { className: `${PREVIEW_PICKER_CLASS} dsh-claude-mascot-cards`, role: 'group', 'aria-label': copy('mascotTitle') },
-    cards.map(spec => {
-      const selected = spec.id === active
-      const label = copy(characters[spec.id].labelKey)
-      return React.createElement(
-        'div',
-        {
-          key: spec.id,
-          className: `${PREVIEW_CARD_CLASS} dsh-claude-mascot-card`,
-          role: 'button',
-          tabIndex: disabled ? -1 : 0,
-          'data-mascot': spec.id,
-          'data-active': selected ? '' : undefined,
-          'aria-pressed': selected ? 'true' : 'false',
-          'aria-disabled': disabled ? 'true' : undefined,
-          'aria-label': label,
-          onClick: () => { if (!selected) pick(spec.id) },
-          onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => activateOnCardKey(event, () => { if (!selected) pick(spec.id) }),
-        },
-        React.createElement(MascotSpritePreview, { spec, reduced }),
-        React.createElement('span', { className: 'dsh-claude-settings-card-label' }, label),
-        React.createElement(
-          'span',
-          { className: 'dsh-claude-preview-card-actions' },
-          selected && following
-            ? React.createElement('span', { className: 'dsh-claude-preview-card-tag', 'data-state': 'following' }, copy('mascotFollowingTheme'))
-            : null,
-          selected && !following
-            ? React.createElement('button', {
-              type: 'button',
-              className: 'dsh-claude-preview-card-action',
-              'data-action': 'follow-theme',
-              disabled,
-              onClick(event: React.MouseEvent<HTMLButtonElement>) {
-                event.stopPropagation()
-                follow()
-              },
-            }, copy('mascotFollowTheme'))
-            : null,
-        ),
-      )
-    }),
+    React.Fragment,
+    null,
+    React.createElement(
+      'div',
+      { className: `${PREVIEW_PICKER_CLASS} dsh-claude-mascot-cards`, role: 'group', 'aria-label': copy('mascotTitle') },
+      cards.map(spec => {
+        const selected = spec.id === active
+        const label = copy(characters[spec.id].labelKey)
+        return React.createElement(
+          'div',
+          {
+            key: spec.id,
+            className: `${PREVIEW_CARD_CLASS} dsh-claude-mascot-card`,
+            role: 'button',
+            tabIndex: disabled ? -1 : 0,
+            'data-mascot': spec.id,
+            'data-active': selected ? '' : undefined,
+            'aria-pressed': selected ? 'true' : 'false',
+            'aria-disabled': disabled ? 'true' : undefined,
+            'aria-label': label,
+            onClick: () => { if (!selected) pick(spec.id) },
+            onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => activateOnCardKey(event, () => { if (!selected) pick(spec.id) }),
+          },
+          React.createElement(MascotSpritePreview, { spec, reduced }),
+          React.createElement('span', { className: 'dsh-claude-settings-card-label' }, label),
+          React.createElement(
+            'span',
+            { className: 'dsh-claude-preview-card-actions' },
+            selected && following
+              ? React.createElement('span', { className: 'dsh-claude-preview-card-tag', 'data-state': 'following' }, copy('mascotFollowingTheme'))
+              : null,
+            selected && !following
+              ? React.createElement('button', {
+                type: 'button',
+                className: 'dsh-claude-preview-card-action',
+                'data-action': 'follow-theme',
+                disabled,
+                onClick(event: React.MouseEvent<HTMLButtonElement>) {
+                  event.stopPropagation()
+                  follow()
+                },
+              }, copy('mascotFollowTheme'))
+              : null,
+          ),
+        )
+      }),
+    ),
+    React.createElement(PackSettings, props),
   )
 }

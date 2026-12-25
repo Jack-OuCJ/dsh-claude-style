@@ -59,7 +59,7 @@ export function readMotion(frames, position, cadence, tolerance) {
   }
   // Losing half the observed peak speed in a refresh, or reversing that
   // acceleration in the next, is a visible break. Each difference doubles
-  // the rounding allowance of the measured displacement (D95).
+  // the rounding allowance of the measured displacement (D118).
   const budget = peak * seconds / 2 + 2 * tolerance
   const continuous = acceleration * seconds ** 2 <= budget && accelerationChange * seconds ** 2 <= 2 * budget
   return { peak, speedChange, acceleration, accelerationChange, reverse, pauseMs, remaining, continuous }

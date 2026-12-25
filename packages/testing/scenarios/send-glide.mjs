@@ -1,7 +1,7 @@
 /**
  * send-glide.mjs — whether the transcript a reader has above moves down, or
  * jumps a whole row in one frame, from the moment a message is sent until its
- * answer has streamed (D95, D92).
+ * answer has streamed (D118, D92).
  *
  * The host pins its end outright in each commit a submission brings: the echo,
  * the row that replaces it with the turn's first rows, the answer's first
@@ -220,7 +220,7 @@ async function sampledSend(page, lines, { click = false, quick = false } = {}) {
  * under the tail by design (stream-jitter.mjs), and is no part of the send.
  * Whole-row jumps are read over the arrival alone, until the answer's first
  * block streams: from there the stream slide stands down while a fold glides
- * (D95), and the pieces arriving in that stretch are the stream's, not the
+ * (D118), and the pieces arriving in that stretch are the stream's, not the
  * send's.
  */
 function readSend(frames) {
@@ -312,7 +312,7 @@ function waitChecks(check, name, mode, frames) {
   const shifted = before && positions.filter((key) => shown.some((frame) =>
     frame[key] === null || before[key] === null || Math.abs(frame[key] - before[key]) > DOWN_PX))
   // From the first echo the status already has its seat. Only context rows
-  // may add height before the silent turn settles (D95).
+  // may add height before the silent turn settles (D118).
   const entrance = silent.slice(silent.indexOf(echo))
   const travels = echo && last?.seat > 0 && last.bubble !== null &&
     entrance.some(frame => frame.sliding && frame.offset > 0) &&

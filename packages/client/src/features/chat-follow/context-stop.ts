@@ -4,7 +4,7 @@ import { inPagePixels } from '../../shared/page-zoom'
 
 // A stopped turn keeps the same open context list. Two headings take space
 // above it while the waiting row leaves below it. Only their difference moves
-// the scroll pin; the list itself needs the full change above it (D95).
+// the scroll pin; the list itself needs the full change above it (D118).
 function liveRecords(running: HTMLElement | undefined) {
   const records = liveContext(running?.previousElementSibling)
   if (!records) return null

@@ -6,7 +6,7 @@ import { conversationSessionId, findComposerSeat, findConversationSession } from
 import { readPrefs, subscribePrefs } from '../../core/prefs'
 import { createTurnNavHost } from '../../shared/turn-nav-host'
 import type { TurnCurrentReading, TurnItem } from '../../shared/turn-nav-host'
-import { buildElement, closestFrom } from '@dsh-claude-style/engine/dom'
+import { buildElement, closestFrom, createStamp } from '@dsh-claude-style/engine/dom'
 import { POPOVER_CLOSE_DELAY, closeOtherPopovers, createHoverIntent, registerPopover, unregisterPopover } from '../../shared/popover'
 import { inPageBox } from '../../shared/page-zoom'
 import { createTurnNavJump } from './turn-nav-jump'
@@ -63,6 +63,7 @@ function movesReading(rail: HTMLElement, target: EventTarget) {
 export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   /** On the host's rail while the skin's rail stands in for it: the stylesheet hides it, keeping its layout. */
   const TURN_NAV_REPLACED_ATTR = 'data-dsh-claude-turn-nav-replaced'
+  const slotStamp = createStamp('data-dsh-claude-turn-nav-slot')
   /** On the skin's rail while the card is open over it: its marks step back. */
   const TURN_NAV_OPEN_ATTR = 'data-dsh-claude-turn-nav-open'
   const TURN_NAV_POPOVER = 'turnNav'
@@ -126,7 +127,12 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     rail.setAttribute(POINTER_CLAIM_ATTR, '')
     const track = buildElement('div', 'dsh-claude-turn-rail-track')
     rail.appendChild(track)
-    rail.addEventListener('pointerenter', openCard)
+    rail.addEventListener('pointerenter', event => {
+      if (event.pointerType !== 'touch') openCard()
+    })
+    rail.addEventListener('pointerdown', event => {
+      if (event.pointerType === 'touch') openCard()
+    })
     mounted = { rail, track }
     return mounted
   }
@@ -160,6 +166,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
         built.rail.style.setProperty('--dsh-claude-turn-composer-height', `${geometry.composer}px`)
       }
     }
+    slotStamp.mark(slot)
     if (built.rail.parentElement !== slot) slot.appendChild(built.rail)
     return true
   }
@@ -167,6 +174,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
   /** Take the skin's rail away and give the host's back. */
   function unmountRail() {
     closeCard()
+    slotStamp.release()
     if (hostRail !== null) hostRail.removeAttribute(TURN_NAV_REPLACED_ATTR)
     hostRail = null
     mounted?.rail.remove()
@@ -319,8 +327,14 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     built.setAttribute(POINTER_CLAIM_ATTR, '')
     const rows = buildElement('div', 'dsh-claude-turn-nav-list')
     built.appendChild(rows)
-    built.addEventListener('mouseenter', () => { hoverIntent.cancel() })
-    built.addEventListener('mouseleave', () => { hoverIntent.scheduleClose() })
+    built.addEventListener('pointerenter', () => { hoverIntent.cancel() })
+    built.addEventListener('pointerleave', event => {
+      if (event.pointerType !== 'touch') hoverIntent.scheduleClose()
+    })
+    built.addEventListener('pointerdown', event => {
+      touchSelection = event.pointerType === 'touch'
+      hoverIntent.cancel()
+    })
     built.addEventListener('pointermove', onPointerMove)
     rows.addEventListener('click', onRowClick)
     rows.addEventListener('scroll', () => { if (open) setOffset(rows.scrollTop) }, { passive: true })
@@ -432,7 +446,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
    * the list stands still, so a row stays under the pointer to be read.
    */
   function onPointerMove(event: PointerEvent) {
-    if (!open) return
+    if (!open || event.pointerType === 'touch') return
     // Every move records its place before the shared frame is asked for: a
     // pointer that leaves the lines while the frame waits must be read where it
     // now stands, or the list scrolls away from the row about to be pressed.
@@ -472,25 +486,31 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
 
   const jump = createTurnNavJump({ host, scheduleRefresh })
 
+  let touchSelection = false
   function onRowClick(event: MouseEvent) {
     const row = closestFrom(event.target, '.dsh-claude-turn-nav-row')
-    if (row === null || rowItems === null) return
+    if (!open || row === null || rowItems === null) return
     const item = rowItems[Number(row.dataset.index)]
-    if (item !== undefined) jump.jumpTo(item.turn)
+    if (item === undefined) return
+    // Only a pointer-generated click carries a positive detail; keyboard
+    // activation must not inherit the previous touch selection it never made.
+    const fromTouch = touchSelection && event.detail > 0
+    touchSelection = false
+    jump.jumpTo(item.turn, fromTouch ? closeCard : undefined)
   }
 
   registerPopover(TURN_NAV_POPOVER, closeCard)
 
-  let lastPosition = readPrefs().turnNavPosition
-  const offPrefs = subscribePrefs((next) => {
-    if (next.turnNavPosition === lastPosition) return
-    lastPosition = next.turnNavPosition
+  const offPrefs = subscribePrefs(() => {
+    // A page-scale change moves the height the rail's max-height resolves from; measure it in the next read.
+    railMaxHeight = -1
     if (hostRail !== null) scheduleRefresh()
   })
 
   /**
    * Both pass and scroll-refresh read the native position before skin writes.
-   * A newly mounted rail gets its own resolved height on the next refresh.
+   * The resolved height is measured only when a layout change cleared it; a
+   * scroll cannot move it, and reading it every frame forced that layout (D40).
    */
   function readNavigation(): NavigationReading | null {
     const session = findConversationSession()
@@ -505,8 +525,8 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     const items = host.turnItems(sessionId)
     const current = host.readCurrent(found, items, currentReading)
     const own = mounted === null ? null : mounted.rail
-    let maxHeight = -1
-    if (own !== null && own.isConnected && hostRail === found && own.parentElement === found.parentElement) {
+    let maxHeight = railMaxHeight
+    if (maxHeight < 0 && own !== null && own.isConnected && hostRail === found && own.parentElement === found.parentElement) {
       const limit = Number.parseFloat(getComputedStyle(own).maxHeight)
       maxHeight = Number.isFinite(limit) ? limit : Infinity
     }
@@ -574,7 +594,12 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     reposition(reason, scrolled) {
       const rail = hostRail
       if (rail === null) return
-      if (reason === 'scroll' && !scrolled.some(target => movesReading(rail, target))) return
+      if (reason === 'scroll') {
+        if (!scrolled.some(target => movesReading(rail, target))) return
+      } else {
+        // A resize or composer change can move the height the stylesheet resolves; the next read measures it.
+        railMaxHeight = -1
+      }
       scheduleRefresh()
     },
   }

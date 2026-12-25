@@ -11,7 +11,7 @@ const MESSAGE_MS = motionMs('--dsh-claude-duration-enter')
 const RECORDS_MS = motionMs('--dsh-claude-duration-slide')
 
 /** The host keeps its live region and its scroll pin. The echo and the
- * status share one layout change, even across separate commits (D43, D95). */
+ * status share one layout change, even across separate commits (D43, D118). */
 export function waitArrival(ctx: HostContext, moving: () => boolean, refresh: () => void) {
   let column: HTMLElement | null = null
   let records: HTMLElement | null = null

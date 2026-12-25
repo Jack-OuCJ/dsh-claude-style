@@ -90,10 +90,9 @@ export interface ProviderGroupShell {
   content: HTMLElement
 }
 
-/** Precomputed per-model metadata passed by chunked lists so brand/tag resolution runs once per model. */
+/** Precomputed per-model metadata passed by chunked lists so brand resolution runs once per model. */
 export interface ModelRowPrecomputed {
   brand?: string | null
-  tag?: string | null
 }
 
 export function createModelRows(options: {
@@ -106,6 +105,8 @@ export function createModelRows(options: {
   openSub: (focusField?: boolean) => void
   /** The peak rate meter's badge for one row, or null (features/peakrate). */
   rate: (provider: string, modelId: string) => HTMLElement | null
+  /** Catalog generation for `rate`: changes whenever a new rate table arrives. */
+  rateEpoch?: () => number
   /**
    * The row's own words, when a plugin owns the host's inline model label
    * (model-label.ts): a cell the picker's slot bridge fills, or null when no
@@ -146,6 +147,8 @@ export function createModelRows(options: {
   const painted: PaintedRate[] = []
   /** The wall-clock minute the standing rows' meters were drawn at, or -1 before a paint. */
   let paintedMinute = -1
+  /** The peak-rate catalog generation the standing rows' meters were drawn against, or -1 before a paint. */
+  let paintedEpoch = -1
   /** The rate badge's tooltip anchor in a row: the badge rides inside the host's bubble anchor. */
   const RATE_ANCHOR_ATTRIBUTE = 'data-dsh-claude-rate-badge'
   const rateTips = new Map<HTMLElement, HostTooltip>()
@@ -316,14 +319,14 @@ export function createModelRows(options: {
     // the row's own contents spell neither of the two.
     item.setAttribute('aria-label', name)
     const line = buildElement('span', 'dsh-claude-model-line')
-    // A plugin may own the row's words: the host's inline model label renders
-    // where the model's name stands, and the vendor lockup stays beside it. The
-    // release tag is the skin's own metadata and keeps its place.
+    // A plugin may own the row's words: the host's inline model label replaces
+    // both the model's name and its catalog badge (receiving `model.badge` in
+    // its owner props), while the vendor lockup stays beside it.
     const claimed = options.label === undefined ? null : options.label(group, model, selected)
     line.appendChild(claimed === null
       ? buildModelLabel(name, brand)
       : buildClaimedModelLabel(name, brand, claimed))
-    const tag = precomputed && precomputed.tag !== undefined ? precomputed.tag : releaseTag(group.id, model)
+    const tag = claimed === null ? releaseTag(model, ctx) : null
     if (tag !== null) line.appendChild(buildElement('span', 'dsh-claude-model-tag', tag))
     if (provider !== '') line.appendChild(buildElement('span', 'dsh-claude-model-provider', provider))
     copy.appendChild(line)
@@ -450,12 +453,14 @@ export function createModelRows(options: {
   function refreshRates() {
     pruneRateBadges()
     const minute = Math.floor(Date.now() / 60000)
-    // A meter that is still missing is placed whatever the minute: a catalog
-    // arriving after the rows were painted is what fills an empty seat, and
-    // waiting for the clock would leave it empty until the next minute.
+    const epoch = options.rateEpoch?.()
+    const epochChanged = epoch !== undefined && epoch !== paintedEpoch
+    // A catalog arriving after the rows were painted moves `epoch`, and a badge
+    // detached from its row is restored immediately; models without a billing
+    // profile keep `badge === null` and stay out of the per-minute throttle.
     const missing = painted.some((row) => row.item.isConnected &&
-      (row.badge === null || !row.badge.isConnected))
-    if (painted.length === 0 || (minute === paintedMinute && !missing)) return
+      (epoch === undefined ? (row.badge === null || !row.badge.isConnected) : (row.badge !== null && !row.badge.isConnected)))
+    if (painted.length === 0 || (minute === paintedMinute && !epochChanged && !missing)) return
     let standing = 0
     for (let i = 0; i < painted.length; i++) {
       const row = painted[i]!
@@ -497,6 +502,7 @@ export function createModelRows(options: {
     }
     painted.length = standing
     paintedMinute = minute
+    if (epoch !== undefined) paintedEpoch = epoch
   }
 
   return {

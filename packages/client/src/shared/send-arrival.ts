@@ -33,7 +33,7 @@ interface Presentation {
   clear(): void
 }
 
-/** D40, D91, D95: one local press can own the entrance of one new turn.
+/** D40, D91, D118: one local press can own the entrance of one new turn.
  * The origin window bounds unconfirmed intent only. A confirmed send lives
  * through the echo swap, even if the host supplies the status much later. */
 export function observeSendArrival(ctx: HostContext, view: Presentation) {

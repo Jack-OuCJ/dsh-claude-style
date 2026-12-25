@@ -34,6 +34,14 @@ Source: <https://github.com/UziTech/marked-katex-extension>
 
 License: MIT. The copyright and license notices are shipped in `packages/client/src/features/composer-markdown/LICENSE-marked-katex-extension`.
 
+## fflate
+
+Mascot-pack ZIP imports bundle fflate to decompress entries in the browser before the same host-side validation used for directory imports.
+
+Source: <https://github.com/101arrowz/fflate>
+
+License: MIT. The copyright and license notices are shipped in `packages/client/src/features/mascot/LICENSE-fflate`.
+
 ## dsh-chat-ux
 
 The chat area's folding (`packages/client/src/features/chat-fold/`), the token reveal (`packages/client/src/features/chat-reveal/`), the send flight (`packages/client/src/features/chat-send/`), the enhanced follow and the capped process group's follow (`packages/client/src/features/chat-follow/`) and the composer caret (`packages/client/src/features/caret/`) are ported from dsh-chat-ux; each of those features stands down while that plugin is on the page.
@@ -354,35 +362,13 @@ License: Apache-2.0.
    limitations under the License.
 ```
 
-## Uiverse — "Loader" by mobinkakei
+## corner-dots
 
-The waiting line's loader under the Claude brand (`packages/client/src/features/chat-wait/chat-wait.ts` and the `dsh-claude-chat-wait-loader` rules in its stylesheet) began as a port of a Uiverse loader: its three accent dots in a row, the staggered phases and the vertical travel are kept from that snippet, renamed into this package's own classes and read from its own motion tokens. The motion itself has since been rewritten from a reference recording: the dots are pure circles with no squash-and-stretch, the period is 1200ms with a sixth-period stagger, and the hand-overs between the loader's four motions swirl in polar coordinates. The snippet's three shadow ellipses were left out from the start, so the loader carries no shadow at all.
+The waiting line's loader (`packages/client/src/features/chat-wait/corner-dots.ts` and `corner-dots-player.ts`) adapts corner-dots' six analytical dot motions and its `seam → out → hub → in → loop` state sequence. The skin precomputes the equations as Web Animations keyframes, supplies its own motion tokens and visibility gate, and picks states from the turn's activity; the loader's colour follows the active brand accent through `currentColor`.
 
-Source: <https://uiverse.io/mobinkakei/grumpy-turtle-41>
+Source: <https://github.com/sentacraft/corner-dots>
 
-```
-MIT License
-
-Copyright - 2026 mobinkakei (Mobeen)
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
+License: MIT. The copyright and license notices are shipped in `packages/client/src/features/chat-wait/LICENSE-corner-dots`.
 
 ## dsh-plugin-msg-nav
 
@@ -398,11 +384,15 @@ The Deepy pixel whale sprite sheets under `packages/assets/src/mascot/` (and pre
 
 Source: <https://github.com/wp3171216237>
 
+## Gemini workshop preview
+
+The preview `packages/assets/src/mascot/gemini-preview.webp` uses character artwork from [lokicorvus/crosspet](https://github.com/lokicorvus/crosspet) and the original avatar from [hunmer/aboutme-pets](https://github.com/hunmer/aboutme-pets/tree/df864c0c7db75857854740b301f6677e50d0b29c/pets/gemini). The preview image is shared under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), separately from the code license. Retain attribution, use only for non-commercial purposes and share adaptations under the same terms. The full sheets and sound files are fetched separately on request.
+
 ## Bundled Open-Source Typefaces (SIL OFL 1.1)
 
-The package ships five font files under `lib/fonts/` (copied from `packages/assets/src/fonts/` together with `packages/assets/src/fonts/OFL.txt`):
+The package ships seven font files under `lib/fonts/` (copied from `packages/assets/src/fonts/` together with `packages/assets/src/fonts/OFL.txt`):
 
 - **JetBrains Mono** (`JetBrainsMonoVariable.woff2`, `JetBrainsMonoItalicVariable.woff2`) — SIL Open Font License 1.1.
-- **Inter** (`InterVariable.woff2`) — SIL Open Font License 1.1.
-- **Noto Serif** (`NotoSerifVariable.woff2`) — SIL Open Font License 1.1.
+- **Inter** (`InterVariable.woff2`, `InterCyrillicVariable.woff2`) — SIL Open Font License 1.1.
+- **Noto Serif** (`NotoSerifVariable.woff2`, `NotoSerifCyrillicVariable.woff2`) — SIL Open Font License 1.1.
 - **PoxiaoPixel subset** (`ClaudeStylePixel.woff2`, subset generated by `scripts/art/pixel-font.py`) — SIL Open Font License 1.1.

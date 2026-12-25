@@ -2,14 +2,14 @@ import { COMPOSER_CARD_SELECTOR, COMPOSER_TRAILING_SELECTOR } from '@dsh-claude-
 import { conversationSession, findComposerInput, observeSession } from '@dsh-claude-style/engine/host'
 import { notifyAll } from '@dsh-claude-style/engine/notify'
 
-/** A local press can only account for a host submission within this window (D95). */
+/** A local press can only account for a host submission within this window (D118). */
 export const CHAT_ORIGIN_TTL_MS = 1500
 
 const listeners: (() => void)[] = []
 let pressedAt = Number.NEGATIVE_INFINITY
 let stopSession: (() => void) | null = null
 
-/** Includes the interval when the composer has shrunk and the echo is still due (D95). */
+/** Includes the interval when the composer has shrunk and the echo is still due (D118). */
 export function sendPressRecent(): boolean {
   return performance.now() - pressedAt < CHAT_ORIGIN_TTL_MS
 }

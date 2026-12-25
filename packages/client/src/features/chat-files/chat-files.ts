@@ -340,6 +340,7 @@ export function install(ctx: HostContext) {
     })
   }
   return () => {
+    fileMerge.clear()
     if (slotsFiber === null) return
     if (typeof slotsFiber.dispose === 'function') slotsFiber.dispose()
     slotsFiber = null

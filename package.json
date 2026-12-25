@@ -1,7 +1,7 @@
 {
   "name": "dsh-claude-style",
   "description": "Claude Code Desktop theme for DeepSeek Harness (dsh) web GUI — visual & interaction overhaul",
-  "version": "0.23.0",
+  "version": "0.23.5",
   "type": "module",
   "main": "lib/host/index.js",
   "icon": "lib/claude-mark.svg",
@@ -65,6 +65,9 @@
     "packages/client/src/features/composer-markdown/LICENSE-dompurify",
     "packages/client/src/features/composer-markdown/LICENSE-katex",
     "packages/client/src/features/composer-markdown/LICENSE-marked-katex-extension",
+    "packages/client/src/features/mascot/LICENSE-fflate",
+    "packages/client/src/features/chat-wait/LICENSE-corner-dots",
+    "docs/MASCOT-PACKS.md",
     "docs/THIRD_PARTY_NOTICES.md"
   ],
   "keywords": [
@@ -103,9 +106,9 @@
   },
   "devDependencies": {
     "@csstools/selector-specificity": "6.0.1",
-    "@deepseek-ai/dsh-client-ui-primitives": "0.3.0-alpha.1",
-    "@deepseek-ai/dsh-util-workspace-path": "0.3.0-alpha.1",
-    "@deepseek-ai/schemastery": "3.20.0-alpha.4",
+    "@deepseek-ai/dsh-client-ui-primitives": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-util-workspace-path": "0.3.0-rc.4",
+    "@deepseek-ai/schemastery": "3.20.1",
     "@types/node": "^26.6.4",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
@@ -116,6 +119,7 @@
     "dompurify": "^3.5.0",
     "esbuild": "0.28.2",
     "fast-check": "4.10.2",
+    "fflate": "^0.8.3",
     "jscpd": "5.3.3",
     "katex": "0.18.7",
     "marked": "^18.3.0",

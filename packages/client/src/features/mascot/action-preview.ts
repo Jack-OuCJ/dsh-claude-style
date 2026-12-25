@@ -8,7 +8,7 @@ import { actionExit, isGestureStrip, playActionCycle, poseKeyframes } from './ac
 import { knitGirlExit, knitGirlTransition } from './knit-girl-motion'
 import { animatePreview, frameTranslate } from './preview-animation'
 import { characters, previewStrip } from './preview-characters'
-import type { MascotName } from './mascot-player'
+import type { BuiltinMascotName } from './mascot-player'
 
 function prepareStrip(body: HTMLElement, spec: ReturnType<typeof previewStrip>, label: string) {
   const doc = body.ownerDocument
@@ -80,7 +80,7 @@ function playStrip(strip: HTMLElement, spec: ReturnType<typeof previewStrip>, ac
 }
 
 /** Keep playback in a script-free HTML document; the host owns focus and all controls (D43). */
-function ActionPlayer({ id, action, take }: { id: MascotName, action: string, take: number }) {
+function ActionPlayer({ id, action, take }: { id: BuiltinMascotName, action: string, take: number }) {
   const [paused, setPaused] = React.useState(motionReduced)
   const spec = React.useMemo(() => previewStrip(id, action, characters[id].actionPx), [id, action])
   const label = actionLabel(id, action)
@@ -155,7 +155,7 @@ function ActionPlayer({ id, action, take }: { id: MascotName, action: string, ta
   )
 }
 
-function ActionPreview({ id, close }: { id: MascotName, close(): void }) {
+function ActionPreview({ id, close }: { id: BuiltinMascotName, close(): void }) {
   const [selection, select] = React.useState({ action: 'idle', take: 0 })
   const title = copy('mascotPreviewTitle', { name: copy(characters[id].labelKey) })
   return React.createElement(
@@ -175,9 +175,9 @@ function ActionPreview({ id, close }: { id: MascotName, close(): void }) {
   )
 }
 
-const preview = createModalHost<{ id: MascotName }>('mascot-actions', ActionPreview)
+const preview = createModalHost<{ id: BuiltinMascotName }>('mascot-actions', ActionPreview)
 
-export function MascotPreviewButton({ id }: { id: MascotName }) {
+export function MascotPreviewButton({ id }: { id: BuiltinMascotName }) {
   React.useEffect(() => preview.close, [id])
   return React.createElement('button', {
     type: 'button', className: 'dsh-claude-preview-card-action', 'aria-haspopup': 'dialog', onClick: () => preview.open({ id }),
