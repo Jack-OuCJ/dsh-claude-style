@@ -91,6 +91,8 @@ test('folders change shape in place, task robots do not, and only child conversa
   expect(closed).not.toBe('none')
   expect(pinned.title.getBoundingClientRect().left).toBe(start)
   expect(task.title.getBoundingClientRect().left).toBe(start)
+  expect(task.folder.offsetWidth).toBe(folder.offsetWidth)
+  expect(task.folder.getBoundingClientRect().width / folder.getBoundingClientRect().width).toBeCloseTo(1.11)
   expect(child.title.getBoundingClientRect().left).toBeGreaterThan(start)
   expect(mask(icon(child.row))).toBe(mask(icon(pinned.row)))
   row.setAttribute(WORKSPACE_ROW_EXPANDED_ATTRIBUTE, 'true')
