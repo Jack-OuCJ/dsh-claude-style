@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-25",
+  "group": "improvements",
+  "order": 0,
+  "external": false,
+  "zh": "侧栏的未读会话在气泡右上角显示陶土橙圆点，未读子任务的分支末端显示同色实心圆。阅读后，气泡轮廓恢复完整，分支末端恢复为空心圆。",
+  "en": "Unread conversations show a terracotta dot in the upper-right opening of the sidebar bubble. Unread subtasks use a solid terracotta branch tip. Reading restores the full bubble outline or hollow tip."
+}

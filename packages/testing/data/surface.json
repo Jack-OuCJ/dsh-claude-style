@@ -22,6 +22,7 @@
     { "id": "sidebar-status.workspace-running", "attribute": "data-dsh-claude-workspace-running", "feature": "sidebar-status", "sees": "a closed workspace row whose sessions include a running one: it carries the running mark the collapsed rows cannot show" },
     { "id": "sidebar-status.group-seat", "selector": ".dsh-claude-sidebar-group-seat", "feature": "sidebar-status", "sees": "a closed workspace or projects header carries a trailing ring; workspace dots follow the side preference" },
     { "id": "sidebar-status.session-icon", "selector": ".dsh-claude-session-icon", "feature": "sidebar-status", "sees": "the session bubble or the nested task reply beside the native title" },
+    { "id": "sidebar-status.unread-ink", "property": "--dsh-claude-icon-unread", "feature": "sidebar-status", "sees": "the fixed unread mark inside a conversation or task icon" },
     { "id": "sidebar-status.task-count", "selector": ".dsh-claude-task-count", "feature": "sidebar-status", "sees": "the filtered task root count beside the native date toggle" },
     { "id": "settings.ongoing-look", "attribute": "data-look", "feature": "settings", "sees": "the independent effect each running preview paints regardless of the stored choice" },
     { "id": "settings.ongoing-card", "selector": ".dsh-claude-ongoing-card", "feature": "settings", "sees": "one independently named and pressed running-effect option in the Motion settings" },

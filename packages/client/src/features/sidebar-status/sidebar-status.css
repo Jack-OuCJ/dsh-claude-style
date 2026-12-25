@@ -80,7 +80,26 @@ body[data-dsh-claude-style] [data-sidebar-section] [data-dsh-claude-part~="sessi
 body[data-dsh-claude-style] [data-sidebar-section] [data-dsh-claude-part~="session-row"]:is([data-dsh-claude-row-phase="done"], [data-dsh-claude-row-status="idle"]) {
   padding-inline-end: 6px;
 }
-body[data-dsh-claude-style] [data-sidebar-section] [data-dsh-claude-part~="session-row"][data-dsh-claude-row-phase="done"] > [data-dsh-claude-part~="row-slot"],
+/* Share the icon's origin even in RTL. Only the native StateDot paint is
+   clipped; the slot also carries the host's screen-reader labels (D3, D43). */
+body[data-dsh-claude-style] [data-sidebar-section] [data-dsh-claude-part~="session-row"][data-dsh-claude-row-phase="done"] > [data-dsh-claude-part~="row-slot"] {
+  --dsh-claude-action-status: visible;
+  inset-inline: var(--dsh-claude-row-inset) auto;
+  width: 16px;
+}
+body[data-dsh-claude-style] [data-task-day] {
+  --dsh-claude-unread-center: 12px 10.5px;
+}
+body[data-dsh-claude-style] [data-sidebar-section] [data-dsh-claude-row-phase="done"] > [data-dsh-claude-part~="row-slot"] > [data-state="done"] {
+  min-width: 100%;
+  min-height: 100%;
+  color: var(--dsh-claude-icon-unread);
+}
+body[data-dsh-claude-style] [data-sidebar-section] [data-dsh-claude-row-phase="done"] > [data-dsh-claude-part~="row-slot"] > [data-state="done"]::after {
+  inset: 0;
+  border-radius: 0;
+  clip-path: circle(2.5px at var(--dsh-claude-unread-center, 12.5px 3.5px));
+}
 body[data-dsh-claude-style][data-dsh-claude-ongoing-side="left"]:not([data-dsh-claude-ongoing-indicator="ring"]) [data-sidebar-section] [data-dsh-claude-row-phase="ongoing"] > [data-dsh-claude-part~="row-slot"] {
   --dsh-claude-action-status: visible;
   inset-inline: calc(var(--dsh-claude-row-inset, 8px) + 12px) auto;
@@ -88,17 +107,11 @@ body[data-dsh-claude-style][data-dsh-claude-ongoing-side="left"]:not([data-dsh-c
   width: 6px;
   height: 6px;
 }
-body[data-dsh-claude-style] [data-sidebar-section] [data-dsh-claude-row-status="active"] > [data-dsh-claude-part~="row-slot"] > [data-state="done"],
 body[data-dsh-claude-style][data-dsh-claude-ongoing-side="left"]:not([data-dsh-claude-ongoing-indicator="ring"]) [data-sidebar-section] [data-dsh-claude-row-status="active"] > [data-dsh-claude-part~="row-slot"] > [data-state="ongoing"] {
   max-width: 6px;
   max-height: 6px;
   border-radius: 50%;
   box-shadow: 0 0 0 1px var(--dsh-claude-sidebar-canvas);
-}
-/* StateDot normally paints the middle 60% of a 10px box. The corner already
-   gives the dot its final footprint (D3). */
-body[data-dsh-claude-style] [data-sidebar-section] [data-dsh-claude-row-phase="done"] > [data-dsh-claude-part~="row-slot"] > [data-state="done"]::after {
-  inset: 0;
 }
 /* Completion here means an unread background response, not a generic successful task. */
 body[data-dsh-claude-style] [data-dsh-claude-row-status="active"] > [data-dsh-claude-part~="row-slot"] > [data-state="done"] {

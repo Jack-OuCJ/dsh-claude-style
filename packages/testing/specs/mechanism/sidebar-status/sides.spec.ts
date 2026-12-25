@@ -4,10 +4,10 @@
  * @risk A chosen side moves the title, or leaves the host's leading band unpainted so a third-party mark covers the title's first glyph.
  */
 import { expect, test } from 'vitest'
-import { SIDEBAR_SECTION_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { DARK_THEME_ATTRIBUTE, SIDEBAR_SECTION_SELECTOR, TASK_DAY_SELECTOR } from '@dsh-claude-style/contracts/dom'
 import { attach } from '../../fixtures/host-markup'
 import { bodyAttribute, mount, nativeDot, PART, removeAfterTest } from './fixture'
-import { surfaceAttribute } from '../../fixtures/surface'
+import { surfaceAttribute, surfaceProperty, surfaceSelector } from '../../fixtures/surface'
 
 const SIDE = surfaceAttribute('sidebar-status.side')
 const STATUS = surfaceAttribute('sidebar-status.row')
@@ -17,7 +17,44 @@ function titleOffset(row: Element, title: Element): number {
   return Math.round(title.getBoundingClientRect().left - row.getBoundingClientRect().left)
 }
 
-test('grouped sessions keep the title fixed while unread and leading dots share the icon corner', () => {
+test.each(['pinned', 'projects', 'tasks'])('%s anchors one unread mark inside the changing glyph', name => {
+  const section = attach(document.body, SIDEBAR_SECTION_SELECTOR, name)
+  removeAfterTest(section)
+  const parent = name === 'tasks' ? attach(section, TASK_DAY_SELECTOR, 'today') : section
+  const view = mount(null)
+  parent.append(view.row)
+  view.sync()
+  const icon = view.row.querySelector(surfaceSelector('sidebar-status.session-icon'))!
+  const readMask = getComputedStyle(icon).maskImage
+  const initial = titleOffset(view.row, view.title)
+  for (const dark of [false, true]) {
+    bodyAttribute(DARK_THEME_ATTRIBUTE, dark ? '' : null)
+    const dot = nativeDot('done')
+    view.seat.prepend(dot)
+    view.sync()
+    expect(getComputedStyle(icon).maskImage).not.toBe(readMask)
+    expect(getComputedStyle(icon).maskImage).not.toBe('none')
+    const ink = document.createElement('span').style
+    ink.color = getComputedStyle(section).getPropertyValue(surfaceProperty('sidebar-status.unread-ink'))
+    expect(getComputedStyle(dot).color).toBe(ink.color)
+    expect(getComputedStyle(dot).boxShadow).toBe('none')
+    const mark = getComputedStyle(dot, '::after').clipPath
+    expect(mark).toMatch(/^circle\(/)
+    if (name === 'tasks') {
+      section.append(view.row)
+      expect(getComputedStyle(dot, '::after').clipPath).not.toBe(mark)
+      parent.append(view.row)
+    }
+    expect(dot.getBoundingClientRect().toJSON()).toEqual(icon.getBoundingClientRect().toJSON())
+    expect(titleOffset(view.row, view.title)).toBe(initial)
+    dot.remove()
+    view.sync()
+    expect(getComputedStyle(icon).maskImage).toBe(readMask)
+    expect(titleOffset(view.row, view.title)).toBe(initial)
+  }
+})
+
+test('grouped sessions keep the title fixed when the running indicator changes sides', () => {
   const section = attach(document.body, SIDEBAR_SECTION_SELECTOR, 'pinned')
   removeAfterTest(section)
   const view = mount('done')
@@ -28,8 +65,7 @@ test('grouped sessions keep the title fixed while unread and leading dots share 
   const initial = start()
   const unread = view.dot!.getBoundingClientRect()
   const row = view.row.getBoundingClientRect()
-  expect(unread.top).toBeGreaterThan(row.top + row.height / 2)
-  expect(unread.right).toBeLessThan(view.title.getBoundingClientRect().left)
+  expect(unread.right).toBeLessThanOrEqual(view.title.getBoundingClientRect().left)
   view.row.setAttribute(PART, 'session-row row-menu-open')
   expect(getComputedStyle(view.dot!).visibility).toBe('visible')
   view.row.setAttribute(PART, 'session-row')
@@ -41,7 +77,10 @@ test('grouped sessions keep the title fixed while unread and leading dots share 
   expect(running.getBoundingClientRect().left).toBeGreaterThan(row.left + row.width / 2)
   expect(start()).toBe(initial)
   bodyAttribute(SIDE, 'left')
-  expect(running.getBoundingClientRect().left).toBe(unread.left)
+  const leading = running.getBoundingClientRect()
+  expect(leading.left).toBeGreaterThan(unread.left)
+  expect(leading.top).toBeGreaterThan(row.top + row.height / 2)
+  expect(leading.right).toBeLessThan(view.title.getBoundingClientRect().left)
   const warning = nativeDot('warning')
   running.replaceWith(warning)
   view.sync()
