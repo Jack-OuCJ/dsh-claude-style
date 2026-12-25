@@ -5,7 +5,7 @@
  *
  * @capability waiting-line
  * @features chat-wait
- * @risk A state change cuts, animations keep running while hidden, or a private frame loop returns.
+ * @risk Dots look square when magnified, a state change cuts, or animations keep running while hidden.
  */
 import { describe, expect, test, vi } from 'vitest'
 import { CornerDotsPlayer } from '@dsh-claude-style/client/mechanisms'
@@ -41,6 +41,19 @@ function animations(player: CornerDotsPlayer) {
 }
 
 describe('CornerDotsPlayer compositor state machine', () => {
+  test('every loop shrinks its round source on both axes, including stretched hops', () => {
+    for (const state of Object.keys(PERIODS) as DotState[]) {
+      const { player } = mount({ state })
+      const scales = animations(player).flatMap(animation => {
+        const effect = animation.effect as KeyframeEffect
+        return effect.getKeyframes().flatMap(frame => String(frame.scale).split(' ').map(Number))
+      })
+      expect(scales.length, state).toBeGreaterThan(0)
+      expect(Math.min(...scales), state).toBeGreaterThan(0)
+      expect(Math.max(...scales), state).toBeLessThanOrEqual(1)
+    }
+  })
+
   test('a queued change waits for a seam, crosses the hub and enters the next loop', async () => {
     const { player, states, phases } = mount({ state: 'code' })
     player.setVisible(true)
