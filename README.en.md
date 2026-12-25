@@ -84,6 +84,16 @@ Also available from the [plugin market](https://github.com/dsh-market/dsh-market
 
 On DSH builds that provide conversation speed settings, open the restyled model menu and choose **Speed**. Use **Back to model menu** or press Esc to return. DSH shows the selected speed in the composer footer.
 
+## Chat diagrams
+
+Ask “Use `claude-style-diagram` to draw the login flow.” Then try “Lay it out from left to right.”
+
+When the reply finishes, the plugin renders `mermaid` code blocks locally as flowcharts or sequence diagrams. You can zoom in or view the source.
+
+Diagrams show the whole picture by default. To follow individual messages, ask “Walk me through the login sequence with `mermaid steps`.” If the order is ambiguous, the diagram stays static.
+
+Claude Style → Chat → Chat diagrams is on by default. If you turn it off or your DSH build lacks custom code block rendering, the source appears as a regular code block.
+
 ## System notifications and sounds
 
 When enabled, `dsh-notifications` imports the theme’s notification and sound preferences and keeps any settings you’ve already saved in the plugin.

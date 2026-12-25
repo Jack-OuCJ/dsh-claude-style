@@ -16,6 +16,7 @@
 import { PACKAGE_NAME } from '@dsh-claude-style/contracts/package'
 import { registerRoutes } from './routes.js'
 import type { DshContext, DshScope } from '@dsh-claude-style/engine/node/dsh'
+import { registerDiagramSkill } from './diagram-skill.js'
 import { registerNotificationHandoff } from './notification-handoff.js'
 import { registerSettings } from './settings.js'
 import { createUsage } from './usage.js'
@@ -43,6 +44,7 @@ export function apply(ctx: DshContext, config?: Record<string, unknown>) {
   else registerRoutes(ctx, ctx as DshScope, config, usage)
 
   registerSettings(ctx)
+  registerDiagramSkill(ctx, config)
   registerNotificationHandoff(ctx, config)
   registerWidgetUsage(ctx, usage)
 }

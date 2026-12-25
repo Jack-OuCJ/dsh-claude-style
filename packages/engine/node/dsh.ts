@@ -40,6 +40,9 @@ export function readField(ctx: DshContext, config: HostConfigSource, key: string
 export interface DshScope extends DshContext {
   webServer?: DshWebServer
   settings?: DshSettings
+  skills?: {
+    registerProvider?(create: (control: { signal: AbortSignal, invalidate(): void }) => DshSkillProvider): () => void
+  }
   /** Run a function and drop it with this generation, naming it in the host's log. */
   effect(run: () => void, name?: string): void
 }
@@ -51,6 +54,20 @@ export interface DshScope extends DshContext {
 export interface DshSessionObservation {
   readonly events: readonly unknown[]
   dispose(): void
+}
+
+interface DshSkillSummary {
+  name: string
+  description: string
+  invocation: { modelInvocable: boolean, userInvocable: boolean }
+  source: 'bundled'
+  provider: string
+}
+
+interface DshSkillProvider {
+  name: string
+  list(): Promise<(DshSkillSummary & { rank: number, locator: string })[]>
+  get(candidate: unknown, options: { signal?: AbortSignal }): Promise<(DshSkillSummary & { content: string }) | undefined>
 }
 
 /** The host's settings domain, as the half configures it. */

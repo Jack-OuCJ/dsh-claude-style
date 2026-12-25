@@ -4,7 +4,7 @@
  */
 
 /** The end-to-end lane's scenarios; the lane checks its own names against these. */
-export const E2E_SCENARIOS = ['conversation', 'systemTypography', 'chatTypography', 'messageActions', 'messageAnswerActions', 'messageRewindFiles', 'mobileHome', 'composerViewport', 'composerLive', 'workspaceSelection', 'narrow', 'tool', 'fileMerge', 'fileRuns', 'send', 'sendFull', 'scroll', 'readerScroll', 'returnTail', 'turnSpacer', 'doorPin', 'streamPace', 'streamJitter', 'streamJitterFooter', 'streamJitterInline', 'sendGlide', 'sendGlideGrow', 'sendGlideOff', 'motion', 'processSummary', 'reasoningStream', 'reasoningContinuous', 'waitLine', 'washLine', 'longSession', 'statsPosition', 'statsOverlay', 'statsFooter', 'sidebarRail', 'sidebarTrack', 'narrowWindow', 'sidebarPeek', 'rightbar', 'sessionPanel', 'sessionPanelClearance', 'contract', 'importance', 'remoteSettings', 'usernameComposition', 'usernameIme', 'customBrand', 'brandingPresets', 'brandingPresetUi', 'mascotPreview', 'dsBot', 'shots'] as const
+export const E2E_SCENARIOS = ['conversation', 'systemTypography', 'chatTypography', 'chatDiagrams', 'messageActions', 'messageAnswerActions', 'messageRewindFiles', 'mobileHome', 'composerViewport', 'composerLive', 'workspaceSelection', 'narrow', 'tool', 'fileMerge', 'fileRuns', 'send', 'sendFull', 'scroll', 'readerScroll', 'returnTail', 'turnSpacer', 'doorPin', 'streamPace', 'streamJitter', 'streamJitterFooter', 'streamJitterInline', 'sendGlide', 'sendGlideGrow', 'sendGlideOff', 'motion', 'processSummary', 'reasoningStream', 'reasoningContinuous', 'waitLine', 'washLine', 'longSession', 'statsPosition', 'statsOverlay', 'statsFooter', 'sidebarRail', 'sidebarTrack', 'narrowWindow', 'sidebarPeek', 'rightbar', 'sessionPanel', 'sessionPanelClearance', 'contract', 'importance', 'remoteSettings', 'usernameComposition', 'usernameIme', 'customBrand', 'brandingPresets', 'brandingPresetUi', 'mascotPreview', 'dsBot', 'shots'] as const
 
 /** One timing assumption, and how it is held. */
 interface HostTimingEntry {
@@ -19,6 +19,12 @@ interface HostTimingEntry {
 }
 
 export const HOST_TIMING: HostTimingEntry[] = [
+  {
+    id: 'host.chat-markdown-fence',
+    assumption: 'DSH 0.4.0-alpha.1 updates the delegate with streaming=false when its Markdown document settles, also on history mount. Reasoning documents can settle before the answer.',
+    use: 'chatDiagrams waits for the completed answer fence to read code and meta. Drawing a prefix could report syntax errors during a turn (D3, D43).',
+    checks: ['scenario:chatDiagrams'],
+  },
   {
     id: 'host.history-snapshot',
     assumption: 'DSH 0.3.0-rc.2 opens a sidebar session through the row click, independently of its trailing controls. Its center column survives navigation. Visible Markdown fences can replace plain code with token spans after viewport entry; unsupported languages stay plain.',

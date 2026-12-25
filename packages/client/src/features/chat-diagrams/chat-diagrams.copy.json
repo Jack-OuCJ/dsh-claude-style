@@ -1,0 +1,12 @@
+{
+  "diagramsTitle": { "zh": "对话图示", "en": "Chat diagrams" },
+  "diagramsDesc": { "zh": "在回复中显示 Mermaid 流程图和时序图。", "en": "Show Mermaid flowcharts and sequence diagrams in replies." },
+  "diagram": { "zh": "图示", "en": "Diagram" },
+  "source": { "zh": "查看图源", "en": "Show source" },
+  "hide": { "zh": "收起图源", "en": "Hide source" },
+  "zoom": { "zh": "放大图示", "en": "Enlarge diagram" },
+  "close": { "zh": "退出放大", "en": "Close enlarged view" },
+  "next": { "zh": "下一步", "en": "Next step" },
+  "restart": { "zh": "从头看", "en": "Restart" },
+  "failure": { "zh": "无法绘制图示，已保留图源。", "en": "Could not draw the diagram. Its source is shown below." }
+}

@@ -389,7 +389,7 @@ export function savePrefs(patch: Partial<Prefs>): Promise<Prefs | null> {
   const formWrite = Object.keys(form).length > 0 ? binding.save(form) : Promise.resolve(true)
   // Apply held choices before the reader returns to the draft or transcript (D75, D116).
   // The binding re-reads the stored value on settlement, including a refusal.
-  if (write.composerMarkdown !== undefined || write.chatStyle !== undefined) loadPrefs()
+  if (write.composerMarkdown !== undefined || write.chatStyle !== undefined || write.chatDiagrams !== undefined) loadPrefs()
   return Promise.all([overlayWrite, formWrite]).then(([overlaySaved, accepted]) => {
     if (overlaySaved !== null) syncOverlayPrefs()
     else loadPrefs()

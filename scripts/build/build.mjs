@@ -16,7 +16,7 @@ import { buildHostHalf } from './build-host.mjs'
 import { buildFonts, checkClaimed, checkSheetPixels, checkSheets, layoutCells, planAssets, vectorizeSheet, writeAssets } from '../../packages/assets/assets.mjs'
 import { openBuildCache } from './build-cache.mjs'
 import { checkContracts, checkCycles, checkDependencies, checkListed, checkManifests, checkMotionSources, checkScrollOwner, checkTypes } from './build-checks.mjs'
-import { chunkFiles, chunkModules, ownModuleIds, splitChunks } from './chunks.mjs'
+import { chunkFiles, chunkModules, diagramChunk, ownModuleIds, splitChunks } from './chunks.mjs'
 import { combineLockups } from './combines.mjs'
 import { checkPaletteCards, checkPaletteContrast, checkLinkResolution } from './palette-checks.mjs'
 import { TOKEN_SHEET, loadTokens, writeTokenTable } from './theme-tokens.mjs'
@@ -400,7 +400,10 @@ async function main() {
   })
   const chunkNames = {}
   const chunkOutputs = []
-  const chunkInputs = []
+  const diagrams = await diagramChunk(PACKAGE_ID)
+  checkCycles(diagrams.metafile)
+  checkScrollOwner(diagrams.metafile)
+  const chunkInputs = chunkModules(diagrams)
   for (const [id, { result: chunk }] of split.chunks) {
     checkCycles(chunk.metafile)
     checkScrollOwner(chunk.metafile)
@@ -489,7 +492,7 @@ async function main() {
 
   // Write new chunks first, flip client.js to publish the new revision, then remove stale chunks (D76).
   const written = new Set(['client.js', 'client.js.map'])
-  for (const chunk of chunkOutputs) {
+  for (const chunk of [diagrams, ...chunkOutputs]) {
     fs.writeFileSync(path.join(LIB, chunk.name), chunk.code)
     fs.writeFileSync(path.join(LIB, chunk.mapName), chunk.map)
     written.add(chunk.name)

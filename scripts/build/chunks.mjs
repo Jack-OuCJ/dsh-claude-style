@@ -7,9 +7,11 @@
  * and its own file name, and fetched by the bundle's `require.async`, which the
  * host answers at the owner's current revision.
  */
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import vm from 'node:vm'
 import esbuild from 'esbuild'
+import { MERMAID_CHUNK } from '@dsh-claude-style/contracts/markdown'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
 const SRC = path.join(ROOT, 'packages', 'client', 'src')
@@ -155,6 +157,25 @@ export function chunkFiles(id, result) {
   // Syntax gate, as for the bundle: the chunk must parse before it is written.
   new vm.Script(named, { filename: `lib/${name}` })
   return { name, code: named, map, mapName }
+}
+
+/** Smart UI's self-contained distribution runs in a separate document. Return
+ * its script as data: even materializing this chunk cannot change host globals. */
+export async function diagramChunk(packageId) {
+  const library = readFileSync(new URL(import.meta.resolve('mermaid/dist/mermaid.min.js')), 'utf8')
+  // Map the executable frame script, including its vendor prefix, before quoting it for transport.
+  const result = await esbuild.build({
+    entryPoints: [path.join(SRC, 'features/chat-diagrams/frame.ts')],
+    bundle: true, format: 'iife', target: 'esnext', minify: true, write: false, metafile: true,
+    banner: { js: `${library}\n;` }, sourcemap: 'external', outfile: path.join(ROOT, 'lib', MERMAID_CHUNK),
+  })
+  const files = chunkFiles('mermaid', result)
+  if (files.name !== MERMAID_CHUNK) throw new Error('build: Mermaid chunk name differs from its contract')
+  // DSH removes trailing map directives from each module before combining it.
+  // Quote the marker so only the decoded frame script advertises this map.
+  const payload = JSON.stringify(files.code).replaceAll('//# sourceMappingURL=', '//\\x23 sourceMappingURL=')
+  const code = `window.__ModuleLoader__.load({id:${JSON.stringify(packageId)},chunk:${JSON.stringify(files.name)},factory:()=>${payload}})\n`
+  return { ...files, code, metafile: result.metafile }
 }
 
 /** The repository's own modules a chunk carries, for the check that every source reaches the page. */
