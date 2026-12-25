@@ -9,27 +9,36 @@ import { NATIVE_SIDEBAR_SECTIONS_SELECTOR, SESSION_ROW_KEY_ATTRIBUTE, SIDEBAR_SE
 import { clampPrefs } from '@dsh-claude-style/contracts/prefs'
 import type { HostWorkspaceListSnapshot } from '@dsh-claude-style/contracts/services'
 import type { HostSectionView } from '@dsh-claude-style/contracts/workspace-sections'
-import { attach } from '../../fixtures/host-markup'
+import { attach, hostAttribute, primaryHostSelector } from '../../fixtures/host-markup'
 import { createSource } from '../../fixtures/slot-host'
 import { surfaceSelector } from '../../fixtures/surface'
 import { PART, removeAfterTest } from './fixture'
 
 const COUNT = surfaceSelector('sidebar-status.task-count')
 
-function sidebar(projectRow?: HTMLElement) {
+function sidebar(projectRow?: HTMLElement, sharedHeaders = false) {
   const slot = attach(document.body, SIDEBAR_SLOT_SELECTOR)
   removeAfterTest(slot)
   const root = document.createElement('div')
   root.setAttribute(PART, 'sidebar-root')
   slot.append(root)
   const sections = attach(root, NATIVE_SIDEBAR_SECTIONS_SELECTOR)
+  const shared = `[${PART}~="section-header"]`
   const projects = attach(sections, SIDEBAR_SECTION_SELECTOR, 'projects')
-  const header = attach(projects, SIDEBAR_WORKSPACE_HEADER_SELECTOR)
+  const header = attach(projects, sharedHeaders ? shared : primaryHostSelector(SIDEBAR_WORKSPACE_HEADER_SELECTOR))
   const fold = document.createElement('button')
   fold.setAttribute(WORKSPACE_ROW_EXPANDED_ATTRIBUTE, String(!!projectRow))
   header.append(fold)
   if (projectRow) projects.append(projectRow)
   const tasks = attach(sections, SIDEBAR_SECTION_SELECTOR, 'tasks')
+  if (sharedHeaders) {
+    const recent = attach(sections, SIDEBAR_SECTION_SELECTOR, 'recent')
+    sections.prepend(tasks, recent)
+    for (const section of [tasks, recent]) {
+      const button = attach(attach(section, shared), 'button')
+      button.setAttribute(WORKSPACE_ROW_EXPANDED_ATTRIBUTE, 'false')
+    }
+  }
   const day = attach(tasks, TASK_DAY_SELECTOR, 'earlier')
   const toggle = document.createElement('button')
   toggle.setAttribute(WORKSPACE_ROW_EXPANDED_ATTRIBUTE, 'false')
@@ -62,8 +71,33 @@ function sidebar(projectRow?: HTMLElement) {
   const ui: { schedule(): void, sidebarStatus?: { measure(): void, sync(): void } } = { schedule() { requests++ } }
   const stop = installSidebarStatus({ get: (key: string) => services[key] } as never, ui as never)
   const refresh = () => { ui.sidebarStatus!.measure(); ui.sidebarStatus!.sync() }
-  return { toggle, projects, header, fold, refresh, stop, view, sessions, workspaces, status, services, requests: () => requests }
+  return { toggle, sections, projects, header, fold, refresh, stop, view, sessions, workspaces, status, services, requests: () => requests }
 }
+
+test('a project ring belongs only to Projects when Tasks and Recent share the same folded header', () => {
+  const { sections, projects, header, fold, refresh, stop, status } = sidebar(undefined, true)
+  const seat = surfaceSelector('sidebar-status.group-seat')
+  try {
+    adoptPrefs(clampPrefs({ ongoingIndicator: 'ring' }))
+    status.set(new Map([['p', { running: true }]]))
+    refresh()
+    expect(sections.querySelectorAll(seat)).toHaveLength(1)
+    const owner = sections.querySelector(seat)?.parentElement
+    expect(owner?.parentElement?.getAttribute(hostAttribute(SIDEBAR_SECTION_SELECTOR))).toBe('projects')
+    expect(owner).toBe(header)
+    fold.setAttribute(WORKSPACE_ROW_EXPANDED_ATTRIBUTE, 'true')
+    refresh()
+    expect(sections.querySelector(seat)).toBeNull()
+    fold.setAttribute(WORKSPACE_ROW_EXPANDED_ATTRIBUTE, 'false')
+    projects.hidden = true
+    refresh()
+    expect(sections.querySelector(seat)).toBeNull()
+  } finally {
+    stop()
+    adoptPrefs(clampPrefs({}))
+    clearPrefsAttributes()
+  }
+})
 
 test('direct child activity follows the visible project level and the parent’s membership', () => {
   const seat = surfaceSelector('sidebar-status.group-seat')

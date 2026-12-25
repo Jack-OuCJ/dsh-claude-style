@@ -87,7 +87,7 @@ export function chatSendSamples(from: TextInsets, to: TextInsets, W0: number, H0
 
 /** Hold back the last part of the rightward travel until the bubble has
  * cleared the mascot. The plate and its text keep their shared scale and
- * the original take-off and landing boxes (D95). */
+ * the original take-off and landing boxes (D118). */
 function flightTravel(start: DOMRect, end: DOMRect, obstacle: DOMRect | null, samples: ShapeSample[]) {
   const dx = end.left - start.left
   const dy = end.top - start.top
@@ -154,6 +154,7 @@ export function startMorph(snapshot: ComposerSnapshot, bubble: HTMLElement, end:
 
   const wrapper = document.createElement('div')
   wrapper.setAttribute(CHAT_SEND_GHOST_ATTR, '')
+  wrapper.setAttribute(QUIET_ATTR, '')
   wrapper.setAttribute('aria-hidden', 'true')
   wrapper.inert = true
   wrapper.style.cssText = 'position:fixed;margin:0;width:0;height:0;pointer-events:none'
@@ -357,10 +358,10 @@ export function startMorph(snapshot: ComposerSnapshot, bubble: HTMLElement, end:
    * look a fact of the layout rather than of any animation's clock.
    * @param u - the progress right now; nothing happens before the shape's stretch is over.
    */
-  const compact = (u: number) => {
-    if (normalized || u < CHAT_MORPH_END) return
+  const compact = (u: number): boolean => {
+    if (normalized || u < CHAT_MORPH_END) return false
     const final = samples.find(sample => sample.u >= CHAT_MORPH_END) ?? samples.at(-1)
-    if (final === undefined) return
+    if (final === undefined) return false
     normalized = true
     shape.cancel()
     inverse.cancel()
@@ -372,6 +373,7 @@ export function startMorph(snapshot: ComposerSnapshot, bubble: HTMLElement, end:
     scaler.style.transform = 'none'
     halo.style.opacity = '0'
     for (const animation of sealed) animation.cancel()
+    return true
   }
   // The halo hangs outside the shell so the shell's `overflow: hidden` cannot
   // clip it — its shadow would otherwise paint past the visible right edge. Its

@@ -34,7 +34,7 @@ export const HOST_TIMING: HostTimingEntry[] = [
   {
     id: 'host.history-mount',
     assumption: 'DSH 0.3.0-rc.2 can mount the chat column with a hint and running status before any flow rows. The first open commit restores the saved reading position in its layout effect.',
-    use: 'Until the host exposes a restore-complete signal, the first rows and post-layout tail pin delimit history. Earlier rows or later restoration could expose a second landing (D91, D95).',
+    use: 'Until the host exposes a restore-complete signal, the first rows and post-layout tail pin delimit history. Earlier rows or later restoration could expose a second landing (D91, D118).',
     checks: ['scenario:longSession', 'spec:behaviour/chat-follow/history mounts at rest and the next streamed line moves and fades'],
   },
   {
@@ -94,7 +94,7 @@ export const HOST_TIMING: HostTimingEntry[] = [
   {
     id: 'host.composer-place',
     assumption: 'The composer seat is the conversation scroller\u2019s own sibling rather than a row inside the message column, so growing the column moves the transcript under the composer and never the composer itself.',
-    use: 'The stream slide puts the column back down with a transform on the column alone (D95); the lane holds the composer\u2019s box still through a fast answer on the strength of that shape.',
+    use: 'The stream slide puts the column back down with a transform on the column alone (D118); the lane holds the composer\u2019s box still through a fast answer on the strength of that shape.',
     checks: ['scenario:streamPace', 'scenario:streamJitter', 'scenario:streamJitterFooter', 'scenario:streamJitterInline'],
   },
   {

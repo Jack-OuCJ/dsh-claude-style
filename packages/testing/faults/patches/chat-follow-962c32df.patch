@@ -1,12 +1,13 @@
 diff --git a/packages/client/src/features/chat-follow/stream-slide.ts b/packages/client/src/features/chat-follow/stream-slide.ts
 --- a/packages/client/src/features/chat-follow/stream-slide.ts
 +++ b/packages/client/src/features/chat-follow/stream-slide.ts
-@@ -135,7 +135,7 @@ const slideCarried = () => {
-     // The curve the animation paints with, not the linear share of its
-     // duration: with the two mixed up, every restart re-inflates the distance
-     // the frame before it had already travelled (D95).
--    return glide.from * (1 - linear)
-+    return glide.from * (1 - motionEaseAt(GLIDE_TOKEN, linear))
+@@ -201,7 +201,8 @@ const carried = () => {
+     const elapsed = Number(glide.column.currentTime ?? 0)
+     const t = (elapsed - glide.holdMs) / (glide.duration - glide.holdMs)
+     if (t >= 1) return { distance: 0, speed: 0 }
+     // Only the composer hold uses keyframe easing rather than effect easing.
+-    const progress = glide.holdMs ? motionEaseAt(GLIDE_TOKEN, Math.max(0, t)) : t
++    const progress = glide.holdMs ? motionEaseAt(GLIDE_TOKEN, Math.max(0, t))
++      : glide.column.effect?.getComputedTiming().progress ?? 0
+     return { distance: glide.from * (1 - progress), speed: arrivalSpeed(glide, t) }
    }
-
-   /**

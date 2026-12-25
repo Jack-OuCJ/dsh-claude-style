@@ -63,6 +63,10 @@ Switch between Claude and DeepSeek styles under Theme style in plugin settings; 
   </tr>
 </table>
 
+## Local mascot packs
+
+Import a directory or ZIP under Appearance → Mascot to pin a local character or switch by model. Packs reuse existing scenes with default action rotation, ping-pong frames, clips, a shared reference height and optional audio. The plugin bundles no third-party character artwork and executes no pack code. See [Local mascot packs](docs/MASCOT-PACKS.md) for the format and storage contract.
+
 ## Installation
 
 Add the package name from the official Plugins page, or install from a terminal:
@@ -76,7 +80,7 @@ dsh plugin --profile web add dsh-claude-style                    # npm package (
 dsh plugin --profile web add Nwflower/dsh-claude-style#dist      # GitHub release branch
 ```
 
-Also available from the [plugin market](https://github.com/dsh-market/dsh-market) or the Skin Center of dsh-web-all. Enable one theme at a time; dsh ≥ 0.2.2-rc.3 is required (verified on 0.3.0-rc.1), and restart DeepSeek Harness after installing.
+Also available from the [plugin market](https://github.com/dsh-market/dsh-market) or the Skin Center of dsh-web-all. Enable one theme at a time; dsh ≥ 0.2.2-rc.3 is required (verified on 0.3.0-rc.4), and restart DeepSeek Harness after installing.
 
 On DSH builds that provide conversation speed settings, open the restyled model menu and choose **Speed**. Use **Back to model menu** or press Esc to return. DSH shows the selected speed in the composer footer.
 

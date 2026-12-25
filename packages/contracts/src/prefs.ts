@@ -127,8 +127,10 @@ export const MASCOT_DEEPY = 'deepy'
 export const MASCOT_WHALEGIRL = 'whalegirl'
 export const MASCOT_CLAUDEGIRL = 'claudegirl'
 export const MASCOT_KNITGIRL = 'knitgirl'
+export const MASCOT_MODEL = 'model'
+export const MASCOT_PACK = 'pack'
 export const MASCOT_OFF = 'off'
-export const MASCOTS = [MASCOT_BRAND, MASCOT_CRAB, MASCOT_DEEPY, MASCOT_WHALEGIRL, MASCOT_CLAUDEGIRL, MASCOT_KNITGIRL, MASCOT_OFF] as const
+export const MASCOTS = [MASCOT_BRAND, MASCOT_CRAB, MASCOT_DEEPY, MASCOT_WHALEGIRL, MASCOT_CLAUDEGIRL, MASCOT_KNITGIRL, MASCOT_MODEL, MASCOT_PACK, MASCOT_OFF] as const
 /** Where the mascot stands: the home page alone, or the home page and the conversation. */
 export const MASCOT_SCOPE_HOME = 'home'
 export const MASCOT_SCOPE_ALL = 'all'

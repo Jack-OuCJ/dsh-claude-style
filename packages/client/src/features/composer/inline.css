@@ -332,8 +332,11 @@ body[data-dsh-claude-style] [data-dsh-claude-part~="composer-stack"]:not([data-c
 body[data-dsh-claude-style] [data-composer-card][data-composer-variant="inline"] button[data-dsh-claude-control="stop"],
 body[data-dsh-claude-style] [data-dsh-claude-part~="composer-stack"]:not([data-composer-variant="hero"]) [data-composer-card] button[data-dsh-claude-control="stop"] {
   position: absolute;
-  bottom: calc(var(--dsh-claude-composer-toolbar-height, 28px) + 12px);
-  right: 8px;
+  /* Anchor the center of the 26px control to the input line. dsh-mobile
+     expands its touch target to 44px; the extra area grows equally on both sides. */
+  bottom: calc(var(--dsh-claude-composer-toolbar-height, 28px) + 25px);
+  right: 21px;
+  translate: 50% 50%;
   top: auto;
   left: auto;
   width: 26px;
@@ -473,6 +476,17 @@ body[data-dsh-claude-style] [data-dsh-claude-part~="composer-stack"]:not([data-c
   overflow: visible;
   position: relative;
   z-index: 3;
+  /* The host row is a size container so controls from other plugins can make
+     their own room through @container rules. Keep that contract on the stamped
+     row when a host or mobile layout no longer carries it on its own class. */
+  container-type: inline-size;
+}
+/* On the studio home the permission label joins the page's content line at the
+   input text. The row's own 4px and the trigger's 2px stay for conversations;
+   here the row fills the distance the trigger does not, less the trigger's 2px. */
+body[data-dsh-claude-style] [data-dsh-claude-home-hero] [data-composer-card][data-composer-variant="inline"] [data-dsh-claude-part~="row"],
+body[data-dsh-claude-style] [data-dsh-claude-home-hero] [data-dsh-claude-part~="composer-stack"]:not([data-composer-variant="hero"]) [data-composer-card] [data-dsh-claude-part~="row"] {
+  padding-left: calc(var(--dsh-claude-home-content-inset, 15px) - var(--dsh-claude-footer-control-pad));
 }
 /* The context-occupancy meter renders its click-open panel INSIDE the inline
    composer card, and its legend classes (`…_rows` / `…_row`) substring-match

@@ -1,7 +1,7 @@
-import { COMPOSER_ATTR, COMPOSER_HIDDEN_ATTR, HOME_LAYOUT_STUDIO, MOBILE_PORTRAIT_ATTR, PART_ATTR, STAMPED_PART_ATTR, TRANSCRIPT_ATTR } from '../../constants'
+import { COMPOSER_ATTR, COMPOSER_HIDDEN_ATTR, HOME_LAYOUT_STUDIO, MOBILE_PORTRAIT_ATTR, PART_ATTR, QUIET_ATTR, STAMPED_PART_ATTR, TRANSCRIPT_ATTR } from '../../constants'
 import { COMPOSER_PRIMARY_SELECTOR as PRIMARY_SELECTOR, primaryAction } from '../../shared/send-press'
-import { COMPOSER_TRAILING_SELECTOR as TRAILING_SELECTOR, COMPOSER_ATTACHMENT_RAIL_SELECTOR, COMPOSER_CARD_SELECTOR, COMPOSER_FILE_INPUT_SELECTOR, COMPOSER_INPUT_SELECTOR, COMPOSER_PLACEHOLDER_SELECTOR, COMPOSER_VARIANT_ATTRIBUTE, CONVERSATION_VIEW_CONTEXT, CONVERSATION_VIEW_STATS, CONVERSATION_VIEW_TRAJECTORY, MOBILE_PORTRAIT_SELECTOR, PERMISSION_TRIGGER_SELECTOR, PHASE_ATTRIBUTE, SIDEBAR_CHAT_SELECTOR } from '@dsh-claude-style/contracts/dom'
-import { subscribeMutations } from '@dsh-claude-style/engine/bus'
+import { COMPOSER_TRAILING_SELECTOR as TRAILING_SELECTOR, COMPOSER_ATTACHMENT_ITEM_SELECTOR, COMPOSER_ATTACHMENT_RAIL_SELECTOR, COMPOSER_CARD_SELECTOR, COMPOSER_COMPOSING_ATTRIBUTE, COMPOSER_FILE_INPUT_SELECTOR, COMPOSER_INPUT_SELECTOR, COMPOSER_PLACEHOLDER_SELECTOR, COMPOSER_VARIANT_ATTRIBUTE, CONVERSATION_VIEW_CONTEXT, CONVERSATION_VIEW_STATS, CONVERSATION_VIEW_TRAJECTORY, MOBILE_PORTRAIT_SELECTOR, PERMISSION_TRIGGER_SELECTOR, PHASE_ATTRIBUTE, SIDEBAR_CHAT_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { batchAdditions, subscribeMutations } from '@dsh-claude-style/engine/bus'
 import { requestFrame } from '@dsh-claude-style/engine/frame'
 import { conversationColumn } from '@dsh-claude-style/engine/chat-dom'
 import { COMPOSER_STACK, closestComposerCard, conversationSessionId, conversationViewPreference, findAccessTrigger, findComposerRowIn, findPageComposerSeat, findConversationScroller, findConversationSession, findHeroRoot, observeComposerCards, observeComposerPlaceholders } from '@dsh-claude-style/engine/host'
@@ -29,6 +29,9 @@ export interface ComposerHandle extends FeatureHandle {
   isStudioHome(): boolean
   isChatHidden(): boolean
 }
+
+/** On a card whose editor is part-way through an input-method composition. */
+const COMPOSING_CARD_ATTR = 'data-dsh-claude-composing'
 
 /**
  * The composer's own layout: one feature for the whole input area.
@@ -113,41 +116,30 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     for (const [stack, value] of stacks) setAttributeIfChanged(stack, COMPOSER_VARIANT_ATTRIBUTE, value)
   }
 
+  /** The attachment rails inside a card, named centrally by the parts walk (D3). */
+  const ATTACHMENT_RAIL = COMPOSER_ATTACHMENT_RAIL_SELECTOR
   /**
-   * The attachment rails inside a card (ui-attachment): the shell rail and
-   * its scrolling inner rail, both `_rail`, the local name the host's own
-   * stylesheet carries. Nothing in the parts tables names the rail, so the
-   * skin reads it by that local name here (D3).
-   */
-  const ATTACHMENT_RAIL = '[data-dsh-claude-part~="attachment-rail"]'
-  /**
-   * The shell rail as ui-attachment draws it, for a card whose nodes the parts
-   * walk has not carried into a region yet: the element the host mounts after
-   * the restyle was told the card carries no attachment.
-   */
-  const ATTACHMENT_SHELL_RAIL = COMPOSER_ATTACHMENT_RAIL_SELECTOR
-  /**
-   * Anything in a card that means it carries attachments: an image tile
-   * (`_imageItem`, `_thumbnail`), or any item, image or file card
-   * (FileCard's `_card`) on a rail.
-   */
-  const ATTACHMENT_PRESENT = `[data-dsh-claude-part~="attachment-image-item"], [data-dsh-claude-part~="attachment-thumbnail"], ${ATTACHMENT_RAIL} :is([data-dsh-claude-part~="attachment-item"], img, [data-dsh-claude-part~="composer-card-box"]), ${ATTACHMENT_SHELL_RAIL} :is([data-dsh-claude-part~="attachment-item"], [class*="_imageItem"], img, [data-dsh-claude-part~="composer-card-box"], [class*="_card"])`
+   * Anything in a card that means it carries attachments: a named item or an
+   * image inside the named rail. The parts pass marks additions before this
+   * feature's scheduler pass, so no host class fragment is read here (D40).
+  */
+  const ATTACHMENT_PRESENT = `${COMPOSER_ATTACHMENT_ITEM_SELECTOR}, ${ATTACHMENT_RAIL} img`
   /**
    * The attachment tiles the stylesheet reshapes into thumbnails. They are
    * found here once per pass and marked, so the rules read one attribute
-   * instead of re-running this list, with its structural :has(img), on
-   * every DOM change.
+   * instead of re-running this list, with its structural :has(img), on every
+   * DOM change.
    */
   const ATTACHMENT_TILES = `${ATTACHMENT_RAIL} :is([data-dsh-claude-part~="attachment-image-item"], [data-dsh-claude-part~="attachment-thumbnail"], [data-dsh-claude-part~="attachment-item"]:has(img), [data-dsh-claude-part~="composer-card-box"]:has(img))`
   const ATTACHMENT_TILE_ATTR = 'data-dsh-claude-attachment'
   /** The pass's mark on a card holding attachments, which the host submits without any text. */
   const ATTACHED_ATTR = 'data-has-attachments'
   /**
-   * The card's attachment nodes, as the restyle looks for them. A card the host
-   * has rebuilt holds them where neither the parts walk nor a class name says
-   * so yet; the rail from the pass before is what says so then.
+   * The card's attachment nodes, as the restyle looks for them. A node the host
+   * moves during a rebuild keeps its part mark, which lets the previous holder
+   * answer until the rebuilt rail arrives.
    */
-  const ATTACHMENT_ANYWHERE = ':is([data-dsh-claude-part~="attachment-image-item"], [data-dsh-claude-part~="attachment-thumbnail"], [data-dsh-claude-part~="attachment-item"], [data-dsh-claude-part~="composer-card-box"], [class*="_imageItem"], [class*="_thumbnail"], [class*="_card"])'
+  const ATTACHMENT_ANYWHERE = COMPOSER_ATTACHMENT_ITEM_SELECTOR
   /**
    * The card a node was last seen holding attachments in, kept after the node
    * leaves the page: the host unmounts the rail and mounts it again as one
@@ -343,13 +335,29 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     for (const card of next) portraitCards.add(card)
   }
 
+  /**
+   * Mark each card whose editor is composing. The host hides its own hint
+   * through the hint's sibling position only; the skin's stand-in and a rebuilt
+   * hint can sit elsewhere, so the stylesheet reads the mark on the card and
+   * hides every hint it holds for that span.
+   */
+  function syncComposing(found: readonly HTMLElement[]) {
+    for (const card of found) {
+      const composing = card.querySelector(`${COMPOSER_INPUT_SELECTOR}[${COMPOSER_COMPOSING_ATTRIBUTE}]`) !== null
+      if (composing !== card.hasAttribute(COMPOSING_CARD_ATTR)) card.toggleAttribute(COMPOSING_CARD_ATTR, composing)
+    }
+  }
+
+  const liveCards = () => cards.all().filter(card => card.closest(`[${QUIET_ATTR}]`) === null)
+
   function syncComposer() {
     readState()
-    const found = cards.all()
+    const found = liveCards()
     heroCard = hero ? found.find(card => card.closest(SIDEBAR_CHAT_SELECTOR) === null) ?? null : null
     syncVariant(found)
     document.body.toggleAttribute(COMPOSER_ATTR, active)
     syncMobilePortrait(found)
+    syncComposing(found)
     syncAttachments(found)
     // Before the draft mark: the draft mark reads the host's own hint, and
     // the skin's stand-in must have left the card before that reading.
@@ -378,20 +386,24 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
    * The cards a batch mounted or changed. Read the records directly so a
    * delayed registry cannot hide a new card or text node (D40).
    */
-  function affectedCards(records: readonly MutationRecord[]) {
+  function affectedCards(records: MutationRecord[]) {
     // A detached card keeps its marks while its live controls follow the main
     // composer. Returning it to the page needs a mount even with intact marks (D91).
     const cards = new Map<HTMLElement, 'mounted' | 'changed'>()
+    const flow = conversationColumn()
     for (const record of records) {
+      if (flow?.contains(record.target)) continue
       const owner = closestComposerCard(record.target instanceof Element ? record.target : record.target.parentElement)
-      if (owner instanceof HTMLElement && !cards.has(owner)) cards.set(owner, 'changed')
-      for (const node of record.addedNodes) {
-        if (!(node instanceof Element)) continue
-        if (node instanceof HTMLElement && node.matches(COMPOSER_CARD_SELECTOR)) cards.set(node, 'mounted')
+      if (owner instanceof HTMLElement) cards.set(owner, 'changed')
+    }
+    for (const node of batchAdditions(records).topAdded) {
+      if (flow?.contains(node)) continue
+      if (node instanceof HTMLElement && node.matches(COMPOSER_CARD_SELECTOR)) cards.set(node, 'mounted')
+      if (node.childElementCount > 0) {
         for (const card of node.querySelectorAll<HTMLElement>(COMPOSER_CARD_SELECTOR)) cards.set(card, 'mounted')
       }
     }
-    const affected = [...cards.keys()].filter(card => card.isConnected)
+    const affected = [...cards.keys()].filter(card => card.isConnected && card.closest(`[${QUIET_ATTR}]`) === null)
     const pending = affected.filter(card => cards.get(card) === 'mounted' || !markedForPaint(card))
     return { affected, pending }
   }
@@ -411,15 +423,32 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
    * `observeMatches` listens without `beforePaint`, so on a large batch it
    * is a task late and the card this batch mounted is not in its list yet.
    */
-  const stopMutations = subscribeMutations(document.body, { childList: true, characterData: true, subtree: true, beforePaint: true }, (records) => {
+  const stopMutations = subscribeMutations(document.body, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: [COMPOSER_COMPOSING_ATTRIBUTE], skipQuiet: true, beforePaint: true }, (records) => {
+    const currentCards = liveCards()
+    if (records.some(record => record.type === 'attributes')) syncComposing(currentCards)
     // A third-party control can change its content width without moving the
-    // card or the row, so their ResizeObserver alone cannot see it. Text nodes
-    // have no parentElement on EventTarget, hence the explicit parent read.
-    const controlsChanged = records.some(record => {
-      const target = record.target
-      const element = target instanceof Element ? target : target.parentElement
-      return element !== null && element.closest(TRAILING_SELECTOR) !== null
-    })
+    // card or the row, so their ResizeObserver alone cannot see it. Short-circuit
+    // records outside every known composer card so streaming chat traffic pays no
+    // selector walk.
+    let controlsChanged = false
+    if (currentCards.length > 0) {
+      for (let i = 0; i < records.length; i += 1) {
+        const target = records[i]!.target
+        const element = target instanceof Element ? target : target.parentElement
+        if (element === null) continue
+        let insideCard = false
+        for (let j = 0; j < currentCards.length; j += 1) {
+          if (currentCards[j]!.contains(element)) {
+            insideCard = true
+            break
+          }
+        }
+        if (insideCard && element.closest(TRAILING_SELECTOR) !== null) {
+          controlsChanged = true
+          break
+        }
+      }
+    }
     if (controlsChanged) responsive.measure()
     const { affected, pending } = affectedCards(records)
     if (pending.length === 0) {
@@ -479,7 +508,7 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
 
   function openFilePicker(event: KeyboardEvent) {
     if (event.key.toLowerCase() !== 'u' || event.ctrlKey === event.metaKey || event.altKey || event.shiftKey || event.isComposing) return
-    const found = cards.all()
+    const found = liveCards()
     const rememberedHero = heroCard !== null && heroCard.isConnected ? heroCard : null
     const card = closestComposerCard(event.target) ?? rememberedHero ?? found.find(item => item.closest(SIDEBAR_CHAT_SELECTOR) === null) ?? found[0]
     const input = card?.querySelector<HTMLInputElement>(COMPOSER_FILE_INPUT_SELECTOR)
@@ -495,9 +524,13 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
 
   ui.composer = {
     sync: syncComposer,
+    get skipOnContentOnly() {
+      // Skip streaming-only passes once the conversation root's transcript mark already reflects the column's presence (D40).
+      return transcriptRoot !== null && transcriptRoot.isConnected && transcriptRoot.hasAttribute(TRANSCRIPT_ATTR) === (active && conversationColumn() !== null)
+    },
     isHero() { return hero },
     heroCard() { return heroCard },
-    cards() { return cards.all() },
+    cards() { return liveCards() },
     isActive() { return active },
     isStudioHome() { return studioHome },
     /** Whether the composer is restyled but the chat tab is not up, as of this pass. */
@@ -540,7 +573,9 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     chatHidden = false
     for (const card of portraitCards) card.removeAttribute(MOBILE_PORTRAIT_ATTR)
     portraitCards.clear()
-    const marks = ['data-composer-variant', ATTACHED_ATTR, ATTACHMENT_TILE_ATTR, DRAFT_EMPTY_ATTR, CONTROL_ATTR, HIDDEN_ATTR, STAMPED_PART_ATTR]
+    markedTiles.clear()
+    heldNodes.clear()
+    const marks = ['data-composer-variant', ATTACHED_ATTR, ATTACHMENT_TILE_ATTR, DRAFT_EMPTY_ATTR, COMPOSING_CARD_ATTR, CONTROL_ATTR, HIDDEN_ATTR, STAMPED_PART_ATTR]
     for (const mark of marks) {
       for (const marked of document.querySelectorAll(`[${mark}]`)) marked.removeAttribute(mark)
     }

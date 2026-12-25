@@ -23,6 +23,7 @@ import { copy } from './copy'
 import { createModelCards } from './model-cards'
 import { createModelFooter } from './model-footer'
 import { createModelLabel } from './model-label'
+import { releaseTag } from './release-tag'
 import { createSeatLabels } from './seat-labels'
 import { createDefaultEffort } from './default-effort'
 
@@ -179,6 +180,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
     },
     anchor() { return labels.seatBox() ?? labels.trigger() },
     trigger() { return labels.trigger() },
+    onDrop() { modelRows.pruneDisconnected() },
   })
   positionSub = () => cards.position()
 
@@ -204,6 +206,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
         if (peakrate === undefined) return null
         return peakrate.badge(provider, modelId)
       },
+      rateEpoch: () => ui.peakrate?.epoch() ?? 0,
       /** Both cards hang above the seat: a fold's new height moves their top. */
       reposition: () => cards.position(),
       /** The host's inline model label, when a plugin owns the rows' words. */
@@ -237,15 +240,22 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
    * four-digit-model string.
    */
   let rowsSignatureGroups: HostModelGroup[] | null = null
+  let rowsSignatureLocale = ''
   let rowsSignatureText = ''
   function rowsSignature(groups: HostModelGroup[]) {
-    if (groups !== rowsSignatureGroups) {
+    const locale = activeLocale(ctx)
+    if (groups !== rowsSignatureGroups || locale !== rowsSignatureLocale) {
       let sig = ''
       for (let g = 0; g < groups.length; g++) {
         sig += `;${groups[g].id}:`
-        for (let m = 0; m < groups[g].models.length; m++) sig += `${m === 0 ? '' : ','}${groups[g].models[m].id}=${groups[g].models[m].name}`
+        for (let m = 0; m < groups[g].models.length; m++) {
+          const model = groups[g].models[m]
+          const tag = releaseTag(model, ctx)
+          sig += `${m === 0 ? '' : ','}${model.id}=${model.name}${tag === null ? '' : `[${tag}]`}`
+        }
       }
       rowsSignatureGroups = groups
+      rowsSignatureLocale = locale
       rowsSignatureText = sig
     }
     return rowsSignatureText
@@ -376,7 +386,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
    * the model mark. Read from the cards' callbacks and the handle below, all of
    * which run after this assignment.
    */
-  const labels = createSeatLabels({ mount, ui, cards, modelCatalog, slots: () => slots })
+  const labels = createSeatLabels({ ctx, mount, ui, cards, modelCatalog, slots: () => slots })
 
   /**
    * The pass's write: the seat first, then level 1's paint from the same
@@ -426,11 +436,12 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
    * kept label answer drops here, so the pass below paints the rows the new
    * ledger calls for.
    */
+  let stopSlotsChanged: (() => void) | null = null
   if (typeof ctx.on === 'function') {
-    ctx.effect(() => ctx.on!('slots/changed', () => {
+    stopSlotsChanged = ctx.on('slots/changed', () => {
       modelLabel.invalidate()
       ui.schedule?.()
-    }), 'dsh-claude-style: model seat ledger')
+    })
   }
 
   // One sweep of this generation's strays, before the first pass: a document
@@ -555,6 +566,10 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
       modelFooter.dispose()
       modelLabel.dispose()
       defaultEffort.dispose()
+      if (stopSlotsChanged !== null) {
+        stopSlotsChanged()
+        stopSlotsChanged = null
+      }
       if (slotsFiber !== null) slotsFiber.dispose()
     }
   }

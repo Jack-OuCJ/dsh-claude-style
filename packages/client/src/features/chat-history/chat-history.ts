@@ -63,7 +63,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     if (phase !== 'layout' && phase !== 'native') return
     if (cancelFrame) return
     const afterLayout = () => {
-      // Observe after the host pin and the stream baseline, before paint (D95).
+      // Observe after the host pin and the stream baseline, before paint (D118).
       const scroll = followingScroller(flow)
       const landed = () => {
         if (scroll && followingScroller(flow) && tailGap(scroll) > 1) return
@@ -121,7 +121,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
       const committed = state === 'open' && conversationRetention(ctx, id).mounted
       if (session && committed && ready.get(session)?.deref() === flow) {
         // The host restores this column in its layout effect. Keep the mount
-        // signal for stream effects without hiding the restored panel (D95).
+        // signal for stream effects without hiding the restored panel (D118).
         flow.setAttribute(HISTORY_MOUNT, 'restored')
         snapshot.release()
         cancelFrame = requestFrame({ write: clear })
@@ -129,7 +129,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
       }
       mountTimer = window.setTimeout(show, LAYOUT_TIMEOUT_MS)
       // Without an old image, keep the host's first open commit visible while
-      // the observers establish the streaming baseline (D91, D95).
+      // the observers establish the streaming baseline (D91, D118).
       flow.setAttribute(HISTORY_MOUNT, committed && !snapshot.covering ? 'native' : 'layout')
     }
     mountTimer = window.setTimeout(() => {

@@ -1,4 +1,4 @@
-/* The submission echo and the settled message share this bubble (D3, D95),
+/* The submission echo and the settled message share this bubble (D3, D118),
    so the flight measures the same box the reader sees when it lands. */
 body[data-dsh-claude-style][data-dsh-claude-chat-style="desktop"] [data-chat-flow] [data-message-bubble] {
   box-sizing: border-box;

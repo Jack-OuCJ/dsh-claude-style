@@ -309,6 +309,9 @@ async function main() {
     }
     return [id, urls]
   }))
+  const geminiPreview = plan.entries.get('mascot/gemini-preview.webp')
+  if (!geminiPreview) throw new Error('Missing Gemini workshop preview')
+  claimed.add(geminiPreview.file)
   checkClaimed(plan, claimed)
 
   const tokenDoc = loadTokens(SRC)
@@ -349,6 +352,7 @@ async function main() {
     WHALE_GIRL_SHEET_URLS: girlUrls.whalegirl,
     CLAUDE_GIRL_SHEET_URLS: girlUrls.claudegirl,
     KNIT_GIRL_SHEET_URLS: girlUrls.knitgirl,
+    GEMINI_PREVIEW_URL: geminiPreview.url,
     // The motion tokens, by name: the browser half reads the same table the token
     // stylesheet carries, so a duration cannot differ between CSS and a Web Animations call (D9).
     MOTION: motionValues(tokenDoc),

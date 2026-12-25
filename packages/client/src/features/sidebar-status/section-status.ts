@@ -33,8 +33,10 @@ export function createSectionStatus(ctx: HostContext, schedule: () => void) {
   function measure() {
     counts = undefined
     wanted = undefined
+    // The legacy header part is shared by all native sections (D3).
     const header = readPrefs().ongoingIndicator === ONGOING_INDICATOR_RING && headers.all().find(row =>
-      !row.parentElement?.hidden && row.querySelector(':scope > button')?.getAttribute(WORKSPACE_ROW_EXPANDED_ATTRIBUTE) === 'false')
+      row.parentElement?.dataset.sidebarSection === 'projects' && !row.parentElement.hidden
+      && row.querySelector(':scope > button')?.getAttribute(WORKSPACE_ROW_EXPANDED_ATTRIBUTE) === 'false')
     const showDays = days.all().length > 0
     if (!header && !showDays) return release()
     const owner: HostSectionService | null = hostUiWorkspace(ctx)

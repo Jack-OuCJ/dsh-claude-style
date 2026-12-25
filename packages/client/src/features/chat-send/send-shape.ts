@@ -33,7 +33,7 @@ export interface TextWindow {
 /** The effect has one switch; duration comes from the token table (D9). */
 export const CHAT_FLIGHT_MS = motionMs('--dsh-claude-duration-flight')
 
-/** Ease a correction when the destination moves during the flight (D95). */
+/** Ease a correction when the destination moves during the flight (D118). */
 export const CHAT_LANDING_MS = motionMs('--dsh-claude-duration-surface')
 
 /* Horizontal displacement and shape share one curve so the right edge stays inside the column. */

@@ -59,7 +59,7 @@ const dim = (amount: number) => `calc(1 - ${offset(amount)})`
 const rotate = (angle: number) => `rotate(calc(${offset(angle, 'deg')}))`
 const translate = (x: number, y: number) => `translate(calc(${offset(x, 'px')}), calc(${offset(y, 'px')}))`
 const scale = (x: number, y = x) => `scale(${dim(1 - x)}, ${dim(1 - y)})`
-const ease = motionEase('--dsh-claude-ease-dot-wave')
+const ease = motionEase('--dsh-claude-ease-status-title')
 const pulse = Number(motionValue('--dsh-claude-scale-process-think'))
 const shrink = scale(Number(motionValue('--dsh-claude-scale-process-sparkle')))
 const stretch = scale(Number(motionValue('--dsh-claude-scale-process-tray')), 1)

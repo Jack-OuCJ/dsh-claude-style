@@ -1,5 +1,5 @@
 /**
- * Who may move the conversation (D40, D95): writes and eases are ranked by source,
+ * Who may move the conversation (D40, D118): writes and eases are ranked by source,
  * and the reader's own wheel, key or scrollbar drag holds the conversation against
  * every following source until they come back to its end, marked on the container.
  *
@@ -216,8 +216,11 @@ test('the echo of a message the reader sends ends the hold he took reading furth
   expect(readerHolds(scroller)).toBe(true)
   column.append(hostElement(SUBMISSION_ECHO_SELECTOR))
   await nextFrame()
+  expect(submissionHolds()).toBe(true)
   expect(readerHolds(scroller)).toBe(false)
+  expect(readerScrollPosition(scroller)).toBeNull()
   expect(scroller.hasAttribute(READER_HOLD_ATTR)).toBe(false)
+  expect(easeScrollToEndFor(scroller, 'follow', wanted)).toBe(true)
 })
 
 test('a hold armed by one conversation does not follow the reader into the next', async () => {

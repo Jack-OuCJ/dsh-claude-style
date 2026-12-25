@@ -25,6 +25,16 @@ export function hostElement<T extends HTMLElement = HTMLElement>(selector: strin
   return element
 }
 
+/** For a host marker with a legacy fallback, build the current host's first :is() alternative. */
+export function primaryHostSelector(selector: string): string {
+  const root = parser().astSync(selector)
+  const branch = root.first?.first
+  if (root.nodes.length !== 1 || root.first.nodes.length !== 1 || branch?.type !== 'pseudo' || branch.value !== ':is' || !branch.first) {
+    throw new Error(`primaryHostSelector: expected a single :is() contract, got "${selector}"`)
+  }
+  return branch.first.toString()
+}
+
 /** The one attribute a `[name]` contract selector reads. */
 export function hostAttribute(selector: string): string {
   const root = parser().astSync(selector)

@@ -21,8 +21,8 @@ diff --git a/packages/client/src/theme/sidebar.css b/packages/client/src/theme/s
    gap: 4px;
    border-radius: 6px;
  }
-@@ -389,6 +398,7 @@ body[data-dsh-claude-style] [data-dsh-claude-part~="session-row"] {
-   height: 28px;
+@@ -393,6 +402,7 @@ body[data-dsh-claude-style] [data-dsh-claude-part~="session-row"] {
+   height: auto;
    min-height: 28px;
    padding: 0 6px;
 +  padding-inline-start: calc(6px + var(--dsh-workspace-indent, 0px));

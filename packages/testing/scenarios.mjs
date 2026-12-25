@@ -59,12 +59,15 @@ import { sessionPanelClearanceScenario } from './scenarios/session-panel-clearan
 import { CANVAS } from './shoot.mjs'
 import { sanitizePage } from '../../scripts/shared/privacy.mjs'
 import { bound } from './bounds.mjs'
+import { RIGHTBAR_COLUMN_SELECTOR, RIGHTBAR_HANDLE_SELECTOR, RIGHTBAR_PANEL_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { surfaceAttribute } from './surface.mjs'
 
 /**
  * How far behind the tail the scroller may lag while the reader follows it: the
  * value and the reason it holds it are in packages/testing/data/bounds.json.
  */
 const MAX_FOLLOW_GAP_PX = bound('laneFollowMaxGapPx')
+const PAGE_ZOOM = surfaceAttribute('skin.page-zoom')
 
 /**
  * Capture the page in both palettes and prove the capture is fit to keep: the
@@ -272,8 +275,9 @@ const SCENARIOS = {
   rightbar: {
     script: 'greeting',
     prompt: 'hello there',
+    patch: ['- id: ui-skin-claude-style', '  config:', "    pageZoom: '125'"],
     async assert({ page, session }) {
-      const read = () => page.evaluate(() => {
+      const read = () => page.evaluate((selectors) => {
         const mine = [...document.querySelectorAll('.dsh-claude-rightbar-close')]
         const shown = mine.filter((el) => getComputedStyle(el).display !== 'none')
         const host = document.querySelector('[data-sidebar-right-open] [data-sidebar-right-toggle]')
@@ -282,6 +286,13 @@ const SCENARIOS = {
           const rect = shown[0].getBoundingClientRect()
           return { left: Math.round(rect.left), right: Math.round(rect.right), top: Math.round(rect.top) }
         })()
+        const panelNode = document.querySelector(selectors.panel)
+        const columnNode = document.querySelector(selectors.column)
+        const handleNode = document.querySelector(selectors.handle)
+        const rect = (element) => element === null || element.getClientRects().length === 0 ? null : element.getBoundingClientRect()
+        const panelRect = rect(panelNode)
+        const columnRect = rect(columnNode)
+        const handleRect = rect(handleNode)
         return {
           buttons: mine.length,
           shown: shown.length,
@@ -290,8 +301,16 @@ const SCENARIOS = {
           hostShown: host !== null && getComputedStyle(host).display !== 'none',
           expand: expand !== null,
           panel: document.querySelector('[data-sidebar-right-open]') !== null,
+          zoom: document.body.getAttribute(selectors.zoom),
+          geometry: panelRect === null || columnRect === null || handleRect === null ? null : {
+            panelLeft: panelRect.left,
+            panelRight: panelRect.right,
+            columnLeft: columnRect.left,
+            columnRight: columnRect.right,
+            handleCentre: handleRect.left + handleRect.width / 2,
+          },
         }
-      })
+      }, { panel: RIGHTBAR_PANEL_SELECTOR, column: RIGHTBAR_COLUMN_SELECTOR, handle: RIGHTBAR_HANDLE_SELECTOR, zoom: PAGE_ZOOM })
       const before = await read()
       await page.locator('[data-sidebar-right-expand]').first().click()
       await page.waitForFunction(() => document.querySelector('[data-sidebar-right-open]') !== null, undefined, { timeout: 15000 })
@@ -308,6 +327,12 @@ const SCENARIOS = {
         check('面板打开后它出现在头部那一行，面板里宿主自己那枚留在原处',
           open.shown === 1 && open.box !== null && open.host === true && open.hostShown === true,
           JSON.stringify(open)),
+        check('125% 页面缩放下面板留在宿主列内，拖拽手柄贴住面板边缘',
+          open.zoom === '1.25' && open.geometry !== null &&
+            Math.round(open.geometry.panelLeft) >= Math.round(open.geometry.columnLeft) &&
+            Math.round(open.geometry.panelRight) <= Math.round(open.geometry.columnRight) &&
+            Math.round(open.geometry.handleCentre) === Math.round(open.geometry.panelLeft),
+          JSON.stringify({ zoom: open.zoom, geometry: open.geometry })),
         check('按下它面板收起，宿主的打开按钮回到原处',
           closed.panel === false && closed.expand === true && closed.shown === 0 && closed.host === false,
           JSON.stringify(closed)),
@@ -360,7 +385,7 @@ const SCENARIOS = {
       const live = sampled.filter((frame) => frame.running !== null && frame.running !== undefined && frame.following && overflowing(frame))
       const tops = live.map((frame) => frame.running)
       const spread = tops.length === 0 ? 0 : Math.max(...tops) - Math.min(...tops)
-      // The skin writes no position while the answer streams (D95), so nothing reads to the host as a
+      // The skin writes no position while the answer streams (D118), so nothing reads to the host as a
       // reader leaving the tail: its own mark stays on in every frame the live turn's row is pinned in.
       const dropped = sampled.filter((frame) => frame.running !== null && frame.running !== undefined && frame.following === false && overflowing(frame))
       return [
@@ -388,13 +413,13 @@ const SCENARIOS = {
   turnSpacer: { ...turnSpacerScenario({ check }), frames: true },
   /** A door rolling at the tail mid-stream leaves the status line pinned where it stood (door-pin.mjs, D40). */
   doorPin: { ...doorPinScenario({ check }), frames: true },
-  /** An answer arriving faster than a slide carries it: the composer stands still and the column stays on the pin (stream-pace.mjs, D95). */
+  /** An answer arriving faster than a slide carries it: the composer stands still and the column stays on the pin (stream-pace.mjs, D118). */
   streamPace: { ...streamPaceScenario({ check }), frames: true },
-  /** A provider's own pace: the column the reader watches never moves down between two frames (stream-jitter.mjs, D95). */
+  /** A provider's own pace: the column the reader watches never moves down between two frames (stream-jitter.mjs, D118). */
   streamJitter: { ...streamJitterScenario({ check }), frames: true },
   streamJitterFooter: { ...streamJitterScenario({ check }, 'footer'), frames: true },
   streamJitterInline: { ...streamJitterScenario({ check }, 'inline'), frames: true },
-  /** Sending a message: the rows on screen glide up through the echo, the row replacing it and the answer, without moving down (send-glide.mjs, D95). */
+  /** Sending a message: the rows on screen glide up through the echo, the row replacing it and the answer, without moving down (send-glide.mjs, D118). */
   sendGlide: sendGlideScenario({ check }, 'flight'),
   sendGlideGrow: sendGlideScenario({ check }, 'grow'),
   sendGlideOff: sendGlideScenario({ check }, 'off'),

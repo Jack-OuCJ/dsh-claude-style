@@ -14,13 +14,13 @@ diff --git a/packages/host/src/routes.ts b/packages/host/src/routes.ts
 --- a/packages/host/src/routes.ts
 +++ b/packages/host/src/routes.ts
 @@ -162,7 +162,9 @@ async function deleteSession(ctx: DshContext, req: DshRequest, res: DshResponse,
-     sendJson(res, 400, { ok: false, error: 'invalid session id' })
-     return
    }
+   // The watch may be rebound to another AgentRegistry while the body was read.
+   const disposal = watch.disposal
 -  const storedName = sessionId
 +  // The id is looked up under the name the storage holds it under, never under
 +  // its own spelling: `:` and `@` in a plugin-generated id are escaped there.
 +  const storedName = sessionDirectoryName(sessionId)
-   if (sessionIsLive(ctx, sessionId)) {
-     sendJson(res, 409, { ok: false, error: 'session is open' })
-     return
+   // Join an in-flight release before looking at liveness: its disposal may
+   // already have removed the live Session while its promise is still pending.
+   const priorRelease = await disposal.admitDeletion(ctx, sessionId)

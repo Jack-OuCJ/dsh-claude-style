@@ -10,6 +10,6 @@ diff --git a/packages/client/src/features/chat-fold/reasoning-stream.ts b/packag
 +        plans.push({ row, state: held, step: null, grow: measureOf(row, held) })
 +        continue
 +      }
-       const state: WindowState = { window: viewport, text, timer: 0, offset: 0, running: active }
+       const state: WindowState = { window: viewport, text, timer: 0, offset: 0, lineHeight: 0, running: active }
        plans.push({ row, state, step: readStep(row, state), grow: null })
      }
