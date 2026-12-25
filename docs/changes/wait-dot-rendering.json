@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-25",
+  "group": "fixes",
+  "order": 0,
+  "external": true,
+  "zh": "修复等待行圆点在缩放时呈现方形的问题，保留原有的运动轨迹和节奏。",
+  "en": "Keep the waiting-line dots round when scaled, preserving their original paths and timing."
+}

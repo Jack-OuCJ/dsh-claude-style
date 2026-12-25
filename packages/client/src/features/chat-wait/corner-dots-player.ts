@@ -30,8 +30,11 @@ export type TransitionPhase = 'in' | 'loop' | 'out'
 const VIEWBOX_SIZE = 48
 const LOADER_SIZE = 18
 const UNIT = LOADER_SIZE / VIEWBOX_SIZE
-const DOT_RADIUS_PX = UNIT
+// Chromium rounds a subpixel source disc before compositor scaling. Shrink a
+// whole-pixel disc around its centre so the rounded edges survive every pose.
+const DOT_RADIUS_PX = 4
 const DOT_SIZE_PX = DOT_RADIUS_PX * 2
+const SCALE_PER_UNIT = UNIT / DOT_RADIUS_PX
 
 type DotKeyframe = {
   offset?: number
@@ -48,8 +51,8 @@ function decimal(value: number): string {
 
 function pose(frame: DotSample, offset?: number): DotKeyframe {
   const result = {
-    translate: `${decimal((frame.cx - 1) * UNIT)}px ${decimal((frame.cy - 1) * UNIT)}px`,
-    scale: `${decimal(frame.rx)} ${decimal(frame.ry)}`,
+    translate: `${decimal(frame.cx * UNIT - DOT_RADIUS_PX)}px ${decimal(frame.cy * UNIT - DOT_RADIUS_PX)}px`,
+    scale: `${(frame.rx * SCALE_PER_UNIT).toFixed(5)} ${(frame.ry * SCALE_PER_UNIT).toFixed(5)}`,
     opacity: frame.opacity,
     ...(offset === undefined ? {} : { offset }),
   }
@@ -175,20 +178,14 @@ export class CornerDotsPlayer {
 
   private drawStatic(state: DotState, phase: number): void {
     const poses = evaluateState(state, phase)
-    for (let index = 0; index < this.dots.length; index += 1) {
+    for (let index = 0; index < poses.length; index += 1) {
       const dot = this.dots[index]
-      const current = poses[index]
-      if (current === undefined) {
-        dot.style.opacity = '0'
-        dot.style.translate = `${decimal((HUB.cx - 1) * UNIT)}px ${decimal((HUB.cy - 1) * UNIT)}px`
-        dot.style.scale = '1 1'
-      } else {
-        const frame = pose(current)
-        dot.style.opacity = String(frame.opacity)
-        dot.style.translate = frame.translate
-        dot.style.scale = frame.scale
-      }
+      const frame = pose(poses[index])
+      dot.style.opacity = String(frame.opacity)
+      dot.style.translate = frame.translate
+      dot.style.scale = frame.scale
     }
+    this.hideUnused(poses.length)
   }
 
   private startLoop(): void {
@@ -309,11 +306,12 @@ export class CornerDotsPlayer {
   }
 
   private hideUnused(count: number): void {
+    const hub = pose(HUB)
     for (let index = count; index < this.dots.length; index += 1) {
       const dot = this.dots[index]
       dot.style.opacity = '0'
-      dot.style.translate = `${decimal((HUB.cx - 1) * UNIT)}px ${decimal((HUB.cy - 1) * UNIT)}px`
-      dot.style.scale = '1 1'
+      dot.style.translate = hub.translate
+      dot.style.scale = hub.scale
     }
   }
 }
