@@ -42,6 +42,26 @@ Source: <https://github.com/101arrowz/fflate>
 
 License: MIT. The copyright and license notices are shipped in `packages/client/src/features/mascot/LICENSE-fflate`.
 
+## dsh-smart-ui
+
+Chat diagrams adapt `readColors` and `Mermaid` from `client.js` in beex-labs/dsh-smart-ui (`dsh-intelligent-ui` 1.0.0) for theme colours, SVG rendering and per-diagram error handling.
+
+Claude Style takes input from Markdown code blocks and follows the lazy-loading approach of `build-mermaid.mjs`.
+
+Source: <https://github.com/beex-labs/dsh-smart-ui/tree/8c4f1d52c4b16e1b13e52552684948c5e33f0ec3>
+
+License: MIT. The upstream notice is shipped unchanged in `packages/client/src/features/chat-diagrams/LICENSE-smart-ui`.
+
+## Mermaid
+
+The host loads Mermaid 12.1.0 on demand from the local plugin bundle. The original `dist/mermaid.min.js` IIFE runs in a sandboxed iframe.
+
+Source: <https://www.npmjs.com/package/mermaid/v/12.1.0>
+
+Mermaid's MIT license is shipped in `packages/client/src/features/chat-diagrams/LICENSE-mermaid`. The IIFE also contains third-party code. `packages/client/src/features/chat-diagrams/LICENSE-mermaid-bundled` lists the embedded versions, licenses and attributions from `dist/mermaid.min.js.map` and the parser's source maps. The embedded DOMPurify is distributed under Apache-2.0.
+
+The source code for elkjs 0.9.3 is available under EPL-2.0. Download the [elkjs release sources and build instructions](https://github.com/kieler/elkjs/tree/a8304cf79fde75bc2ab1a89d28320f53f8637436) and the [Eclipse Layout Kernel 0.9.1 Java sources](https://github.com/eclipse-elk/elk/tree/v0.9.1). The [npm archive](https://registry.npmjs.org/elkjs/-/elkjs-0.9.3.tgz) contains the exact `lib/elk.bundled.js` used by Mermaid and the unminified `lib/elk-worker.js`.
+
 ## dsh-chat-ux
 
 The chat area's folding (`packages/client/src/features/chat-fold/`), the token reveal (`packages/client/src/features/chat-reveal/`), the send flight (`packages/client/src/features/chat-send/`), the enhanced follow and the capped process group's follow (`packages/client/src/features/chat-follow/`) and the composer caret (`packages/client/src/features/caret/`) are ported from dsh-chat-ux; each of those features stands down while that plugin is on the page.

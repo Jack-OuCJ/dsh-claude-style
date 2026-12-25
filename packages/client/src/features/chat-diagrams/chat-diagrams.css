@@ -1,0 +1,98 @@
+body[data-dsh-claude-style] .dsh-claude-diagram {
+  min-width: 0;
+  width: 100%;
+  font-family: var(--dsw-font-family);
+  color: var(--dsw-alias-label-secondary);
+  font-size: max(12px, calc(var(--dsh-content-font-size, 14px) - 1px));
+  line-height: 1.5;
+}
+
+body[data-dsh-claude-style] .dsh-claude-diagram-tools {
+  display: flex;
+  justify-content: flex-end;
+  padding-bottom: 4px;
+}
+
+body[data-dsh-claude-style] .dsh-claude-diagram button {
+  display: inline-grid;
+  place-items: center;
+  min-height: 36px;
+  min-width: 36px;
+  border: 0;
+  border-radius: 8px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+body[data-dsh-claude-style] .dsh-claude-diagram-card,
+body[data-dsh-claude-style] .dsh-claude-diagram dialog {
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-layer-1);
+  overflow: hidden;
+}
+
+body[data-dsh-claude-style] .dsh-claude-diagram-view {
+  padding: 16px 8px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+body[data-dsh-claude-style] .dsh-claude-diagram-view img {
+  display: block;
+  height: auto;
+  max-width: 100%;
+  margin: auto;
+  cursor: default;
+}
+
+body[data-dsh-claude-style] .dsh-claude-diagram-steps {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  border-top: 0.5px solid var(--dsh-claude-divider);
+  padding: 8px 12px;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 3%, transparent);
+}
+
+body[data-dsh-claude-style] .dsh-claude-diagram-steps span[aria-live] {
+  margin-inline-start: auto;
+  overflow-wrap: anywhere;
+}
+
+body[data-dsh-claude-style] .dsh-claude-diagram-steps button {
+  padding-inline: 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+}
+
+body[data-dsh-claude-style] .dsh-claude-diagram button:hover,
+body[data-dsh-claude-style] .dsh-claude-diagram button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, transparent);
+  color: var(--dsw-alias-label-primary);
+}
+
+body[data-dsh-claude-style] .dsh-claude-diagram dialog {
+  max-width: 94vw;
+  max-height: 92vh;
+  padding: 8px;
+  color: inherit;
+}
+
+body[data-dsh-claude-style] .dsh-claude-diagram dialog::backdrop {
+  background: color-mix(in srgb, var(--dsw-alias-bg-base) 80%, transparent);
+}
+
+body[data-dsh-claude-style] .dsh-claude-diagram dialog .dsh-claude-diagram-view {
+  max-height: calc(92vh - 64px);
+}
+
+body[data-dsh-claude-style] .dsh-claude-diagram dialog img {
+  max-width: none;
+  zoom: 1.5;
+}

@@ -86,7 +86,7 @@ Captures go through `scripts/shared/privacy.mjs`; a failed leak scan fails the r
 
 | Package | Role | Typecheck config |
 |---|---|---|
-| `packages/client/` | Browser half: entry, `core/`, `shared/`, `theme/`, 50 feature dirs (52 manifests), `data/model-descriptions.json` | `tsconfig.json` |
+| `packages/client/` | Browser half: entry, `core/`, `shared/`, `theme/`, `features/` (feature modules and manifests), `data/model-descriptions.json` | `tsconfig.json` |
 | `packages/host/` | Node host half: private routes, settings/overlay, usage, cost, search, session panel, checkpoints/rewind, sound, `data/` snapshots | `packages/host/tsconfig.json` |
 | `packages/contracts/` | Shared selectors (`dom.ts`, `table.ts`), routes, services, prefs, tokens, pricing, billing, records (zero DOM runtime state) | both configs |
 | `packages/engine/` | Skin-agnostic host mechanisms (D73): `src/` (browser bus, scheduler, scroll owner, parts, stylesheet, settings binding) and `node/` (HTTP fence, static files, cache files, log reader) | `src/` in `tsconfig.json`; `node/` in `packages/host/tsconfig.json` |

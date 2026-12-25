@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-25",
+  "group": "new",
+  "order": 0,
+  "external": true,
+  "zh": "回复中的 Mermaid 流程图和时序图默认在本地绘制。可用 `claude-style-diagram` 绘图或改图，也可要求逐步讲解。",
+  "en": "Replies now show Mermaid flowcharts and sequence diagrams rendered locally by default. Use `claude-style-diagram` to draw or revise a diagram, or ask for a step-by-step walkthrough."
+}

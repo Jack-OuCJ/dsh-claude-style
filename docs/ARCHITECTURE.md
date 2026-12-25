@@ -32,7 +32,7 @@
 `entry.ts` 是唯一入口，导出的 `apply(ctx)` 由宿主加载器调用。一次装载按固定次序进行：先登记宿主上下文、交接皮肤词汇并提前触发外观覆盖层与设置表单读取、判定页面让位归属（D74），获得页面所有权后在 `own()` 中停掉别的主题样式表、镜像偏好属性、挂载本代样式表，再按清单顺序安装同步功能并异步触发延后分块加载。拆解走同一条路：`ctx.effect` 注册在最前面，它调用的 `teardown()` 可重复调用，功能的停止函数按安装的倒序逐个运行，一个功能抛错不挡住其余(D12)。
 
 - `core/` 是核心运行时，页面级的公共资源各有唯一拥有者(D40)：当前代的宿主上下文（`host-context.ts`）、功能清单类型（`feature.ts`）、偏好与开关（`prefs.ts`、`switches.ts`）、根元素属性镜像（`root-mirror.ts`）、选区绘制（`selection-paint.ts`）、功能调度器（`scheduler.ts`）、样式表与延后块接线（`stylesheet.ts`、`chunks.ts`）、页面可见性（`page-visibility.ts`）、外部控件让位（`external-controls.ts`）、界面文案（`i18n.ts`）。与宿主直接打交道的机制（含宿主服务的读取访问器）在 `packages/engine`(D73)。
-- `features/<名字>/` 是功能（当前共 50 个功能目录、52 份清单，`context-stats` 与 `settings` 各含两份）：主模块导出 `install(ctx, ui)`，旁边一个 `<主模块>.manifest.ts` 登记这个功能的事实，清单的形状由 `core/feature.ts` 的 `FeatureManifest` 定义(D76)。功能模块把 `ui` 写成 `FeatureUi<typeof manifest>`，看得见的只有自己的句柄和它 `reads` 的那些；新的句柄加进调度器的 `Handles`。
+- `features/<名字>/` 是功能目录（`context-stats` 与 `settings` 各含两份清单）：主模块导出 `install(ctx, ui)`，旁边一个 `<主模块>.manifest.ts` 登记这个功能的事实，清单的形状由 `core/feature.ts` 的 `FeatureManifest` 定义(D76)。功能模块把 `ui` 写成 `FeatureUi<typeof manifest>`，看得见的只有自己的句柄和它 `reads` 的那些；新的句柄加进调度器的 `Handles`。
 - `shared/` 是共享层：两个以上功能共用的机制，连同 9 份中性共享样式表。功能之间不互相借用类名，共同的外观用中性的共享类名。
 - `theme/` 是不归属任何功能的样式表：令牌（`tokens.css`、`tokens.json`）、窗框（`chrome.css`）、侧栏（`sidebar.css`）、首页抬头（`hero.css`）、表格滚动阴影（`table-scroll-shadow.css`）、字体排印（`typography.css`）、第三方插件（`third-party.css`）、壁纸之下的遮罩（`wallpaper.css`）。
 

@@ -35,6 +35,7 @@ import { messageActionsScenario } from './scenarios/message-actions.mjs'
 import { messageRewindFilesScenario } from './scenarios/message-rewind-files.mjs'
 import { systemTypographyScenario } from './scenarios/system-typography.mjs'
 import { chatTypographyScenario } from './scenarios/chat-typography.mjs'
+import { chatDiagramsScenario } from './scenarios/chat-diagrams.mjs'
 import { mobileHomeScenario } from './scenarios/mobile-home.mjs'
 import { composerViewportScenario } from './scenarios/composer-viewport.mjs'
 import { composerLiveScenario } from './scenarios/composer-live.mjs'
@@ -150,6 +151,7 @@ const SCENARIOS = {
   messageRewindFiles: messageRewindFilesScenario({ check }),
   systemTypography: systemTypographyScenario(),
   chatTypography: chatTypographyScenario(),
+  chatDiagrams: chatDiagramsScenario(),
   /** A scripted answer: the reader's message, the thought, the markdown. */
   conversation: {
     script: 'greeting',
