@@ -39,7 +39,12 @@ test.each(['pinned', 'projects', 'tasks'])('%s anchors one unread mark inside th
     expect(getComputedStyle(dot).color).toBe(ink.color)
     expect(getComputedStyle(dot).boxShadow).toBe('none')
     const mark = getComputedStyle(dot, '::after').clipPath
-    expect(mark).toMatch(/^circle\(/)
+    const circle = mark.match(/^circle\(([\d.]+)px at ([\d.]+)px ([\d.]+)px\)$/)
+    expect(circle).not.toBeNull()
+    const [radius, x, y] = circle!.slice(1).map(Number)
+    const { clientWidth, clientHeight } = icon
+    expect(2 * radius / clientWidth).toBe(7 / 16)
+    expect(Math.min(x, y, clientWidth - x, clientHeight - y)).toBeGreaterThanOrEqual(radius)
     if (name === 'tasks') {
       section.append(view.row)
       expect(getComputedStyle(dot, '::after').clipPath).not.toBe(mark)

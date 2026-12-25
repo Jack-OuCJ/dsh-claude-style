@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-25",
+  "group": "improvements",
+  "order": 0,
+  "external": false,
+  "zh": "侧栏会话和子任务的未读圆点由 5px 增至 7px，任务机器人图标放大 11%，标题位置保持不变。",
+  "en": "Sidebar unread dots for conversations and subtasks grow from 5px to 7px. Task robot icons are 11% larger, with titles in the same position."
+}

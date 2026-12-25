@@ -98,7 +98,7 @@ body[data-dsh-claude-style] [data-sidebar-section] [data-dsh-claude-row-phase="d
 body[data-dsh-claude-style] [data-sidebar-section] [data-dsh-claude-row-phase="done"] > [data-dsh-claude-part~="row-slot"] > [data-state="done"]::after {
   inset: 0;
   border-radius: 0;
-  clip-path: circle(2.5px at var(--dsh-claude-unread-center, 12.5px 3.5px));
+  clip-path: circle(3.5px at var(--dsh-claude-unread-center, 12.5px 3.5px));
 }
 body[data-dsh-claude-style][data-dsh-claude-ongoing-side="left"]:not([data-dsh-claude-ongoing-indicator="ring"]) [data-sidebar-section] [data-dsh-claude-row-phase="ongoing"] > [data-dsh-claude-part~="row-slot"] {
   --dsh-claude-action-status: visible;
