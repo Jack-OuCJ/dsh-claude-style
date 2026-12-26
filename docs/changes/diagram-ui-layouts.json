@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-26",
+  "group": "improvements",
+  "order": 0,
+  "external": true,
+  "zh": "对话中绘制 UI 布局示意图和线框图时，默认使用 `claude-style-diagram`，无需点名技能。",
+  "en": "Chat uses `claude-style-diagram` by default for UI layout sketches and wireframes without requiring you to name the skill."
+}
