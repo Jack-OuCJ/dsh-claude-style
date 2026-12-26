@@ -7,7 +7,7 @@ import { packageRoot } from './paths.js'
 
 const summary = {
   name: 'claude-style-diagram',
-  description: 'Draw or revise Mermaid architecture diagrams, flowcharts and sequences in chat, including walkthroughs. Skip text-only and table-only requests.',
+  description: 'Use by default for UI layout diagrams and wireframes in chat, including sketches you add to an explanation. Draw or revise Mermaid architecture diagrams, flowcharts and sequence diagrams, including walkthroughs. Skip text-only and table-only requests.',
   invocation: { modelInvocable: true, userInvocable: true },
   source: 'bundled',
   provider: PACKAGE_NAME,
