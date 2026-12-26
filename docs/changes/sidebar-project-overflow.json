@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-26",
+  "group": "fixes",
+  "order": 0,
+  "external": false,
+  "zh": "项目侧栏中，「显示更多」和「收起」的箭头与会话气泡同列，文字与会话标题从同一位置开始。",
+  "en": "The Show more and Collapse arrows in Projects line up with the session icons, and their labels start at the session titles."
+}

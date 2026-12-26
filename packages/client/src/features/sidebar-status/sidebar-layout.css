@@ -94,12 +94,17 @@ body[data-dsh-claude-style] [data-sidebar-section] {
 body[data-dsh-claude-style] :is([data-sidebar-section="projects"], [data-sidebar-section="tasks"]) [data-dsh-claude-part~="group-section"] {
   --dsh-claude-child-indent: 20px;
 }
-body[data-dsh-claude-style] [data-sidebar-section] [data-dsh-claude-part~="session-row"] {
+body[data-dsh-claude-style] [data-sidebar-section] [data-dsh-claude-part~="session-overflow"] {
+  padding-inline-start: calc(28px + var(--dsh-workspace-indent, 0px) + var(--dsh-claude-child-indent));
+}
+/* The host's project chevron occupies the session icon column (D43). */
+body[data-dsh-claude-style] [data-sidebar-section] [data-dsh-claude-part~="session-row"],
+body[data-dsh-claude-style] [data-sidebar-section="projects"] [data-dsh-claude-part~="session-overflow"]:has(> svg) {
   --dsh-claude-row-inset: calc(8px + var(--dsh-workspace-indent, 0px) + var(--dsh-claude-child-indent));
   padding-inline-start: var(--dsh-claude-row-inset);
 }
-body[data-dsh-claude-style] [data-sidebar-section] [data-dsh-claude-part~="session-overflow"] {
-  padding-inline-start: calc(28px + var(--dsh-workspace-indent, 0px) + var(--dsh-claude-child-indent));
+body[data-dsh-claude-style] [data-sidebar-section="projects"] [data-dsh-claude-part~="session-overflow"] {
+  column-gap: 4px;
 }
 body[data-dsh-claude-style] [data-sidebar-section] [data-dsh-claude-part~="project-row"] {
   padding-inline-start: calc(8px + var(--dsh-workspace-indent, 0px));
