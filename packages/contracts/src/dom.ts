@@ -229,6 +229,28 @@ export const TURN_PROCESS_ROW_KIND = 'turn-process'
 /** A settled turn's tail row, which carries the answer's own action controls. */
 const TURN_TAIL_KIND = 'turn-tail'
 export const TURN_TAIL_SELECTOR = `[${FLOW_KIND_ATTRIBUTE}="${TURN_TAIL_KIND}"]`
+/** DSH 0.4.0-rc.1 ChangedFiles: single headers and list rows have a HoverCard anchor. */
+export const CHANGES_CARD_SELECTOR = '[data-turn-card][data-changed-files]'
+export const SINGLE_FILE_SELECTOR = '[data-single="true"]'
+export const CHANGE_HEADER_SELECTOR = ':scope > button[aria-label]:not([aria-expanded]), :scope > span > button[aria-describedby]'
+export const CHANGE_ROW_SELECTOR = ':scope > ul > li > span > button[aria-describedby]'
+export const CHANGE_PATH_SELECTOR = ':scope > span[hidden][id]'
+export const FILE_TOGGLE_SELECTOR = ':scope > button[aria-expanded]'
+export const FILE_PREVIEW_SELECTOR = ':scope > button[title]'
+/** DSH 0.4.0-rc.1 DeliverablesTail: the full path is the preview button's title. */
+export const PRESENTED_GROUP_SELECTOR = '[data-presented-files-row]'
+export const FILE_SECTION_SELECTOR = '[data-turn-card]'
+export const FILE_ERROR_ATTRIBUTE = 'data-error'
+export const PRESENTED_FILE_SELECTOR = '[data-presented-file]'
+export const PRESENTED_DESCRIPTION_SELECTOR = '[data-presented-description]'
+export const OPEN_FILE_SELECTOR = '[data-open-path] button[data-open-path-open]'
+export const MORE_FILE_SELECTOR = 'button[data-open-path-more]'
+export const OPEN_APPLICATION_SELECTOR = ':scope > img, :scope > svg[data-icon="dsw-icon-right-up-outline-regular"]'
+export const FILE_CARD_ATTRIBUTES = [
+  'data-turn-card', 'data-changed-files', 'data-presented-files-row', 'data-single', 'data-presented-file',
+  'data-presented-description', 'data-open-path', 'data-open-path-open', 'data-open-path-more', 'data-icon',
+  'aria-describedby', 'aria-expanded', 'aria-label', 'id', 'hidden', 'title', FILE_ERROR_ATTRIBUTE,
+]
 /** The error after a stopped turn's final process group (DSH 0.3.0-rc.1). */
 export const TURN_ERROR_SELECTOR = `[${FLOW_KIND_ATTRIBUTE}="turn-error"]`
 /** The divider a host fork places between inherited events and its own events. */
