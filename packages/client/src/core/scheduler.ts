@@ -51,6 +51,7 @@ export interface Handles {
   chatReveal: FeatureHandle
   chatAnchor: FeatureHandle
   chatFiles: FeatureHandle
+  turnFiles: FeatureHandle
   chatDiagrams: FeatureHandle
   messageActions: FeatureHandle
   chatSend: ChatSendHandle

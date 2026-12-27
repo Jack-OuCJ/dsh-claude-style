@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-27",
+  "group": "improvements",
+  "order": 0,
+  "external": false,
+  "zh": "轮次末尾的文件改动用紧凑行显示增删数，点击查看差异。交付文件共用轻边框和折角类型图标，点击主体预览，右侧保留应用打开和更多操作。",
+  "en": "Review changes in compact rows with signed counts. Delivered files share a light outline and folded-page icons, with preview and native application actions kept separate."
+}

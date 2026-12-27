@@ -29,6 +29,7 @@ import { motionScenario } from './scenarios/motion.mjs'
 import { processSummaryScenario } from './scenarios/process-summary.mjs'
 import { fileMergeScenario } from './scenarios/file-merge.mjs'
 import { fileRunsScenario } from './scenarios/file-runs.mjs'
+import { turnFilesScenario } from './scenarios/turn-files.mjs'
 import { reasoningContinuousScenario, reasoningStreamScenario } from './scenarios/reasoning-stream.mjs'
 import { messageAnswerActionsScenario } from './scenarios/message-answer-actions.mjs'
 import { messageActionsScenario } from './scenarios/message-actions.mjs'
@@ -586,6 +587,7 @@ const SCENARIOS = {
   /** The file-change rows of one file read as one row (file-merge.mjs). */
   fileMerge: fileMergeScenario({ check }),
   fileRuns: fileRunsScenario({ check }),
+  turnFiles: turnFilesScenario({ check }),
   /** The reasoning's streamed window while the model thinks (reasoning-stream.mjs, D74). */
   reasoningStream: { ...reasoningStreamScenario({ check }), frames: true },
   reasoningContinuous: { ...reasoningContinuousScenario({ check }), frames: true },
