@@ -8,7 +8,7 @@
  *   the session and teaches the reader to ignore it.
  */
 import { expect, test } from 'vitest'
-import { compactionThreshold } from '@dsh-claude-style/contracts/compaction'
+import { DEFAULT_COMPACTION_POLICY, LEGACY_COMPACTION_POLICY, compactionThreshold } from '@dsh-claude-style/contracts/compaction'
 import { COMPACT_OFFER_SHARE, compactOffer } from '@dsh-claude-style/client/pure'
 import type { PanelContext } from '@dsh-claude-style/contracts/session-panel'
 
@@ -18,6 +18,23 @@ test('the threshold is the window ratio, or the room left after the reservation 
   // A 300k window at 80% would be 240k, but the reservation leaves only 201,696.
   expect(compactionThreshold({ contextWindow: 300_000, reservedOutput: 32_768, policy: { thresholdRatio: 0.8, headroomTokens: 65_536 } })).toBe(201_696)
   expect(compactionThreshold({ contextWindow: 100_000, reservedOutput: 4_096, policy: { thresholdRatio: 0.9, headroomTokens: 20_000 } })).toBe(75_904)
+})
+
+test('RC.1 retains the full pressure budget while Alpha.1 reserves the request output', () => {
+  const request = { contextWindow: 1_048_576, reservedOutput: 256_000 }
+  expect(compactionThreshold({ ...request, policy: LEGACY_COMPACTION_POLICY })).toBe(727_040)
+  expect(compactionThreshold({ ...request, policy: DEFAULT_COMPACTION_POLICY })).toBe(943_718)
+  const policy = { ...DEFAULT_COMPACTION_POLICY, thresholdRatio: 0.8, headroomTokens: 65_536, maxTokens: 32_768 }
+  expect(compactionThreshold({ contextWindow: 300_000, reservedOutput: 32_768, policy })).toBe(234_464)
+  expect(compactionThreshold({ contextWindow: 300_000, policy })).toBe(234_464)
+  expect(compactionThreshold({ contextWindow: 32_768, policy: DEFAULT_COMPACTION_POLICY })).toBeNull()
+})
+
+test('RC.1 suppresses an unusable same-model summary but allows a dedicated summarizer', () => {
+  const policy = { ...DEFAULT_COMPACTION_POLICY, headroomTokens: 8_192, maxTokens: 8_192, minSummaryTokens: 6_145 }
+  expect(compactionThreshold({ contextWindow: 32_768, policy })).toBeNull()
+  expect(compactionThreshold({ contextWindow: 32_768, policy: { ...policy, minSummaryTokens: 6_144 } })).toBe(24_576)
+  expect(compactionThreshold({ contextWindow: 32_768, policy: { ...policy, summarizationProvider: 'other' } })).toBe(24_576)
 })
 
 test('no usable policy answers no threshold', () => {

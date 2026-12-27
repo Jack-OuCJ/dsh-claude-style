@@ -12,7 +12,7 @@
  * the browser half addresses the same names.
  */
 import { PACKAGE_NAME } from '@dsh-claude-style/contracts/package'
-import { MASCOT_PACK_PATH, PEAKRATE_PATH, PRICES_PATH, ROUTE_PREFIX, SESSION_COMPACT_PATH, SESSION_COST_PATH, SESSION_DELETE_PATH, SESSION_PANEL_PATH, SESSION_SEARCH_PATH, SOUND_PATH, USAGE_PATH, USERNAME_PATH, WEBFONTS_PATH } from '@dsh-claude-style/contracts/routes'
+import { MASCOT_PACK_PATH, PEAKRATE_PATH, PRICES_PATH, ROUTE_PREFIX, SESSION_COMPACT_PATH, SESSION_COST_PATH, SESSION_DELETE_PATH, SESSION_PANEL_PATH, SESSION_SEARCH_PATH, SOUND_PATH, USAGE_PATH, USERNAME_PATH, WEBFONTS_PATH, deletionConflict } from '@dsh-claude-style/contracts/routes'
 import { OPTIONAL_WEBFONTS } from '@dsh-claude-style/contracts/webfonts'
 import { existsSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { userInfo } from 'node:os'
@@ -21,6 +21,7 @@ import { brandRoutes } from './brand.js'
 import { appearanceOverlayRoutes } from './appearance-overlays.js'
 import { mascotRoutes } from './mascot-routes.js'
 import type { DshContext, DshPeerScope, DshRequest, DshResponse, DshRoute, DshScope } from '@dsh-claude-style/engine/node/dsh'
+import { legacyHost } from '@dsh-claude-style/engine/node/dsh'
 import { harnessPath } from '@dsh-claude-style/engine/node/harness-home'
 import { insideRoot, packageRoot, pluginPath } from './paths.js'
 import { fenceRefused, methodRefused, readJsonBody, routeFailure, sendJson } from '@dsh-claude-style/engine/node/http'
@@ -118,27 +119,38 @@ async function unarchiveSession(ctx: DshContext, sessionId: string) {
   await registry.unarchiveSession(sessionId)
 }
 
-/**
- * Delete one stored session: the directory named by the id under one of the
- * sessions root's working-directory directories, and the id's entry in the
- * workspace registry's archive set.
- *
- * The id reaches the filesystem as the name the harness stores it under, never as
- * its own spelling, and only after the id check: the lookup is by exact name and
- * the resolved directory must stay inside the sessions root.
- *
- * The archive set can name a session whose directory is already gone. The miss
- * answers success too: the unarchive resolves without writing for an id it does
- * not hold, so the entry leaves the set and the row does not come back on the
- * next reload.
- *
- * A live session is refused. The one release path is an archived session with
- * no host-reported activity whose captured AgentHandle can be disposed: the
- * session-controller loses that handle when it resumes an archived conversation,
- * leaving the registry registration behind after the reader closes it. The
- * occupancy check runs again after the disposal await, so a concurrent resume
- * still observes the 409 path.
- */
+/** Check real paths, including any symlink in a project directory (D75).
+ * A missing root is valid for a registry backed by a non-directory store. */
+function sessionDirectory(ctx: DshContext, sessionId: string, managed: boolean): string | null | false {
+  const root = resolve(harnessPath(ctx, 'sessions'))
+  if (managed && statSync(root, { throwIfNoEntry: false }) === undefined) return null
+  const realRoot = realpathSync(root)
+  const storedName = sessionDirectoryName(sessionId)
+  let dir = null
+  for (const entry of readdirSync(root)) {
+    const candidate = join(root, entry, storedName)
+    if (!statSync(candidate, { throwIfNoEntry: false })?.isDirectory()) continue
+    if (!insideRoot(realpathSync(candidate), realRoot, true)) return false
+    dir ??= candidate
+  }
+  return dir
+}
+
+/** Join a pending release even if its Session already disappeared. A new
+ * generation seen after the await never authorizes a second release (D75). */
+async function prepareDeletion(ctx: DshContext, watch: SessionWatch, sessionId: string, managed: boolean) {
+  const disposal = watch.disposal
+  let prior = await disposal.admitDeletion(ctx, sessionId)
+  if (prior === 'none' && sessionIsLive(ctx, sessionId)) {
+    prior = await disposal.releaseArchived(ctx, sessionId, managed) ? 'released' : 'failed'
+  }
+  // The caller makes this final check synchronously with its removal decision.
+  return () => prior !== 'failed' && !disposal.isDeletionBlocked(ctx, sessionId) && !sessionIsLive(ctx, sessionId)
+    && (!managed && prior !== 'released' || sessionIsArchived(ctx, sessionId))
+}
+
+/** The archived menu authorizes only one idle Session. RC.1's generic
+ * deleteSession also stops active work and deletes descendants (D75). */
 async function deleteSession(ctx: DshContext, req: DshRequest, res: DshResponse, watch: SessionWatch, peer?: DshPeerScope) {
   if (fenceRefused(ctx, req, res, peer)) return
   const body = await readJsonBody(req, res, DELETE_BODY_MAX)
@@ -149,69 +161,53 @@ async function deleteSession(ctx: DshContext, req: DshRequest, res: DshResponse,
     sendJson(res, 400, { ok: false, error: 'invalid session id' })
     return
   }
-  // The watch may be rebound to another AgentRegistry while the body was read.
-  const disposal = watch.disposal
-  // The id is looked up under the name the storage holds it under, never under
-  // its own spelling: `:` and `@` in a plugin-generated id are escaped there.
-  const storedName = sessionDirectoryName(sessionId)
-  // Join an in-flight release before looking at liveness: its disposal may
-  // already have removed the live Session while its promise is still pending.
-  const priorRelease = await disposal.admitDeletion(ctx, sessionId)
-  if (priorRelease === 'failed') {
-    sendJson(res, 409, { ok: false, error: 'session is open' })
-    return
-  }
-  let usedArchivedRelease = priorRelease === 'released'
-  if (priorRelease === 'none' && sessionIsLive(ctx, sessionId)) {
-    if (!await disposal.releaseArchived(ctx, sessionId)) {
-      sendJson(res, 409, { ok: false, error: 'session is open' })
+  const registry = ctx.get('workspaceRegistry') as HostWorkspaceRegistry | null | undefined
+  if (typeof registry?.deleteArchivedSession === 'function') {
+    if (sessionDirectory(ctx, sessionId, true) === false) {
+      sendJson(res, 403, { ok: false, error: 'session directory outside the sessions root' })
       return
     }
-    usedArchivedRelease = true
+    try {
+      const deleted = await registry.deleteArchivedSession(sessionId, async () => {
+        // The registry runs this callback only after every deletion guard passes.
+        const canDelete = await prepareDeletion(ctx, watch, sessionId, true)
+        if (!canDelete() || sessionDirectory(ctx, sessionId, true) === false) {
+          throw new Error('session cannot be released for deletion')
+        }
+      })
+      sendJson(res, 200, { ok: true, ghost: deleted.length === 0 })
+    } catch (error) {
+      const code = deletionConflict(error)
+      if (code === null) {
+        // Keep underlying release diagnostics on the host, outside the private route response (D12, D75).
+        if (error instanceof Error && error.cause !== undefined) console.warn('dsh-claude-style: deletion failed:', error)
+        throw error
+      }
+      sendJson(res, 409, { ok: false, error: 'session deletion refused', code })
+    }
+    return
   }
-  // The only release await is behind us. A concurrent resume of the same id
-  // may have won it; answer that one with the protected 409 path, never release again here.
-  if (sessionIsLive(ctx, sessionId)) {
+  if (!legacyHost(ctx) || typeof registry?.deleteSession === 'function' || typeof ctx.get('sessionPersistence')?.reserveDeletion === 'function') {
+    sendJson(res, 503, { ok: false, error: 'archived session deletion unavailable' })
+    return
+  }
+  const canDelete = await prepareDeletion(ctx, watch, sessionId, false)
+  if (!canDelete()) {
     sendJson(res, 409, { ok: false, error: 'session is open' })
     return
   }
-  const root = resolve(harnessPath(ctx, 'sessions'))
-  let dir = null
-  // The root listing is the storage's own answer, so a failure there is a
-  // fault and propagates to the route's 500 answer; a candidate that does not
-  // exist is "not under this entry", and the scan moves past it.
-  for (const entry of readdirSync(root)) {
-    const candidate = join(root, entry, storedName)
-    if (statSync(candidate, { throwIfNoEntry: false })?.isDirectory() === true) {
-      dir = candidate
-      break
-    }
-  }
-  if (dir === null) {
-    await unarchiveSession(ctx, sessionId)
-    sendJson(res, 200, { ok: true, ghost: true })
-    return
-  }
-  // The comparison has to be between resolved paths: an entry inside the root
-  // that is itself a symlink carries a recursive removal out of it, and
-  // `resolve` only normalizes the spelling (D75).
-  const realRoot = realpathSync(root)
-  if (!insideRoot(realpathSync(dir), realRoot, true)) {
+  const dir = sessionDirectory(ctx, sessionId, false)
+  if (dir === false) {
     sendJson(res, 403, { ok: false, error: 'session directory outside the sessions root' })
     return
   }
-  // This is the final gate: no await follows it. An in-flight or failed
-  // release, a live Session returned since the first gate, or the loss of the
-  // archive authorization that admitted this request all forbid the removal.
-  if (disposal.isDeletionBlocked(ctx, sessionId) || sessionIsLive(ctx, sessionId)
-    || (usedArchivedRelease && !sessionIsArchived(ctx, sessionId))) {
+  if (!canDelete()) {
     sendJson(res, 409, { ok: false, error: 'session is open' })
     return
   }
-  // A storage fault propagates to the route's 500 answer, carrying the OS error.
-  rmSync(dir, { recursive: true, force: true })
+  if (dir !== null) rmSync(dir, { recursive: true, force: true })
   await unarchiveSession(ctx, sessionId)
-  sendJson(res, 200, { ok: true, ghost: false })
+  sendJson(res, 200, { ok: true, ghost: dir === null })
 }
 
 /**

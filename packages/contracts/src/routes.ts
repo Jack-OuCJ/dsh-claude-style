@@ -51,6 +51,24 @@ export const USERNAME_PATH = `${ROUTE_PREFIX}/username`
 /** Deletes stored session data and its archive id; the browser has no host deletion API. */
 export const SESSION_DELETE_PATH = `${ROUTE_PREFIX}/session-delete`
 
+/** Expected refusals retain the archive row (HTTP 409); other failures propagate (D75). */
+export function deletionConflict(error: unknown): string | null {
+  const failure = error as { code?: string, name?: string, cause?: unknown } | null
+  if (failure?.cause !== undefined) return null
+  if (failure?.code === 'WORKSPACE_ARCHIVED_SESSION_DELETE_REFUSED' || failure?.code === 'WORKSPACE_SESSION_DELETE_GUARDED') return failure.code
+  if (failure?.name === 'SessionAlreadyOwnedError' || failure?.name === 'WorkspaceSessionDeleteOriginError'
+    || failure?.name === 'WorkspaceSessionReleaseTimeoutError') return failure.name
+  return null
+}
+
+/** Only the legacy route diagnoses an open handle held by this application (D75). */
+export function deletionNotice(code: string | undefined, message: string) {
+  if (code === 'WORKSPACE_SESSION_DELETE_GUARDED') return 'archiveDeleteProtected'
+  if (code === 'WORKSPACE_ARCHIVED_SESSION_DELETE_REFUSED' || code === 'WorkspaceSessionDeleteOriginError') return 'archiveDeleteConditions'
+  if (code === 'SessionAlreadyOwnedError' || code === 'WorkspaceSessionReleaseTimeoutError') return 'archiveDeleteBusy'
+  return code === undefined && message === 'session is open' ? 'archiveDeleteOpen' : 'archiveDeleteFailed'
+}
+
 /** Host-assembled usage roll-up; browser code cannot reach `sessionQuery` or the cost ledger. */
 export const USAGE_PATH = `${ROUTE_PREFIX}/usage`
 

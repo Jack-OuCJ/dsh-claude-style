@@ -1,4 +1,4 @@
-import { hostRemote, hostRemoteAccount } from '@dsh-claude-style/engine/host'
+import { associatedKey, hostRemote, hostRemoteAccount } from '@dsh-claude-style/engine/host'
 import { setAccountIdentity } from '../../shared/identity'
 import { accountClient, forgetAccountBalance } from '../../shared/account-balance'
 import type { HostContext, HostFiber } from '@dsh-claude-style/engine/host'
@@ -178,7 +178,7 @@ export function createAccountProfile(ctx: HostContext, onChange: () => void) {
    */
   let accountFiber: HostFiber | null = null
   if (typeof ctx.inject === 'function') {
-    accountFiber = ctx.inject(['remote.account'], scope => {
+    accountFiber = ctx.inject([associatedKey(ctx, 'remote:account')], scope => {
       scope.effect(() => {
         if (!followAccount()) loadAccount()
         return stopFollowingAccount

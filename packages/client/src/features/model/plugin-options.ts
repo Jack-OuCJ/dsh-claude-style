@@ -12,7 +12,8 @@ import type { BridgeCell } from './slot-bridge'
 import { copy } from './copy'
 
 /** Entries of that slot the picker draws itself: the host's Agent Teams row is team-mode.ts. */
-const DRAWN_BY_PICKER = new Set(['agent-team'])
+const TEAM_PANE = 'agent-team'
+const DRAWN_BY_PICKER = new Set([TEAM_PANE])
 
 type OptionEntry = HostSlotRegistration & { options: { id: string } }
 
@@ -197,6 +198,9 @@ export function createPluginOptions(options: {
   }
 
   return {
+    teamSelection(sessionId: string) {
+      return paneEntry(TEAM_PANE)?.inject?.(sessionId).selectTeamMode
+    },
     /** What the footer's layout depends on: the session, slot revision and the entries drawn for it. */
     signature(): string {
       const sessionId = currentSessionId(ctx)

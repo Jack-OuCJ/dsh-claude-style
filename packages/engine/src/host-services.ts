@@ -5,9 +5,9 @@
  */
 
 import type { HostAccountService } from '@dsh-claude-style/contracts/account'
+import { hasStandardNamespace } from '@dsh-claude-style/contracts/runtime'
 import type { HostAgentTeamsRemote, HostBundleListAnswer, HostChatTarget, HostConfigFormsService, HostContextMenusService, HostConversationService, HostInventoryAnswer, HostLocaleService, HostModelDirectoriesService, HostPluginBundle, HostServiceLookup, HostSession, HostSessionHistoryPage, HostSessionListSnapshot, HostSessionRenameAnswer, HostSessionsService, HostSessionStatusService, HostShortcutsService, HostSidebarPins, HostSlotOptions, HostSlotsService, HostSnapshotSource, HostSubagentEntry, HostUiConversationService, HostUiSessionService, HostUiWorkspaceService, HostWorkspacesService, HostWorkspaceViewStore } from '@dsh-claude-style/contracts/services'
-// The engine's only runtime import from a host npm package: the host process
-// provides it at runtime and the plugin ships no copy (D36).
+// The bundled workspace-path helper predates the optional RC.1 host query (D36).
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
 import type { HostContext, HostFiber, HostValue } from './host-types'
 
@@ -31,7 +31,7 @@ export function currentSession(ctx: HostContext): HostSession | null {
   return sessionById(ctx, id)
 }
 
-export function sessionById(ctx: HostContext, sessionId: string): HostSession | null {
+export function sessionById(ctx: HostServiceLookup, sessionId: string): HostSession | null {
   const sessions = hostSessions(ctx)
   if (sessions === null) return null
   const binding = sessions.binding(sessionId)
@@ -80,14 +80,19 @@ export function hostUiSession(lookup: HostServiceLookup | null | undefined): Hos
   return uiSession ?? null
 }
 
-/**
- * Live per-session status: the per-session map every status reader follows. The
- * host offers it either as the standalone `uiSession.sessionStatus` service or
- * as a property of the `uiSession` service (the desktop app ships the property,
- * not the dotted service), so the property is read when the dotted lookup misses.
- */
+/** Associated services use a colon on RC.1. Earlier Cordis builds only
+ * recognize dotted keys, including when waiting for a late provider (D3). */
+export function associatedKey(ctx: HostServiceLookup, key: string): string {
+  return hasStandardNamespace(ctx) ? key : key.replace(':', '.')
+}
+
+function associated(lookup: HostServiceLookup | null | undefined, key: string): HostValue {
+  return lookup?.get(associatedKey(lookup, key))
+}
+
+/** Desktop can publish only the status property on the parent service (D3). */
 export function hostSessionStatus(lookup: HostServiceLookup | null | undefined): HostSessionStatusService | null {
-  const direct = lookup?.get('uiSession.sessionStatus') as HostSessionStatusService | undefined
+  const direct = associated(lookup, 'uiSession:sessionStatus') as HostSessionStatusService | undefined
   if (direct !== undefined && direct !== null) return direct
   return hostUiSession(lookup)?.sessionStatus ?? null
 }
@@ -174,7 +179,7 @@ export function hostSidebarPins(slots: HostSlotsService): HostSidebarPins | null
 
 /** The Agent Teams service behind the remote; null where the host mounts no team mode. */
 export function hostRemoteAgentTeams(lookup: HostServiceLookup | null | undefined): HostAgentTeamsRemote | null {
-  return lookup?.get('remote.agentTeams') as HostAgentTeamsRemote | undefined ?? null
+  return associated(lookup, 'remote:agentTeams') as HostAgentTeamsRemote | undefined ?? null
 }
 
 /** The client remote: the endpoint every service behind it is reached through. */
@@ -183,12 +188,12 @@ export function hostRemote(lookup: HostServiceLookup | null | undefined): HostVa
 }
 
 export function hostRemoteAccount(lookup: HostServiceLookup | null | undefined): HostAccountService | null {
-  const account = lookup?.get('remote.account') as HostAccountService | undefined
+  const account = associated(lookup, 'remote:account') as HostAccountService | undefined
   return account ?? null
 }
 
 export function hostRemoteSession(lookup: HostServiceLookup | null | undefined): HostValue {
-  return lookup?.get('remote.session')
+  return associated(lookup, 'remote:session')
 }
 
 /** One session's title, written through the host's own rename (`session.rename`, the call behind the host's rename dialog); null where the host carries no session remote or no rename on it. */
@@ -213,7 +218,7 @@ export async function readSessionHistoryPage(ctx: HostContext, sessionId: string
 }
 
 export function hostRemotePermissionPresets(lookup: HostServiceLookup | null | undefined): HostValue {
-  return lookup?.get('remote.permissionPresets')
+  return associated(lookup, 'remote:permissionPresets')
 }
 
 export function hostWorkspaces(lookup: HostServiceLookup | null | undefined): HostWorkspacesService | null {
@@ -313,11 +318,23 @@ export function registerRightPage(ctx: HostContext, id: string, title: () => str
   })
 }
 
-/** Open a file in the host's preview through its canonical resource address (D3, D113). */
+/** RC.1 selects a remote filesystem by query; an invalid projection must
+ * never redirect an output to a same-named local file (D3, D113). */
+export function hostFileAddress(sessionId: string, directory: string | undefined, path: string, execution: unknown): string {
+  if (execution == null) return fileAddressFor(sessionId, directory, path)
+  const { id, cwd } = execution as { id?: unknown, cwd?: unknown }
+  if (typeof id !== 'string' || !id || typeof cwd !== 'string' || !cwd) throw new Error('invalid working directory host')
+  return `${fileAddressFor(sessionId, cwd, path)}?host=${encodeURIComponent(id)}`
+}
+
+/** The execution host belongs to the open binding, not the session list (D3, D113). */
 export function openHostFile(lookup: HostServiceLookup, sessionId: string, directory: string | undefined, path: string): void {
   const sidebar = hostRightPane(lookup)
   if (typeof sidebar?.openResource !== 'function') throw new Error('the host has no file preview controller')
-  sidebar.openResource(fileAddressFor(sessionId, directory, path))
+  const projections = sessionById(lookup, sessionId)?.projections
+  const execution = hostSnapshot(projections?.faceOf('workingDirectoryHost'))
+  const current = hostSnapshot(projections?.faceOf('workingDirectory'))
+  sidebar.openResource(hostFileAddress(sessionId, typeof current === 'string' ? current : directory, path, execution))
 }
 
 export function hostPluginNavigation(lookup: HostServiceLookup | null | undefined): HostValue {
@@ -330,12 +347,12 @@ export function hostLayout(lookup: HostServiceLookup | null | undefined): HostVa
 
 /** The installed plugin inventory, behind the remote; read only by profileBundles, so it stays out of the access surface. */
 function hostRemotePluginInventory(lookup: HostServiceLookup | null | undefined): HostValue {
-  return lookup?.get('remote.pluginInventory')
+  return associated(lookup, 'remote:pluginInventory')
 }
 
 /** The plugin manager behind the remote; read only by profileBundles, so it stays out of the access surface. */
 function hostRemotePluginManager(lookup: HostServiceLookup | null | undefined): HostValue {
-  return lookup?.get('remote.pluginManager')
+  return associated(lookup, 'remote:pluginManager')
 }
 
 /**
@@ -358,7 +375,7 @@ export function profileBundles(lookup: HostServiceLookup | null | undefined): Pr
 }
 
 export function hostRemoteSkills(lookup: HostServiceLookup | null | undefined): HostValue {
-  return lookup?.get('remote.skills')
+  return associated(lookup, 'remote:skills')
 }
 
 /** The host's settings-form service (`configForms`, D75); null where the host serves no namespaces to the browser. */
