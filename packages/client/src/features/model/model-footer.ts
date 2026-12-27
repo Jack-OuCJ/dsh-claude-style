@@ -26,6 +26,7 @@ export function createModelFooter(options: {
 }) {
   const teamMode = createTeamMode({
     ctx: options.ctx,
+    teamSelection: sessionId => pluginOptions.teamSelection(sessionId),
     schedule: options.schedule,
     dismiss: options.dismiss,
     restoreFocus: options.restoreFocus,

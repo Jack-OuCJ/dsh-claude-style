@@ -1,6 +1,6 @@
 import * as React from 'react'
 import * as primitives from '@deepseek-ai/dsh-client-ui-primitives'
-import { SESSION_DELETE_PATH } from '@dsh-claude-style/contracts/routes'
+import { deletionNotice, SESSION_DELETE_PATH } from '@dsh-claude-style/contracts/routes'
 import { HostHttpError, readHostJson } from '@dsh-claude-style/engine/resource'
 import type { HostSessionsService } from '@dsh-claude-style/contracts/services'
 import type { createHostToast } from '../../shared/host-toast'
@@ -33,8 +33,7 @@ export function createArchivedActions(options: {
 
   /**
    * Delete one stored session. A missing directory or an old host's JSON 404
-   * counts as already gone; 409 keeps the row because the agent still holds it,
-   * and every other refusal shows the route's message.
+   * counts as already gone. Refusals keep the row and explain the host's decision.
    */
   function removeArchived(id: string) {
     readHostJson(SESSION_DELETE_PATH, {
@@ -53,11 +52,10 @@ export function createArchivedActions(options: {
         return
       }
       console.warn('dsh-claude-style: session delete rejected:', reason)
-      const status = reason instanceof HostHttpError ? reason.status : undefined
       const detail = reason instanceof Error ? reason.message : String(reason)
-      notifyToast(status === 409
-        ? copy('archiveDeleteOpen')
-        : copy('archiveDeleteFailed', { detail }))
+      const notice = reason instanceof HostHttpError && reason.status === 409
+        ? deletionNotice(reason.code, detail) : 'archiveDeleteFailed'
+      notifyToast(copy(notice, { detail }))
     })
   }
 

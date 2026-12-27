@@ -10,6 +10,7 @@
  * that id while an older disposal is still settling.
  */
 import type { DshContext } from '@dsh-claude-style/engine/node/dsh'
+import { legacyHost } from '@dsh-claude-style/engine/node/dsh'
 import { harnessPath } from '@dsh-claude-style/engine/node/harness-home'
 import { resolve } from 'node:path'
 import type { HostAgentHandle, HostAgentRegistry, HostSessionEntry, HostSessionsService, HostWorkspaceRegistry } from './host-services.js'
@@ -290,8 +291,8 @@ export function watchSessionHandles(ctx: DshContext): SessionWatch {
 /** Whether the host holds this Session open right now. An unreadable set answers live. */
 export function sessionIsLive(ctx: DshContext, sessionId: string): boolean {
   const sessions = ctx.get('sessions') as HostSessionsService<string | HostSessionEntry> | null | undefined
-  // A host with no sessions service holds nothing open.
-  if (sessions === null || sessions === undefined) return false
+  // On RC.1 a missing registry cannot establish that a release finished (D75).
+  if (sessions === null || sessions === undefined) return !legacyHost(ctx)
   if (typeof sessions.get === 'function') {
     const found = sessions.get(sessionId)
     return found !== undefined && found !== null
@@ -430,13 +431,13 @@ export class SessionDisposal {
    * one Session join the pending in its sessions domain instead of disposing
    * the same handle twice.
    */
-  releaseArchived(ctx: DshContext, sessionId: string): Promise<boolean> {
+  releaseArchived(ctx: DshContext, sessionId: string, requireMaintenance: boolean): Promise<boolean> {
     const barrier = barrierOf(ctx, sessionId)
     const pending = barrier.pending
     if (pending !== undefined) return pending
     const entry = this.handles.get(sessionId)
     if (entry === undefined || entry.phase !== 'ready' || barrier.failed !== undefined) return Promise.resolve(false)
-    const releasing = this.releaseArchivedNow(ctx, sessionId, entry, barrier)
+    const releasing = this.releaseArchivedNow(ctx, sessionId, entry, barrier, requireMaintenance)
     barrier.pending = releasing
     const settle = (): void => {
       if (barrier.pending === releasing) delete barrier.pending
@@ -445,7 +446,7 @@ export class SessionDisposal {
     return releasing
   }
 
-  private async releaseArchivedNow(ctx: DshContext, sessionId: string, entry: SessionHandleEntry, barrier: DeletionBarrier): Promise<boolean> {
+  private async releaseArchivedNow(ctx: DshContext, sessionId: string, entry: SessionHandleEntry, barrier: DeletionBarrier, requireMaintenance: boolean): Promise<boolean> {
     const agents = ctx.get('agents') as HostAgentRegistry | null | undefined
     if (this.registryIdentity === undefined || agents === null || agents === undefined || unwrapRegistry(agents) !== this.registryIdentity) return false
     if (entryIsStale(entry, barrier)) return false
@@ -470,9 +471,21 @@ export class SessionDisposal {
       // Entry stays ready through the query: agent/disposed may still forget it,
       // and the last watching mount may drop its ready reference.
       if (this.handles.get(sessionId) !== entry) return false
-      entry.phase = 'releasing'
-      disposalStarted = true
-      await entry.handle.dispose()
+      const start = () => {
+        entry.phase = 'releasing'
+        disposalStarted = true
+        return entry.handle.dispose()
+      }
+      if (requireMaintenance) {
+        // RC.1 reports idle even during maintenance. Claim true idle synchronously;
+        // dispose waits for whenIdle(), so await it only outside the claim (D75).
+        const agent = entry.handle.agent
+        if (typeof agent.runMaintenance !== 'function') return false
+        const { released } = await agent.runMaintenance(async () => ({ released: start() }))
+        await released
+      } else {
+        await start()
+      }
       if (this.handles.get(sessionId) === entry) this.handles.delete(sessionId)
       return true
     } catch (error: unknown) {

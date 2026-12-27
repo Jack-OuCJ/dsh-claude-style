@@ -2,19 +2,22 @@
  * Where automatic compaction fires, and what a manual request answers (D100).
  *
  * The compaction seam's `/compact` command and its step-boundary listener share one
- * policy: the backend fires at a fraction of the model's window, and never past the
- * room left after the request's own output reservation and the policy's headroom.
+ * policy: the backend fires at a fraction of the model's window, capped by the
+ * pressure budget. Through Alpha.1 that budget excluded the request output.
  * The rail states the same figure so a reader sees the distance the host works to,
  * and it is computed here rather than inside either half so a spec can pin it.
  */
 
 /** The policy members the pressure threshold is made of. */
 export interface CompactionPolicy {
-  /** Fraction of the window pressure is measured against; the backend defaults to 0.8. */
+  /** Fraction of the window pressure is measured against. */
   thresholdRatio?: unknown
-  /** Room kept beyond the output reservation; the backend defaults to 65536 tokens. */
+  /** Room kept free above the trigger. */
   headroomTokens?: unknown
-  /** Output tokens one request reserves, used when the request states none. */
+  /** RC.1 fits the summary inside the remaining room after it computes pressure. */
+  fitSummary?: boolean
+  minSummaryTokens?: unknown
+  summarizationProvider?: unknown
   maxTokens?: unknown
 }
 
@@ -46,10 +49,19 @@ export function compactionThreshold(inputs: CompactionInputs): number | null {
   const ratio = positive(inputs.policy?.thresholdRatio)
   if (window === null || ratio === null || ratio > 1) return null
   const headroom = nonNegative(inputs.policy?.headroomTokens) ?? 0
-  const reserved = nonNegative(inputs.reservedOutput) ?? nonNegative(inputs.policy?.maxTokens) ?? 0
+  const policy = inputs.policy
+  const reserved = policy?.fitSummary ? 0 : nonNegative(inputs.reservedOutput) ?? nonNegative(policy?.maxTokens) ?? 0
   const pressureBudget = window - reserved - headroom
   if (pressureBudget <= 0) return null
-  return Math.floor(Math.min(window * ratio, pressureBudget))
+  const threshold = Math.floor(Math.min(window * ratio, pressureBudget))
+  if (policy?.fitSummary && !policy.summarizationProvider) {
+    // compaction-basic refuses the route if the summary cannot fit (D100).
+    const room = window - threshold
+    const cap = positive(policy.maxTokens) ?? 65_536
+    const minimum = positive(policy.minSummaryTokens) ?? Math.min(16_384, cap)
+    if (Math.min(cap, Math.floor(room - Math.min(32_768, room / 4))) < minimum) return null
+  }
+  return threshold
 }
 
 /** What stopped a manual compaction, in the terms the rail can name itself. */
@@ -69,12 +81,6 @@ export interface PanelCompactAnswer {
   error?: string
 }
 
-/**
- * The policy the host's compaction backend states when it states none: 80% of the
- * window, with 64 Ki tokens kept free beyond the request's own output reservation.
- *
- * These are the backend's documented defaults. A host that loads the backend inside
- * an isolated scope publishes no policy to a plugin, so the rail reads the defaults
- * the backend itself would apply (D100).
- */
-export const DEFAULT_COMPACTION_POLICY: CompactionPolicy = { thresholdRatio: 0.8, headroomTokens: 65_536 }
+/** Isolated compaction groups expose no policy, so the rail uses the host generation's defaults (D100). */
+export const LEGACY_COMPACTION_POLICY: CompactionPolicy = { thresholdRatio: 0.8, headroomTokens: 65_536 }
+export const DEFAULT_COMPACTION_POLICY: CompactionPolicy = { thresholdRatio: 0.9, headroomTokens: 32_768, fitSummary: true }

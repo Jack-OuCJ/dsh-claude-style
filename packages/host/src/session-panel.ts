@@ -159,8 +159,7 @@ export function createSessionPanel(ctx: DshContext): SessionPanelService {
         if (last !== undefined) entry.cursor = last.seq ?? entry.cursor
       }
       const agents = ctx.get('agents') as AgentsRegistry | null | undefined
-      // Where automatic compaction fires is the host's own policy, scaled to this
-      // session's window and output reservation (D100).
+      // Apply this host generation's pressure budget to the session's own route (D100).
       const thresholdTokens = compactionThresholdOf(ctx, agents, sessionId, entry.context, projections.contextPressure?.contextWindow)
       const value: SessionPanelValue = {
         directory: resolvedDirectory,

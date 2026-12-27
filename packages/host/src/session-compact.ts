@@ -1,7 +1,7 @@
 /** The host's compaction answer, read for the rail's context section (D100).
  *
  * Two questions live here. Where does automatic compaction fire: the threshold is the
- * backend's policy scaled to the session's own window and output reservation, and the
+ * backend's policy scaled to the session's own window, and the
  * backend's own defaults stand in where a host keeps that policy to itself. And can a
  * reader ask for it now: the rail runs the host's own `/compact` command through the
  * command registry, so one press goes through the seam's own admission, lock and
@@ -12,9 +12,10 @@
  * reach. Both readings are feature-detected: a host without the command leaves the
  * section as it was.
  */
-import { DEFAULT_COMPACTION_POLICY, compactionThreshold } from '@dsh-claude-style/contracts/compaction'
+import { DEFAULT_COMPACTION_POLICY, LEGACY_COMPACTION_POLICY, compactionThreshold } from '@dsh-claude-style/contracts/compaction'
 import type { CompactionPolicy, PanelCompactAnswer } from '@dsh-claude-style/contracts/compaction'
 import type { DshContext } from '@dsh-claude-style/engine/node/dsh'
+import { legacyHost } from '@dsh-claude-style/engine/node/dsh'
 import type { PanelContextState } from './session-panel-context.js'
 
 interface AgentLookup {
@@ -46,17 +47,22 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  * @param config - the backend's resolved configuration, when its scope is readable.
  * @param provider - the provider the latest request was sent to.
  * @param model - the model the latest request named.
+ * @param defaults - the pressure policy for this host generation.
  * @returns the merged policy.
  */
-function policyOf(config: unknown, provider: string, model: string): CompactionPolicy {
-  if (!isRecord(config)) return DEFAULT_COMPACTION_POLICY
+function policyOf(config: unknown, provider: string, model: string, defaults: CompactionPolicy): CompactionPolicy | null {
+  if (!isRecord(config)) return defaults
+  if (config.auto === false) return null
   const overrides = Array.isArray(config.modelPolicies) ? config.modelPolicies : []
   const match = overrides.find(entry => isRecord(entry) && entry.provider === provider && entry.model === model)
   const stated = isRecord(match) ? match : {}
   return {
-    thresholdRatio: stated.thresholdRatio ?? config.thresholdRatio ?? DEFAULT_COMPACTION_POLICY.thresholdRatio,
-    headroomTokens: stated.headroomTokens ?? config.headroomTokens ?? DEFAULT_COMPACTION_POLICY.headroomTokens,
-    maxTokens: stated.maxTokens ?? config.maxTokens ?? DEFAULT_COMPACTION_POLICY.maxTokens,
+    thresholdRatio: stated.thresholdRatio ?? config.thresholdRatio ?? defaults.thresholdRatio,
+    headroomTokens: stated.headroomTokens ?? config.headroomTokens ?? defaults.headroomTokens,
+    fitSummary: defaults.fitSummary,
+    minSummaryTokens: stated.minSummaryTokens ?? config.minSummaryTokens,
+    summarizationProvider: stated.summarizationProvider ?? config.summarizationProvider,
+    maxTokens: stated.maxTokens ?? config.maxTokens,
   }
 }
 
@@ -86,7 +92,8 @@ export function compactionThresholdOf(
   state: PanelContextState,
   window: number | undefined,
 ): number | null {
-  const policy = policyOf(backendConfigOf(ctx, agents?.get?.(sessionId)), state.provider, state.model)
+  const defaults = legacyHost(ctx) ? LEGACY_COMPACTION_POLICY : DEFAULT_COMPACTION_POLICY
+  const policy = policyOf(backendConfigOf(ctx, agents?.get?.(sessionId)), state.provider, state.model, defaults)
   return compactionThreshold({ contextWindow: window, reservedOutput: state.reservedOutput, policy })
 }
 

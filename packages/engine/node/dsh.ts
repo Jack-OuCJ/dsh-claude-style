@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { hasStandardNamespace, legacyRuntime } from '@dsh-claude-style/contracts/runtime'
 
 /**
  * Minimal DSH loader context types (D73); the host ships no types for them.
@@ -22,6 +23,11 @@ export interface DshContext {
 export interface DshEntry {
   id?: unknown
   options?: unknown
+}
+
+export function legacyHost(ctx: DshContext): boolean {
+  const profile = ctx.get('profileContext') as { runtimeVersion?: string } | undefined
+  return legacyRuntime(profile?.runtimeVersion, hasStandardNamespace(ctx))
 }
 
 export type HostConfigSource = Record<string, unknown> | undefined

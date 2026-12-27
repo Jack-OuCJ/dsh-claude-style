@@ -56,7 +56,11 @@ export interface HostSessionsService<Entry = HostLiveSession | string | HostSess
 /** One owned Agent handle, as the registry's create, resume and createFromData return it. */
 export interface HostAgentHandle {
   /** The Agent whose identity is the Session id. */
-  readonly agent: { readonly id?: unknown, readonly status?: 'idle' | 'running' }
+  readonly agent: {
+    readonly id?: unknown
+    readonly status?: 'idle' | 'running'
+    runMaintenance?<T>(task: (signal: AbortSignal) => Promise<T>): Promise<T>
+  }
   /** Stop the loop, wait for its exit, unregister the Agent and release its Session. */
   dispose(): Promise<void>
 }
@@ -94,6 +98,9 @@ export interface HostSessionPersistence<Snapshot = HostStoredSession> {
 export interface HostWorkspaceRegistry {
   archivedSessionIds?: readonly string[]
   pinnedSessionIds?: readonly string[]
+  /** Only this single-session operation can authorize release of an idle handle (D75). */
+  deleteArchivedSession?(sessionId: string, release: () => Promise<void>): Promise<readonly string[]>
+  deleteSession?(sessionId: string): Promise<readonly string[]>
   archiveSession?(sessionId: string, options?: { stopActivity?: boolean }): Promise<void>
   unarchiveSession?(sessionId: string): Promise<void>
   pinSession?(sessionId: string): Promise<void>

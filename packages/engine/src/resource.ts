@@ -3,12 +3,14 @@ import { notifyAll } from './notify'
 /** A JSON answer from one of the host half's routes: an object whose fields the adopter checks one by one. */
 export type HostAnswer = Record<string, unknown> | null
 
-/** Transport error carrying the HTTP status returned by a host route. */
+/** Transport error carrying the HTTP status and optional host refusal code. */
 export class HostHttpError extends Error {
   readonly status: number
-  constructor(status: number, message: string) {
+  readonly code: string | undefined
+  constructor(status: number, message: string, code?: string) {
     super(message)
     this.status = status
+    this.code = code
   }
 }
 
@@ -28,7 +30,9 @@ export async function readHostJson(route: string, init: RequestInit = {}): Promi
     if (!response.ok) throw new HostHttpError(response.status, `HTTP ${response.status}`)
     throw error
   }
-  if (!response.ok) throw new HostHttpError(response.status, typeof body?.error === 'string' ? body.error : `HTTP ${response.status}`)
+  if (!response.ok) throw new HostHttpError(response.status,
+    typeof body?.error === 'string' ? body.error : `HTTP ${response.status}`,
+    typeof body?.code === 'string' ? body.code : undefined)
   return body
 }
 

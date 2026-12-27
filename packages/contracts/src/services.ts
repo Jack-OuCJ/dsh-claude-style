@@ -517,7 +517,7 @@ export interface HostSession {
     faceOf(name: string): HostSnapshotSource<unknown>
   }
   /** The session's own state: `open` while the shell has it mounted. */
-  getSnapshot?(): { openState?: string }
+  getSnapshot?(): { openState?: string, subagent?: unknown }
   /** Run one of the host's own slash commands in this session (`/permission …`); null where the host offers none. */
   command(text: string): Promise<HostCommandResult> | null | undefined
 }

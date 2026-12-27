@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-27",
+  "group": "security",
+  "order": 0,
+  "external": false,
+  "zh": "在 DSH 0.4.0 RC.1 中，归档列表只允许删除宿主确认空闲且没有子会话的单个会话。宿主保护的会话会保留。",
+  "en": "On DSH 0.4.0 RC.1, the archive list deletes only a single idle session with no children after the host authorizes removal. Protected sessions stay in the archive."
+}

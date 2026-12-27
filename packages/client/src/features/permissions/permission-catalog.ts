@@ -1,5 +1,5 @@
 import { PERMISSION_ACCESS_NAMESPACE, PERMISSION_CHINESE_LABELS, PERMISSION_CURRENT_LABELS, PERMISSION_HOST_LABEL_KEYS, PERMISSION_HOST_LABEL_LOCALE, PERMISSION_ORDER, PERMISSION_PRESETS, PERMISSION_SEGMENTS, PERMISSION_SHIPPED_PRESETS } from './permission-copy'
-import { hostLocale, hostRemote, hostRemotePermissionPresets } from '@dsh-claude-style/engine/host'
+import { associatedKey, hostLocale, hostRemote, hostRemotePermissionPresets } from '@dsh-claude-style/engine/host'
 import { activeLocale, localized } from '../../core/i18n'
 import type { HostContext, HostFiber } from '@dsh-claude-style/engine/host'
 import type { HostPermissionCatalogAnswer, HostPermissionOption } from '@dsh-claude-style/contracts/services'
@@ -253,7 +253,7 @@ export function createPermissionCatalog(ctx: HostContext, schedule: () => void):
    */
   function startAutoPresetProbe() {
     if (typeof ctx.inject === 'function') {
-      catalogFiber = ctx.inject(['remote.permissionPresets'], scope => {
+      catalogFiber = ctx.inject([associatedKey(ctx, 'remote:permissionPresets')], scope => {
         scope.effect(() => {
           probeAutoPreset()
           return () => {}

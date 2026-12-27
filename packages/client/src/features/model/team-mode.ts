@@ -1,7 +1,8 @@
 import * as React from 'react'
 import * as primitives from '@deepseek-ai/dsh-client-ui-primitives'
 import { buildElement, setAttributeIfChanged } from '@dsh-claude-style/engine/dom'
-import { currentSessionId, hostRemoteAgentTeams, hostSessions } from '@dsh-claude-style/engine/host'
+import { currentSessionId, hostRemoteAgentTeams, hostSessions, sessionById } from '@dsh-claude-style/engine/host'
+import { hasStandardNamespace } from '@dsh-claude-style/contracts/runtime'
 import type { HostContext } from '@dsh-claude-style/engine/host'
 import type { HostAgentTeamProjection, HostModelSelectionProjection, HostSnapshotSource } from '@dsh-claude-style/contracts/services'
 import { createHostToast } from '../../shared/host-toast'
@@ -21,9 +22,8 @@ const PROJECTION_KEYS = ['agentTeam', 'modelSelection'] as const
 /**
  * The Agent Teams switch the host draws in its model menu
  * (`conversation.input.model.options`, a session-scoped React slot). The
- * skin's picker replaces that menu, so the switch is drawn here and reads and
- * writes through the same two seats the host's own row uses: the session's
- * `agentTeam` and `modelSelection` projections, and `remote.agentTeams`.
+ * skin's picker replaces that menu. The host pane owns the RC.1 write, including
+ * its permission checks and default for future root sessions (D43).
  *
  * Like the host's row, it stands only for a root session whose projection the
  * host serves, and turning the team off after the session has sent a model
@@ -31,6 +31,7 @@ const PROJECTION_KEYS = ['agentTeam', 'modelSelection'] as const
  */
 export function createTeamMode(options: {
   ctx: HostContext
+  teamSelection(sessionId: string): unknown
   schedule(): void
   /** Close the picker's cards before the confirmation dialog opens. */
   dismiss(): void
@@ -58,7 +59,7 @@ export function createTeamMode(options: {
   /** A child session keeps subagent navigation without a Team switch, as the host's row does. */
   function isChild(sessionId: string): boolean {
     const list = hostSessions(ctx)?.list.getSnapshot()
-    return list?.byId[sessionId]?.origin === 'subagent'
+    return list?.byId[sessionId]?.origin === 'subagent' || sessionById(ctx, sessionId)?.getSnapshot?.().subagent != null
   }
 
   /** The session and its saved selection, or null while the row has nothing to say. */
@@ -93,10 +94,30 @@ export function createTeamMode(options: {
     }
   }
 
-  function save(sessionId: string, enabled: boolean): Promise<string | null> {
+  async function save(sessionId: string, enabled: boolean): Promise<void> {
+    const state = read()
+    if (!state?.ready || state.sessionId !== sessionId || options.locked()) throw new Error(copy('teamUnavailable'))
+    const select = options.teamSelection(sessionId)
+    if (typeof select === 'function') {
+      const warning = await select(enabled)
+      // Alpha.1 returns a failed selection as text. RC.1 rejects a failed
+      // selection and reserves text for a saved session with an unsaved default.
+      if (typeof warning === 'string') {
+        if (!hasStandardNamespace(ctx)) throw new Error(warning)
+        toast.show({ text: warning })
+      }
+      return
+    }
+    if (hasStandardNamespace(ctx)) throw new Error(copy('teamUnavailable'))
     const teams = hostRemoteAgentTeams(ctx)
-    if (teams === null) return Promise.resolve(copy('teamUnavailable'))
-    return teams.setEnabled(sessionId, enabled).then(answer => answer.ok ? null : answer.error.message)
+    if (teams === null) throw new Error(copy('teamUnavailable'))
+    const answer = await teams.setEnabled(sessionId, enabled)
+    if (!answer.ok) throw new Error(answer.error.message)
+  }
+
+  function failureMessage(error: unknown) {
+    const message = (error as { message?: unknown } | null)?.message
+    return typeof message === 'string' ? message : String(error)
   }
 
   function change(sessionId: string, enabled: boolean, started: boolean) {
@@ -107,10 +128,8 @@ export function createTeamMode(options: {
     }
     pending = true
     refresh()
-    save(sessionId, enabled).then(failure => {
-      if (failure !== null) toast.show({ text: copy('teamFailed', { message: failure }) })
-    }, (error: unknown) => {
-      toast.show({ text: copy('teamFailed', { message: error instanceof Error ? error.message : String(error) }) })
+    save(sessionId, enabled).catch((error: unknown) => {
+      toast.show({ text: copy('teamFailed', { message: failureMessage(error) }) })
     }).finally(() => {
       pending = false
       refresh()
@@ -127,11 +146,8 @@ export function createTeamMode(options: {
     function confirm() {
       if (saving) return
       setState({ kind: 'saving' })
-      save(props.sessionId, false).then(failure => {
-        if (failure === null) closeDisableDialog()
-        else setState({ kind: 'failed', message: failure })
-      }, (error: unknown) => {
-        setState({ kind: 'failed', message: error instanceof Error ? error.message : String(error) })
+      save(props.sessionId, false).then(closeDisableDialog, (error: unknown) => {
+        setState({ kind: 'failed', message: failureMessage(error) })
       })
     }
     return React.createElement(primitives.Modal, {
