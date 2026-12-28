@@ -4,14 +4,15 @@
  * @risk The column stalls between arrivals, late records replay the wait or a stop resurrects the status.
  */
 import { expect, test } from 'vitest'
-import { WAIT_SHEET, waitArrival } from '@dsh-claude-style/client/mechanisms'
-import { CHAT_FLOW_SELECTOR, CHAT_RUNNING_SELECTOR, COMPOSER_INPUT_SELECTOR, CONTEXT_ROW_KIND, CONVERSATION_SCROLL_SELECTOR, CONVERSATION_SESSION_ATTRIBUTE, FLOW_KIND_ATTRIBUTE, FOLLOWING_TAIL_ATTRIBUTE, PHASE_ATTRIBUTE, PROCESS_CONTENT_SELECTOR, PROCESS_EXPANDED_MODE_ATTRIBUTE, PROCESS_GROUP_SELECTOR, SUBMISSION_ECHO_SELECTOR, TURN_PROCESS_ROW_KIND, TURN_TAIL_SELECTOR } from '@dsh-claude-style/contracts/dom'
+import { createStreamSlide, WAIT_SHEET, waitArrival } from '@dsh-claude-style/client/mechanisms'
+import { ASSISTANT_STEP_KIND, CHAT_FLOW_SELECTOR, CHAT_RUNNING_HOLDING_ATTRIBUTE, CHAT_RUNNING_SELECTOR, CHAT_TURN_ATTRIBUTE, COMPOSER_INPUT_SELECTOR, CONTEXT_ROW_KIND, CONVERSATION_SCROLL_SELECTOR, CONVERSATION_SESSION_ATTRIBUTE, FLOW_KIND_ATTRIBUTE, FOLLOWING_TAIL_ATTRIBUTE, PHASE_ATTRIBUTE, PROCESS_CONTENT_SELECTOR, PROCESS_EXPANDED_MODE_ATTRIBUTE, PROCESS_GROUP_SELECTOR, SUBMISSION_ECHO_SELECTOR, TURN_PROCESS_ROW_KIND, TURN_TAIL_SELECTOR } from '@dsh-claude-style/contracts/dom'
 import { holdReader, releaseReader } from '@dsh-claude-style/engine/scroll-owner'
 import { frames } from '../../fixtures/frames'
 import { attach, hostElement } from '../../fixtures/host-markup'
 import { pageCleanups } from '../../fixtures/page'
 import { createSlotHost } from '../../fixtures/slot-host'
 import { surfaceAttribute } from '../../fixtures/surface'
+import { motionTokens } from '../../fixtures/theme-tokens'
 
 const cleanups = pageCleanups()
 function pendingSend() {
@@ -50,7 +51,7 @@ function pendingSend() {
     status.before(group)
     return group
   }
-  return { session, scroller, flow, message, heading, status, inject, land() { moving = false } }
+  return { session, scroller, flow, message, heading, status, inject, view, land() { moving = false } }
 }
 
 const entering = (node: Element) => node.getAnimations().find(a => a.playState === 'running')
@@ -65,23 +66,91 @@ async function entrance(node: Element) {
   throw new Error('No entrance observed for ' + node.textContent)
 }
 
-test('the echo reserves the live row through handover and the fade leaves the column still', async () => {
-  const { flow, message, status, land } = pendingSend()
+async function halfway(status: Element) {
+  const opening = await entrance(status)
+  opening.pause()
+  opening.currentTime = Number(opening.effect!.getTiming().duration) / 2
+  return opening
+}
+
+async function traceStatus(status: HTMLElement, duration: number) {
+  const start = performance.now()
+  const samples = []
+  do {
+    await frames(1)
+    samples.push({ height: status.offsetHeight, visible: Number(getComputedStyle(status).opacity) > 0, moving: !!entering(status) })
+  } while (performance.now() - start < duration)
+  return samples
+}
+
+test('the echo and pending status cost no space until a stable landing frame', async () => {
+  const { flow, message, status, land, view } = pendingSend()
   status.remove()
   await frames(2)
-  const reserved = flow.offsetHeight
-  expect(reserved).toBeGreaterThan(message.offsetHeight)
+  const resting = message.offsetHeight
+  expect(flow.offsetHeight).toBe(resting)
   flow.append(status)
   await frames(2)
-  expect(flow.offsetHeight).toBe(reserved)
+  expect(flow.offsetHeight).toBe(resting)
   expect(getComputedStyle(status).opacity).toBe('0')
+  expect(view.presentation(status)).toBe('hidden')
   land()
-  await (await entrance(status)).finished
-  expect(flow.offsetHeight).toBe(reserved)
+  await frames(1)
+  expect(entering(status)).toBeUndefined()
+  const opening = await halfway(status)
+  expect(view.presentation(status)).toBe('opening')
+  const middle = flow.offsetHeight
+  expect(middle).toBeGreaterThan(resting)
+  opening.finish()
+  await expect.poll(() => view.presentation(status)).toBe('visible')
+  expect(flow.offsetHeight).toBeGreaterThan(middle)
   expect(getComputedStyle(status).opacity).toBe('1')
 })
 
-test('records join the moving bubble but the reserved status waits for the landing', async () => {
+test.each(['partial', 'complete'])('a late intrinsic line hands its %s height to the tail after the submission window', async stage => {
+  const { scroller, flow, message, status, heading, land } = pendingSend()
+  status.remove()
+  heading.remove()
+  scroller.style.cssText = 'height:50px;overflow:auto'
+  const pin = new ResizeObserver(() => { scroller.scrollTop = scroller.scrollHeight })
+  pin.observe(flow)
+  const slide = createStreamSlide({ foldBusy: () => false, submissionEntering: () => false, readerAway: () => false, slideStarted() {} })
+  slide.sync()
+  cleanups.push(() => { pin.disconnect(); slide.release() })
+  land()
+  await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0)
+  const top = () => message.getBoundingClientRect().top
+  const resting = top()
+  expect(flow.offsetHeight).toBe(message.offsetHeight)
+  status.style.height = 'auto'
+  status.style.lineHeight = '3em'
+  flow.append(status)
+  if (stage === 'complete') await (await entrance(status)).finished
+  else await halfway(status)
+  await expect.poll(() => scroller.scrollTop).toBe(flow.offsetHeight - scroller.clientHeight)
+  expect(flow.getAnimations()).toHaveLength(0)
+  const position = top()
+  expect(position).toBeLessThan(resting)
+  const tail = hostElement(TURN_TAIL_SELECTOR)
+  tail.style.height = '5em'
+  const answer = hostElement(`[${FLOW_KIND_ATTRIBUTE}]`, ASSISTANT_STEP_KIND)
+  answer.textContent = 'OK'
+  status.replaceWith(answer, tail)
+  slide.endTurn()
+  const handoff = await entrance(flow)
+  handoff.currentTime = 0
+  expect(top()).toBeCloseTo(position)
+  const positions = [position]
+  while (handoff.playState === 'running') {
+    await frames(1)
+    positions.push(top())
+  }
+  expect(positions.every((value, index) => !index || value <= positions[index - 1])).toBe(true)
+  expect(positions.some(value => value < position && value > top())).toBe(true)
+  expect(top()).toBeLessThan(position)
+})
+
+test('records join the moving bubble but the status waits for the landing', async () => {
   const { flow, status, inject, land } = pendingSend()
   const group = inject()
   const opening = await entrance(group)
@@ -91,7 +160,7 @@ test('records join the moving bubble but the reserved status waits for the landi
   content.append(content.firstElementChild!.cloneNode(true))
   opening.currentTime = Number(opening.effect!.getComputedTiming().duration) * 0.75
   await frames(2)
-  expect(status.offsetHeight).toBeGreaterThan(0)
+  expect(status.offsetHeight).toBe(0)
   expect(entering(status)).toBeUndefined()
   expect(group.getAnimations()).toContain(opening)
   const height = flow.offsetHeight
@@ -100,7 +169,38 @@ test('records join the moving bubble but the reserved status waits for the landi
   expect(getComputedStyle(status).opacity).toBe('0')
   land()
   await (await entrance(status)).finished
-  expect(flow.offsetHeight).toBe(height)
+  expect(flow.offsetHeight).toBeGreaterThan(height)
+})
+
+test('an answer already painted for this turn precludes a delayed status even before a snapshot', async () => {
+  const { message, status, land } = pendingSend()
+  message.setAttribute(CHAT_TURN_ATTRIBUTE, '2')
+  const answer = hostElement(`[${FLOW_KIND_ATTRIBUTE}]`, ASSISTANT_STEP_KIND)
+  answer.setAttribute(CHAT_TURN_ATTRIBUTE, '2')
+  answer.textContent = 'OK'
+  status.before(answer)
+  land()
+  const duration = parseFloat(motionTokens().find(token => token.token.endsWith('-duration-enter'))!.value)
+  const samples = await traceStatus(status, duration)
+  const tail = hostElement(TURN_TAIL_SELECTOR)
+  tail.setAttribute(CHAT_TURN_ATTRIBUTE, '2')
+  status.replaceWith(tail)
+  await expect.poll(() => status.getAnimations()).toHaveLength(0)
+  expect(samples.every(sample => !sample.height && !sample.visible && !sample.moving)).toBe(true)
+})
+
+test('holding the status during expansion preserves the current height until the tail replaces it', async () => {
+  const { status, land } = pendingSend()
+  land()
+  const opening = await entrance(status)
+  opening.currentTime = Number(opening.effect!.getTiming().duration) / 3
+  const partial = status.offsetHeight
+  status.setAttribute(CHAT_RUNNING_HOLDING_ATTRIBUTE, '')
+  const samples = await traceStatus(status, Number(opening.effect!.getTiming().duration))
+  expect(samples.every(sample => sample.height === partial && !sample.moving)).toBe(true)
+  expect(opening.playState).toBe('paused')
+  status.replaceWith(hostElement(TURN_TAIL_SELECTOR))
+  await expect.poll(() => opening.playState).toBe('idle')
 })
 
 test('without records the status stays visible through late records', async () => {

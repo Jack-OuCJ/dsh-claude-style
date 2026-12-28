@@ -121,6 +121,11 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
   // The first streamed row still has the entrance to carry, even when the
   // echo's own slide finished during the wait for an answer (D118).
   let awaitingFirstPiece = false
+  // Only while the status opens: its own height already moves the host pin.
+  let openingHeight: number | null = null
+  // Even a collapsed status is replaced by the turn's footer, potentially
+  // long after both submission and streaming marks have disappeared.
+  let hasLocalStatus = false
   /**
    * The slide running now: the column's, the counter-slides on stuck chrome,
    * the distance they started from, their duration, whether it carries the
@@ -326,8 +331,7 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
       return animation
     }
     const counters = headers.map(counter)
-    // The status rises within its reserved space. Even during the fade,
-    // its pin must cancel the entire slide caused by late records (D118).
+    // The pin cancels the slide caused by late records (D118).
     let pinned: HTMLElement | undefined
     const syncPin = () => {
       const row = runningRow(flow)
@@ -430,6 +434,8 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     grewAt = 0
     arrival = initialStreamArrival
     awaitingFirstPiece = false
+    openingHeight = null
+    hasLocalStatus = false
     stopSize = observeSize(flow, onResize, { afterHost: true })
     const scroller = flow.closest(CONVERSATION_SCROLL_SELECTOR)
     if (scroller === null) return
@@ -531,6 +537,20 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
    */
   const onResize = (entries: ResizeObserverEntry[]) => {
     const flow = column
+    const phase = flow?.getAttribute(WAIT_ARRIVAL_ATTR)
+    const opening = phase === WAIT_STAGE.waiting
+    const row = flow && runningRow(flow)
+    const handover = hasLocalStatus && !row
+    hasLocalStatus = !!row && (phase != null || hasLocalStatus)
+    let expanded = 0
+    if (row && (opening || openingHeight !== null)) {
+      // The last resize can arrive after animationfinish cleared the phase.
+      // Only unrelated growth (a reply or late records) needs a glide.
+      const style = getComputedStyle(row)
+      const seat = parseFloat(style.height) + parseFloat(style.marginTop)
+      expanded = seat - (openingHeight ?? 0)
+      openingHeight = opening ? seat : null
+    } else openingHeight = null
     let grew = 0
     for (const entry of entries) {
       if (flow === null || entry.target !== flow) continue
@@ -546,7 +566,7 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
         lastReaderRevision = scroller === null ? 0 : readerScrollRevision(scroller)
         continue
       }
-      const delta = box - height
+      const delta = box - height - expanded
       height = box
       // At fractional zoom a line settling can change the reported height by
       // a fraction of a pixel with the same tail pin. Keep the current glide
@@ -575,13 +595,17 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
     const readerMoved = revision !== lastReaderRevision
     // Sibling rows can change the pin by less or more than the column grew.
     // Compensate the host's actual position write, not only the column's delta.
-    const moved = lastScrollTop === null || scrollTop === null ? 0 : scrollTop - lastScrollTop
+    const moved = lastScrollTop === null || scrollTop === null ? 0 : scrollTop - lastScrollTop - expanded
     lastScrollTop = scrollTop
     lastReaderRevision = revision
     holdCheck()
     if (flow === null) return
-    const settle = contextStop.measure(runningRow(flow))
+    const settle = contextStop.measure(row ?? undefined)
     if (flow.hasAttribute(HISTORY_MOUNT) || (grew === 0 && !settle)) return
+    if (handover && moved < 0 && slideWanted(flow, true)) {
+      startSlide(flow, scroller, moved, true)
+      return
+    }
     // A quick reply can remove its status while the column is still moving.
     // Spend the pin's actual retreat from that same path, retaining its deadline.
     if (grew < 0 && !settle) {
@@ -600,10 +624,10 @@ export function createStreamSlide(options: { foldBusy: () => boolean, submission
       }
       return
     }
-    const late = flow.getAttribute(WAIT_ARRIVAL_ATTR) === WAIT_STAGE.late
-    if (!slideWanted(flow, settle !== null || late)) return
-    if (settle || late) {
-      if (settle) awaitingFirstPiece = false
+    const transition = handover || opening || phase === WAIT_STAGE.late || settle !== null
+    if (!slideWanted(flow, transition || (hasLocalStatus && awaitingFirstPiece))) return
+    if (transition) {
+      if (settle || handover) awaitingFirstPiece = false
       if (moved > 0) startSlide(flow, scroller, moved, true)
       // The retained rows already travel with the column. Their movement
       // relative to it starts at rest, even on a stop in mid-flight.

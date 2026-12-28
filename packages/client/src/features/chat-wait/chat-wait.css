@@ -1,32 +1,33 @@
-/* RunningStatus owns the adjacent row gap, content margin and font-adjusted
-   line. The echo needs the same space before the live region mounts (D43). */
-body[data-dsh-claude-style] [data-chat-flow][data-dsh-claude-wait-reserve]::after {
-  content: "";
-  flex: none;
-  height: calc(12px + 4px + 28px + var(--dsh-content-font-delta, 0px));
-  pointer-events: none;
+/* Keep the live region mounted. The browser resolves the animation's auto
+   endpoint from the host line at the current font size and zoom (D43). */
+body[data-dsh-claude-style] [data-chat-flow][data-dsh-claude-wait-arrival] [data-chat-running] {
+  interpolate-size: allow-keywords;
+  min-height: 0;
+  justify-content: flex-end;
+  overflow: clip;
 }
 
-/* The sticky canvas and mask must stay transparent while the bubble passes. */
+/* Keep the icon, label and timer at their natural height as the clip opens. */
+body[data-dsh-claude-style] [data-chat-flow][data-dsh-claude-wait-arrival] [data-dsh-claude-part~="running-content"] {
+  flex-shrink: 0;
+}
+
 body[data-dsh-claude-style] [data-chat-flow][data-dsh-claude-wait-arrival="message"] [data-chat-running],
-body[data-dsh-claude-style] [data-chat-flow][data-dsh-claude-wait-arrival="records"] [data-chat-running] {
-  opacity: 0;
-  pointer-events: none;
-}
-
+body[data-dsh-claude-style] [data-chat-flow][data-dsh-claude-wait-arrival="records"] [data-chat-running],
+body[data-dsh-claude-style] [data-chat-flow][data-dsh-claude-wait-arrival="settled"] [data-chat-running],
 body[data-dsh-claude-style] [data-chat-flow] [data-dsh-claude-context-pending] {
   height: 0;
   min-height: 0;
   /* The host's adjacent-row gap selectors carry different specificity by
      layout (D114). Hold their gap at zero throughout the pending state. */
-  animation: dsh-claude-no-arrival-gap forwards;
+  animation: dsh-claude-no-arrival-space forwards;
   overflow: clip;
   opacity: 0;
   pointer-events: none;
 }
 
-@keyframes dsh-claude-no-arrival-gap {
-  from, to { margin-block-start: 0; }
+@keyframes dsh-claude-no-arrival-space {
+  from, to { height: 0; margin-block-start: 0; }
 }
 
 /* The host draws the live turn's row as the flow's LAST row, where every burst

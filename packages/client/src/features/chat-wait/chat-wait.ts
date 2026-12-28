@@ -11,7 +11,7 @@ import { motionMs } from '../../shared/motion'
 import { releaseSwappingText, setSwappingText } from '../../shared/swapping-text'
 import { activityChoice, waitingWord, THINKING_KEY } from './turn-activity'
 import { sessionProjectionFaces } from '../../shared/session-projections'
-import { buildWaitLoader, startWaitLoader, releaseWaitLoader, resyncWaitLoader, setWaitLoaderActivity } from './wait-loader'
+import { buildWaitLoader, releaseWaitLoader, resyncWaitLoader, setWaitLoaderActivity } from './wait-loader'
 import { CHAT_FLOW_SELECTOR, CHAT_RUNNING_SELECTOR, CHAT_RUNNING_HOLDING_ATTRIBUTE, CHAT_RUNNING_TEXT_SELECTOR, SHIMMER_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
 import { createComposerHeightMirror, WAIT_COMPOSER_HEIGHT_VAR } from './composer-height'
 import { openTurn, overtimeMargin, waitStart, wordForPass } from './wait-state'
@@ -243,9 +243,6 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     // The line is recorded before its loader starts, so a pass cannot put up
     // another line and another set of dots beside the words.
     lines.set(row, parts)
-    // The loader is set going here, with the line, and lets go when the row does.
-    // setWaitLoaderActivity below makes its state follow the turn's activity.
-    startWaitLoader(loader)
     return parts
   }
 
@@ -408,7 +405,8 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
       : activity.key === null ? (activity.text ?? '') : copyState(activity.key, activity.params)
     // Only visible words acquire a lock. An activity that ended during the
     // entrance must not be replayed when the status becomes visible.
-    const pending = arrival.pending(row)
+    const presentation = arrival.presentation(row)
+    const pending = presentation !== 'visible'
     const pass = wordForPass({
       word: said,
       own,
@@ -418,10 +416,8 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>) {
     }, pending ? undefined : wording.get(key), now)
     if (pending) wording.delete(key)
     else wording.set(key, pass.row)
-    setSwappingText(label, pass.word, true, pending)
-    // The loader takes the activity's own state; repeated passes with the same
-    // state do not restart it, and a change is queued at the next seam.
-    setWaitLoaderActivity(loader, choice.state)
+    setSwappingText(label, pass.word, true, presentation === 'hidden')
+    setWaitLoaderActivity(loader, choice.state, presentation === 'hidden')
     const started = turn?.start?.time ?? null
     clock.hidden = started === null
     if (started !== null) writeTextInPlace(clock, formatHostDuration(Math.max(1000, now - started), t))
