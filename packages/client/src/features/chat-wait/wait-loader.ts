@@ -15,8 +15,6 @@ import type { DotState } from './corner-dots'
 
 export type WaitLoaderMotion = DotState
 
-const STILL_MOTION: WaitLoaderMotion = 'default'
-
 const PERIOD_TOKENS = {
   default: '--dsh-claude-period-dot-default',
   search: '--dsh-claude-period-dot-search',
@@ -76,24 +74,26 @@ export function buildWaitLoader(): HTMLElement {
   return loader
 }
 
-/** Start on default phase zero; the first activity pass selects the matching state. */
-export function startWaitLoader(loader: HTMLElement) {
+/** Start in the activity the line actually shows on its first paint. */
+export function startWaitLoader(loader: HTMLElement, activity: WaitLoaderMotion) {
   if (loaders.has(loader)) return
   const state: LoaderState = {
-    player: mountDots(loader, STILL_MOTION, !motionReduced()),
-    activity: STILL_MOTION,
+    player: mountDots(loader, activity, !motionReduced()),
+    activity,
     visible: false,
   }
   loaders.set(loader, state)
   visibility.observe(loader)
 }
 
-/** Let the animation follow the turn's activity; repeated passes do not restart it. */
-export function setWaitLoaderActivity(loader: HTMLElement, activity: WaitLoaderMotion) {
+/** Only a visible change should wait for the loop's next seam. */
+export function setWaitLoaderActivity(loader: HTMLElement, activity: WaitLoaderMotion, hidden: boolean) {
   const state = loaders.get(loader)
-  if (state === undefined || state.activity === activity) return
+  if (state === undefined) return startWaitLoader(loader, activity)
+  if (state.activity === activity) return
   state.activity = activity
-  state.player.setState(activity)
+  if (hidden) resyncWaitLoader(loader)
+  else state.player.setState(activity)
 }
 
 /** Apply a flipped animation choice to the activity in force without carrying a transition over. */

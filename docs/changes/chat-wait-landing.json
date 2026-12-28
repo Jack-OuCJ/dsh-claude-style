@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-28",
+  "group": "fixes",
+  "order": 0,
+  "external": true,
+  "zh": "发送消息时，气泡和历史消息停稳后才为等待提示展开空间，快速回复直接显示正文，避免消息来回跳动",
+  "en": "Make room for the waiting line only after the message and transcript settle, and skip it for quick replies to avoid a bounce"
+}

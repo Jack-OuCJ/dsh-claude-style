@@ -79,13 +79,13 @@ async function startSampler(page) {
       if (!running) return null
       // As in waitLine, read the displayed copy, not the hidden text sizer.
       // A live region also carries the words before the visual line appears.
-      const loader = running.querySelector(host.lane)?.parentElement
+      const loader = running.querySelector(host.loader)
       const copy = [...running.querySelectorAll(host.copy)].find((node) => visible(node, bottom) && node.textContent.trim())
       const native = [host.words, host.icon].some((selector) => visible(running.querySelector(selector), bottom))
       if (!copy && !visible(loader, bottom) && !native) return null
       let opacity = 1
       for (let node = copy ?? loader; node && node !== column; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity)
-      return { word: copy?.textContent ?? null, native, opacity, y: running.getBoundingClientRect().top }
+      return { word: copy?.textContent ?? null, icon: visible(loader, bottom) > 0, native, opacity, y: running.getBoundingClientRect().top }
     }
     const seat = row => row ? row.getBoundingClientRect().height + parseFloat(getComputedStyle(row).marginTop) : 0
     const frames = []
@@ -180,7 +180,7 @@ async function startSampler(page) {
     step: `[${FLOW_KIND_ATTRIBUTE}="${ASSISTANT_STEP_KIND}"]`, answer: CHAT_ANSWER_ROW_SELECTOR,
     context: `[${FLOW_KIND_ATTRIBUTE}="${CONTEXT_ROW_KIND}"]`, group: PROCESS_GROUP_SELECTOR,
     actions: MESSAGE_ACTION_ROW_SELECTOR, live: LIVE, words: CHAT_RUNNING_TEXT_SELECTOR, icon: CHAT_RUNNING_ICON_SELECTOR,
-    lane: surfaceSelector('chat-wait.lane-cross'), copy: surfaceSelector('swap.copy'), mascot: surfaceSelector('mascot.crab'),
+    loader: `[${surfaceAttribute('chat-wait.loader-phase')}]`, copy: surfaceSelector('swap.copy'), mascot: surfaceSelector('mascot.crab'),
   })
 }
 
@@ -305,22 +305,28 @@ function waitChecks(check, name, mode, frames) {
   const entered = silent.findIndex((frame) => frame.exposed > 0 || frame.flight > 0)
   const broken = silent.find((frame, index) => index >= entered &&
     (frame.masked || (frame.exposed > 0) === (frame.flight > 0)))
-  const before = silent[first - 1]
+  const opened = silent.findIndex(frame => frame.seat > 0)
+  const before = silent[opened - 1]
   const last = shown.at(-1)
-  const overlap = shown.some(frame => frame.ghost || frame.growing || frame.sliding || Math.abs(frame.offset) > DOWN_PX)
-  const positions = ['input', 'mascot', 'top', 'height', 'column', 'bubble']
+  const moving = frame => frame.ghost || frame.growing || frame.sliding || Math.abs(frame.offset) > DOWN_PX
+  const opening = silent.slice(opened)
+  const overlap = !before || moving(before) || opening.some(moving) || first < opened
+  const positions = ['input', 'mascot']
   const shifted = before && positions.filter((key) => shown.some((frame) =>
     frame[key] === null || before[key] === null || Math.abs(frame[key] - before[key]) > DOWN_PX))
-  // From the first echo the status already has its seat. Only context rows
-  // may add height before the silent turn settles (D118).
+  // A hidden placeholder changes the column even when the status is absent.
+  // After landing, each increase in the seat must already be in the host pin.
   const entrance = silent.slice(silent.indexOf(echo))
-  const travels = echo && last?.seat > 0 && last.bubble !== null &&
+  const travels = before && echo && echo.seat === 0 && last?.seat > 0 && last.bubble !== null &&
+    opening.some(frame => frame.seat > 0 && frame.seat < last.seat) &&
+    opening.every((frame, i) => frame.seat >= (opening[i - 1]?.seat ?? 0) &&
+      Math.abs(frame.top - before.top - frame.seat) <= DOWN_PX) &&
     entrance.some(frame => frame.sliding && frame.offset > 0) &&
     entrance.every(frame => {
       const moved = frame.top - echo.top + echo.offset - frame.offset
       const together = frame.ghost || frame.growing || frame.exposed === 0 ||
         Math.abs(frame.bubble - last.bubble - (last.top - frame.top + frame.offset)) <= DOWN_PX
-      return together && Math.abs(frame.column - echo.column - (frame.records - echo.records)) <= DOWN_PX &&
+      return together && Math.abs(frame.column - echo.column - (frame.records - echo.records) - frame.seat) <= DOWN_PX &&
         frame.rows.every((top, i) => top === null || echo.rows[i] === null ||
           Math.abs(echo.rows[i] - top - moved) <= DOWN_PX)
     })
@@ -341,12 +347,12 @@ function waitChecks(check, name, mode, frames) {
       `settled=${JSON.stringify(settledBar)}, early=${JSON.stringify(earlyBar?.actions)}`),
     check(`${name}: 列表和气泡停稳后，等待内容只淡入一次`,
       shown.length > 0 && !overlap &&
-        shown.every((frame) => frame.wait?.word && !frame.wait.native) &&
+        shown.every((frame) => frame.wait?.word && frame.wait.icon && !frame.wait.native) &&
         opacity.some((value) => value > 0 && value < 1) && opacity.at(-1) === 1 &&
         opacity.every((value, i) => i === 0 || value >= opacity[i - 1]),
       `attached=${elapsed(live)}, visible=${elapsed(shown[0])}, overlap=${overlap}, opacity=${[...new Set(opacity)].join(',')}`),
-    ...motionChecks(check, name, silent),
-    check(`${name}: 回显预留等待行，历史与气泡同步上移，淡入时列表、气泡、输入框和桌宠基座保持原位`,
+    ...motionChecks(check, name, silent.slice(0, opened)),
+    check(`${name}: 回显不占等待空间，停稳后历史和气泡随等待行逐帧上移，输入框和桌宠基座保持原位`,
       travels && shifted?.length === 0 && shown.some((frame) => frame.rows.some((top) => top !== null)),
       `shifted=${shifted?.join(',') ?? 'no preceding frame'}, before=${JSON.stringify(before)}, visible=${JSON.stringify(shown[0])}`),
   ]
@@ -410,7 +416,8 @@ function sendGlideScenario({ check }, messageEnter) {
       const flash = quick.find((frame) => frame.wait !== null)
       checks.push(...motionChecks(check, `${messageEnter} quick`, quick))
       checks.push(check('短回复直接出现，结束后没有迟到的等待提示',
-        answer && !flash && !quick.at(-1).running, `answer=${answer?.t}, status=${flash?.t ?? 'none'}`))
+        answer && !flash && !quick.at(-1).running && quick.every(frame => frame.answer || !frame.seat),
+        `answer=${answer?.t}, status=${flash?.t ?? 'none'}`))
       checks.push(check('控制台没有异常', session.problems.length === 0, session.problems.slice(0, 3).join(' | ')))
       return checks
     },
