@@ -8,8 +8,11 @@ import { withSlots } from '@dsh-claude-style/engine/host'
 import { createModelCatalog } from '../../shared/model-catalog'
 import { createModelSubMenu } from './sub-menu'
 import { createModelRows, modelComparator } from './rows'
-import { noteRecentModel, readRecentModels, recentModelsSignature, reloadRecentModels } from './recent-models'
-import { resolveRecentModels } from './level-one'
+import { noteRecentModel, readRecentModels, recentModelsSignature, reloadRecentModels, restoreRecentModel } from './recent-models'
+import { resolveRecentModels, sameModel, type RecentModel } from './level-one'
+import { createRecentActions } from './recent-actions'
+import { createSpeedButtons } from './speed-buttons'
+import { createSpeedCycle } from './speed-cycle'
 import { buildElement, closestFrom } from '@dsh-claude-style/engine/dom'
 import { dropHostRejection } from '../../shared/host-rejection'
 import type { HostContext } from '@dsh-claude-style/engine/host'
@@ -39,6 +42,7 @@ export interface ModelHandle extends FeatureHandle {
   /** The skin's model trigger while it is in the document. */
   trigger(): HTMLButtonElement | null
   effort(): ReturnType<ModelCatalog['effort']>
+  effortSpeed(): HTMLButtonElement | null
   named(): boolean
   pickEffort(effort: string | undefined): void
   providers(): CatalogProvider[]
@@ -97,15 +101,37 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
       schedule() { if (ui.schedule) ui.schedule() }
   })
 
+  let selectionGeneration = 0
   /**
-   * Hand one selection to the session's directory: the store the seat, the
-   * rows and the effort slider all read, so nothing is written locally.
+   * The seat, rows and effort slider all read the session's directory.
    * @returns whether a directory was there to take the selection.
    */
-  function commitSelection(selection: { provider: string, model: string, reasoningEffort?: string }) {
+  function commitSelection(selection: { provider: string, model: string, reasoningEffort?: string }, picked?: RecentModel) {
     const dir = modelCatalog.directory()
     if (dir === null) return false
-    dropHostRejection(dir.select(selection))
+    const generation = ++selectionGeneration
+    const pending = dir.select(selection)
+    if (picked === undefined) {
+      if (cycle && pending) cycle.trackEffort(selection, pending)
+      else dropHostRejection(pending)
+    }
+    else {
+      // A successful RPC can precede the projection. Older directories without
+      // an explicit outcome need a matching seat to confirm the selection.
+      const confirm = (result: unknown) => {
+        if (generation !== selectionGeneration || modelCatalog.directory() !== dir) return
+        if (result && typeof result === 'object' && 'ok' in result) {
+          if (result.ok !== true) return
+        } else {
+          const snapshot = dir.store?.getSnapshot()
+          if (!snapshot?.current || !sameModel(snapshot.current, picked) || snapshot.status !== 'ready') return
+        }
+        restoreRecentModel(picked)
+        ui.schedule?.()
+      }
+      if (pending) dropHostRejection(pending.then(confirm))
+      else confirm(undefined)
+    }
     return true
   }
 
@@ -122,7 +148,10 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
   })
 
   function pickModel(provider: string, modelId: string) {
-    if (!commitSelection(defaultEffort.selectionFor(provider, modelId))) return
+    const directory = modelCatalog.directory()
+    if (mount.disabled || !directory) return
+    const pick = () => commitSelection(defaultEffort.selectionFor(provider, modelId), { provider, model: modelId })
+    if (!cycle?.deferPick(directory, pick)) pick()
     cards.closeAll()
   }
 
@@ -157,7 +186,10 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
   const cards = createModelCards({
     popoverKey: mount.popoverKey,
     owner: mount.owner,
-    onClose() { modelFooter.closePane() },
+    onClose() {
+      recentActions.clear()
+      modelFooter.closePane()
+    },
     onOpen() {
       const dir = modelCatalog.directory()
       if (dir && typeof dir.load === 'function') dropHostRejection(dir.load())
@@ -183,6 +215,17 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
     onDrop() { modelRows.pruneDisconnected() },
   })
   positionSub = () => cards.position()
+
+  const recentActions = createRecentActions({
+    body: cards.body,
+    footer: cards.footer,
+    position: cards.position,
+    refresh() {
+      renderModelBody()
+      modelLabel.publish()
+      cards.position()
+    },
+  })
 
   /**
    * The row half of the picker (packages/client/src/features/model/rows.ts): the level-1
@@ -298,18 +341,21 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
       modelFooter.layout(false)
       return true
     } else {
-      // The recently used models lead, most recent first, each naming its
-      // provider beside the model: the model in force is always the first of
-      // them, so the seat's row is on screen. The list holds RECENT_MODELS_MAX
-      // entries and evicts the least recently used one (recent-models.ts).
+      // The current model can be absent by choice. It stays selectable in
+      // its provider's catalog, including when the recent list is empty.
       const recent = resolveRecentModels(readRecentModels(), groups)
       for (let r = 0; r < recent.length; r++) {
-        const selected = current !== null && current.group.id === recent[r].group.id && current.model.id === recent[r].model.id
-        modelBody.appendChild(modelRows.buildRecentOption(recent[r].group, recent[r].model, selected))
+        const { group, model } = recent[r]
+        const selected = current !== null && current.group.id === group.id && current.model.id === model.id
+        modelBody.appendChild(modelRows.buildRecentOption(group, model, selected, () => {
+          selectionGeneration++
+          recentActions.remove({ provider: group.id, model: model.id }, model.name || model.id, r)
+        }))
       }
       const sections = modelRows.levelOneSections(groups)
       if (sections.length === 0 && recent.length === 0) {
-        modelBody.appendChild(buildElement('div', 'dsh-claude-popover-status', copy('empty')))
+        const empty = groups.some(group => group.models.length > 0) ? copy('emptyRecent') : copy('empty')
+        modelBody.appendChild(buildElement('div', 'dsh-claude-popover-status', empty))
       } else {
         for (let s = 0; s < sections.length; s++) {
           const section = sections[s]
@@ -318,44 +364,20 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
           modelBody.appendChild(modelRows.buildProviderGroup(section, sectionModels, sectionLabel, current, true))
         }
       }
-      // The current seat is surfaced under the list when neither the recent
-      // rows nor the sections above carry it, so the row the seat is read from
-      // is always on screen. Its provider rides a rule of its own rather than trailing
-      // the model in parentheses — the same idiom the sections use. It stays
-      // above the divider: the divider closes the model list, so anything
-      // that belongs to the list has to sit on its side of it.
-      let currentListed = false
-      for (let r = 0; r < recent.length; r++) {
-        if (current !== null && recent[r].group.id === current.group.id && recent[r].model.id === current.model.id) currentListed = true
-      }
-      for (let c = 0; c < sections.length; c++) {
-        if (current !== null && sections[c].id === current.group.id) currentListed = true
-      }
-      if (current !== null && !currentListed) {
-        // The divider above already draws a line, so a provider that needs no
-        // naming (the official source) adds nothing here.
-        const currentRuleName = current.group.id === MODEL_OFFICIAL_GROUP ? '' : modelGroupName(current.group.id, current.group.name)
-        if (currentRuleName !== '') modelBody.appendChild(modelRows.buildProviderRule(currentRuleName))
-        // Through the same row builder as every other row, so this one carries
-        // the same brand hook, description and peak rate meter.
-        modelBody.appendChild(modelRows.buildCurrentOption(current.group, current.model))
-      }
       // The divider closes the model list and the More-models row follows it;
       // both live in the footer, OUTSIDE the scroll area — the list above
       // scrolls under them while the row stays reachable. The effort slider
       // is not here any more: it has its own trigger and card.
       if (cards.footer()) {
-        // "More models" carries what level 1 does not. A first level that
-        // already lists every provider leaves it nothing to carry, so the row
-        // goes away with the last remaining provider: the search
-        // field is still reached by typing a key on level 1 (onKey below), and
-        // the second level lists the whole catalog once it is opened that way.
-        const showMore = modelRows.remainingGroups(groups, sections).length > 0
+        // With no recents, keep the searchable catalog reachable even if all
+        // providers also appear as shortcuts on the first level.
+        const showMore = (recent.length === 0 && sections.length > 0) || modelRows.remainingGroups(groups, sections).length > 0
         // The divider exists to close the list off from what follows it. With
         // no More-models row there is nothing left to close off, and a bare
         // line under the list reads as a stray rule. The footer module owns
         // that judgement.
         modelFooter.layout(showMore)
+        recentActions.layout()
       }
     }
     return true
@@ -387,6 +409,14 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
    * which run after this assignment.
    */
   const labels = createSeatLabels({ ctx, mount, ui, cards, modelCatalog, slots: () => slots })
+  // An external picker owns a different directory from the active composer (D43).
+  const cycle = mount.directory || mount.disabled ? null : createSpeedCycle({
+    ctx, modelCatalog, paneEntry: modelFooter.paneEntry, notice: modelFooter.notice,
+    locked: labels.locked, schedule: () => ui.schedule?.(),
+  })
+  const speed = cycle && createSpeedButtons(cycle)
+
+  let lastSeat: RecentModel | null = null
 
   /**
    * The pass's write: the seat first, then level 1's paint from the same
@@ -396,6 +426,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
    */
   function syncModelPicker() {
     const seat = labels.sync()
+    speed?.sync(seat === 'noSlot' ? null : labels.seatBox())
     if (seat === 'handedBack' || seat === 'drawnInNewChrome') modelBodySig = ''
     if (seat === 'handedBack' || seat === 'noSlot') {
       // The rows' document went with the seat: the cells' portals come off now,
@@ -403,12 +434,14 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
       modelLabel.publish()
       return
     }
-    // Every pass records the model in force, whichever control put it there
-    // (this picker, the /model command, a session switch), before level 1
-    // paints from the same list.
+    // A /model command or session switch can change the seat. A repaint,
+    // effort change or speed change on the same seat is not another use.
     const snap = modelCatalog.snapshot()
     const current = modelCatalog.current(snap)
-    noteRecentModel(current === null ? null : { provider: current.group.id, model: current.model.id }, (snap && snap.groups) || [])
+    const seatModel = current && { provider: current.group.id, model: current.model.id }
+    const changed = seatModel && (!lastSeat || !sameModel(lastSeat, seatModel))
+    noteRecentModel(changed ? seatModel : null, snap?.groups ?? [])
+    if (seatModel) lastSeat = seatModel
     defaultEffort.sync()
     renderModelBody()
     modelLabel.publish()
@@ -520,6 +553,7 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
       return box === null ? null : ensureSeatPart(box, part)
     },
     trigger: labels.trigger,
+    effortSpeed: () => speed?.effortSpeed() ?? null,
     effort() { return modelCatalog.effort(modelCatalog.snapshot()) },
     /**
      * Whether the catalog can match the current selection to a group and
@@ -559,6 +593,9 @@ export function install(ctx: HostContext, ui: FeatureUi<typeof manifest>, mount:
     // packages/client/src/entry.ts) keeps the stylesheet around it, so the seat has to be
     // handed back here rather than by the stylesheet going away.
     teardown() {
+      selectionGeneration++
+      recentActions.clear()
+      speed?.dispose()
       labels.drop()
       modelBodySig = ''
       modelCatalog.resetWarm()

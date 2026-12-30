@@ -9,6 +9,10 @@ export interface RecentModel {
   model: string
 }
 
+export function sameModel(a: RecentModel, b: RecentModel): boolean {
+  return a.provider === b.provider && a.model === b.model
+}
+
 /**
  * The provider groups the model picker's first level carries below the recent
  * models: the quick providers the settings page stored, in catalog order. No
@@ -34,7 +38,7 @@ export function levelOneSections(groups: HostModelGroup[], chosen: readonly stri
 export function rememberRecentModel(recents: readonly RecentModel[], used: RecentModel, max = RECENT_MODELS_MAX): RecentModel[] {
   const next: RecentModel[] = [used]
   for (let r = 0; r < recents.length && next.length < max; r++) {
-    if (recents[r].provider === used.provider && recents[r].model === used.model) continue
+    if (sameModel(recents[r], used)) continue
     next.push(recents[r])
   }
   return next

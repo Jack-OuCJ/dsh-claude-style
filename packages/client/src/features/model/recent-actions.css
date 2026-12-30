@@ -1,0 +1,71 @@
+/* Keep selection and removal as sibling targets. The model label yields to
+   the check and the action even before the pointer enters the row. */
+body[data-dsh-claude-style] .dsh-claude-model-recent,
+body[data-dsh-claude-style] .dsh-claude-model-notice {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-width: 0;
+  border-radius: 6px;
+}
+body[data-dsh-claude-style] .dsh-claude-model-recent .dsh-claude-model-option {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+}
+body[data-dsh-claude-style] .dsh-claude-model-recent :is(.dsh-claude-model-name, .dsh-claude-model-desc, .dsh-claude-model-line),
+body[data-dsh-claude-style] .dsh-claude-model-removed {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body[data-dsh-claude-style] .dsh-claude-model-remove,
+body[data-dsh-claude-style] .dsh-claude-model-undo {
+  flex: none;
+  padding: 0 7px;
+  min-height: 27px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+body[data-dsh-claude-style] .dsh-claude-model-remove {
+  width: 28px;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
+  opacity: 0;
+}
+body[data-dsh-claude-style] .dsh-claude-model-recent:is(:hover, :focus-within) .dsh-claude-model-remove {
+  opacity: 1;
+}
+body[data-dsh-claude-style] :is(.dsh-claude-model-remove, .dsh-claude-model-undo):is(:focus-visible, :hover) {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsh-claude-hover-bg);
+}
+body[data-dsh-claude-style] :where(.dsh-claude-model-recent button, .dsh-claude-model-undo, .dsh-claude-model-cell):focus-visible {
+  outline: 2px solid var(--dsw-focus-ring-color);
+  outline-offset: -2px;
+}
+body[data-dsh-claude-style] .dsh-claude-model-notice {
+  padding-left: 7px;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsh-claude-hover-bg);
+}
+body[data-dsh-claude-style] .dsh-claude-model-undo {
+  margin-left: auto;
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+}
+@media (hover: none), (any-pointer: coarse) {
+  body[data-dsh-claude-style] .dsh-claude-model-remove,
+  body[data-dsh-claude-style] .dsh-claude-model-undo {
+    min-height: 44px;
+    min-width: 44px;
+    opacity: 1;
+  }
+}

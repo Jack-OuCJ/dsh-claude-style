@@ -18,7 +18,7 @@ export function createModelFooter(options: {
   slots(): HostSlotsService | null
   schedule(): void
   dismiss(): void
-  displayPane(pane: HTMLElement | null, beside?: HTMLButtonElement): boolean
+  displayPane(pane: HTMLElement | null): boolean
   /** Hand the focus back to the picker's trigger once a dialog is gone. */
   restoreFocus(): void
   /** Whether the seat refuses selection changes right now (a model selection is in flight). */
@@ -36,6 +36,7 @@ export function createModelFooter(options: {
   // ui-primitives, which only the host supplies, so the option rows' mechanism
   // takes the notice as a callback and stays loadable on its own.
   const toast = createHostToast()
+  const notice = (text: string) => toast.show({ text })
   const pluginOptions = createPluginOptions({
     ctx: options.ctx,
     slots: options.slots,
@@ -43,11 +44,13 @@ export function createModelFooter(options: {
     dismiss: options.dismiss,
     displayPane: options.displayPane,
     restoreFocus: options.restoreFocus,
-    notice: (text) => toast.show({ text }),
+    notice,
     schedule: options.schedule,
   })
 
   return {
+    notice,
+    paneEntry: pluginOptions.paneEntry,
     /** What the footer's rows depend on, for the level-1 render signature. */
     signature(): string {
       return `${teamMode.available()}|${pluginOptions.signature()}`

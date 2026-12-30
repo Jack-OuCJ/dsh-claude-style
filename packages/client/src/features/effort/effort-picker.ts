@@ -158,8 +158,10 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>, mount
       effortPop.setAttribute('data-dsh-claude-model-owner', owner)
       effortPop.setAttribute(QUIET_ATTR, '')
       setMenuPopoverOpen(effortPop, false)
-      effortPop.addEventListener('mouseenter', () => effortHoverIntent.cancel())
-      effortPop.addEventListener('mouseleave', () => {
+      effortPop.addEventListener('pointerenter', () => effortHoverIntent.cancel())
+      effortPop.addEventListener('pointerleave', event => {
+        // Lifting a finger ends contact inside the card, not a hover outside it.
+        if (event.pointerType === 'touch') return
         // A hold must not be cut short by the hover-close timer: the pointer
         // may travel out of the card with the button down and the gesture
         // goes on; a release OUTSIDE the card closes it (onDragEnd).
@@ -172,6 +174,8 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>, mount
     // detach/re-append would restart its animations (see the header note).
     const control = effortControlElement()
     if (control.parentElement !== effortPop) effortPop.appendChild(control)
+    const speed = ui.model?.effortSpeed?.()
+    if (speed && speed.parentElement === null) control.querySelector('.dsh-claude-effort-head')?.appendChild(speed)
   }
 
   /**
@@ -208,7 +212,10 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>, mount
       // (shared/popover.ts::pressKeepsPopoverOpen); the leave closes it.
       if (pressKeepsPopoverOpen(effortHoverOn(), cardOpen())) return
       if (cardOpen()) closeEffortPopover()
-      else openEffortPopover()
+      else {
+        openEffortPopover()
+        if (e.detail === 0) ui.model?.effortSpeed?.()?.focus()
+      }
     })
     // After the model's name, which the model picker keeps first in the box.
     box.appendChild(effortBtn)
@@ -270,6 +277,7 @@ export function install(_ctx: HostContext, ui: FeatureUi<typeof manifest>, mount
 
   function teardown() {
     effortHoverIntent.cancel()
+    ui.model?.effortSpeed?.()?.remove()
     // The slider's own waits — a hold's document listeners, a pending move, the
     // wait for the host's echo — go before the card it lives in is dropped.
     if (effortSlider !== null) effortSlider.dispose()
