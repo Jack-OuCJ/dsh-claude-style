@@ -133,6 +133,8 @@
   var directory = {
     /** How long the host's enumeration round trip takes, in milliseconds. */
     echoDelay: 0,
+    // A successful RPC can precede the session projection that updates the seat.
+    deferProjection: false,
     replaceGroups: function (next) {
       groups = next
       snapshot = { status: 'ready', current: snapshot.current, groups: groups }
@@ -145,6 +147,13 @@
       // round trip, and the snapshot carries no groups and no seat in it.
       snapshot = { status: 'selecting', current: null, groups: [] }
       emit()
+      if (directory.deferProjection) {
+        directory.publishSelection = function () {
+          snapshot = answer
+          emit()
+        }
+        return Promise.resolve({ ok: true })
+      }
       if (!(directory.echoDelay > 0)) {
         snapshot = answer
         emit()

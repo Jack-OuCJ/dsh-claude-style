@@ -6,37 +6,15 @@ import type { HostContext } from '@dsh-claude-style/engine/host'
 import { MODEL_OPTIONS_SLOT_KEY, MODEL_PANE_SLOT_KEY, MODEL_SPEED_PANE } from '@dsh-claude-style/contracts/services'
 import type { HostModelMenuControls, HostModelMenuOptionProps, HostModelPaneRef, HostSlotRegistration, HostSlotsService } from '@dsh-claude-style/contracts/services'
 import { activeLocale } from '../../core/i18n'
-import { isProgrammaticPress } from '../../shared/popover'
 import { acquireSlotBridge } from './slot-bridge'
 import type { BridgeCell } from './slot-bridge'
 import { copy } from './copy'
 
 /** Entries of that slot the picker draws itself: the host's Agent Teams row is team-mode.ts. */
 const TEAM_PANE = 'agent-team'
-const DRAWN_BY_PICKER = new Set([TEAM_PANE])
+const DRAWN_BY_PICKER = new Set([TEAM_PANE, MODEL_SPEED_PANE])
 
 type OptionEntry = HostSlotRegistration & { options: { id: string } }
-
-/** The speed pane calls its injected select and reports errors itself (D43).
- * Keep that result intact, including a refusal or a rejected request. */
-function speedPane(entry: HostSlotRegistration, selected: () => void): HostSlotRegistration {
-  return {
-    ...entry,
-    inject(sessionId) {
-      const face = entry.inject?.(sessionId)
-      const select = face?.select
-      if (typeof select !== 'function') throw new Error('Missing model speed selection action')
-      return {
-        ...face,
-        async select(selection: unknown) {
-          const result = await select(selection)
-          if (result?.ok !== false) selected()
-          return result
-        },
-      }
-    },
-  }
-}
 
 interface WrittenRow {
   node: HTMLElement
@@ -63,8 +41,7 @@ export function createPluginOptions(options: {
   dismiss(): void
   /** Show a notice from the menu owner. */
   notice(text: string): void
-  /** A side pane leaves the invoking row visible. */
-  displayPane(pane: HTMLElement | null, beside?: HTMLButtonElement): boolean
+  displayPane(pane: HTMLElement | null): boolean
   /** Focus the model trigger after dismissal or when the invoking row is gone or disabled. */
   restoreFocus(): void
   /** The scheduler wake-up asked for when registrations change. */
@@ -76,7 +53,7 @@ export function createPluginOptions(options: {
   const written = new Map<string, WrittenRow>()
   let serial = 0
   // Open pane state lasts only as long as the card and its session.
-  let activePane: { key: string, entry: HostSlotRegistration, sessionId: string, locale: string, selected: boolean, stopSize(): void } | null = null
+  let activePane: { key: string, entry: HostSlotRegistration, sessionId: string, locale: string, stopSize(): void } | null = null
 
   /** Both slots share stable callbacks and the current interaction lock. */
   const controls = {
@@ -133,54 +110,37 @@ export function createPluginOptions(options: {
     if (restoreFocus) {
       const row = opener(key)
       if (row) row.focus()
-      else if (key !== MODEL_SPEED_PANE) options.restoreFocus()
+      else options.restoreFocus()
     }
     return true
   }
 
   function openPane({ key, title }: HostModelPaneRef): void {
     const sessionId = currentSessionId(ctx)
-    if (sessionId === null || options.locked()) return
+    if (sessionId === null || options.locked() || key === MODEL_SPEED_PANE) return
     const entry = paneEntry(key)
     if (entry === undefined) {
       options.notice(copy('pluginPaneUnavailable'))
       return
     }
-    const speed = key === MODEL_SPEED_PANE
-    const hovering = speed && isProgrammaticPress()
-    if (hovering && activePane?.key === key) return
     const pane = buildElement('div', 'dsh-claude-model-plugin-pane')
     pane.setAttribute('role', 'group')
     pane.setAttribute('aria-label', title)
     pane.tabIndex = -1
-    if (!speed) {
-      const back = buildElement('button', 'dsh-claude-model-cell')
-      back.type = 'button'
-      back.textContent = copy('pluginPaneBack')
-      back.addEventListener('click', () => closePane(true))
-      pane.appendChild(back)
-    }
+    const back = buildElement('button', 'dsh-claude-model-cell')
+    back.type = 'button'
+    back.textContent = copy('pluginPaneBack')
+    back.addEventListener('click', () => closePane(true))
+    pane.appendChild(back)
     const node = buildElement('div', 'dsh-claude-model-plugin-pane-content')
     pane.appendChild(node)
     closePane()
-    if (!options.displayPane(pane, speed ? opener(key) : undefined)) return
-    // The host autofocuses the selected speed during the portal commit. On
-    // hover keep the composer's focus until the user actually presses a row.
-    if (hovering) node.inert = true
-    else pane.focus()
-    const stopSize = observeSize(node, () => {
-      if (node.inert && node.childElementCount) node.inert = false
-      schedule()
-    })
+    if (!options.displayPane(pane)) return
+    pane.focus()
+    const stopSize = observeSize(node, schedule)
     const locale = activeLocale()
-    const opened = { key, entry, sessionId, locale, selected: false, stopSize }
-    activePane = opened
-    const contribution = speed ? speedPane(entry, () => {
-      if (activePane !== opened) return
-      opened.selected = true
-      schedule()
-    }) : entry
-    const cell = { key, serial: ++serial, entry: contribution, node, props: {} }
+    activePane = { key, entry, sessionId, locale, stopSize }
+    const cell = { key, serial: ++serial, entry, node, props: {} }
     bridge.publish(paneSinkId, { sessionId, locale, cells: [cell], props: menuProps() })
   }
 
@@ -198,6 +158,7 @@ export function createPluginOptions(options: {
   }
 
   return {
+    paneEntry,
     teamSelection(sessionId: string) {
       return paneEntry(TEAM_PANE)?.inject?.(sessionId).selectTeamMode
     },
@@ -243,15 +204,6 @@ export function createPluginOptions(options: {
       if (activePane === null) return
       if (sessionId !== activePane.sessionId || locale !== activePane.locale || paneEntry(activePane.key) !== activePane.entry) {
         closePane()
-        return
-      }
-      // The footer is rebuilt when selection finishes. Let the portal unlock
-      // its new row before restoring focus; the composer trigger closes the menu.
-      if (activePane.selected && !options.locked()) {
-        const opened = activePane
-        queueMicrotask(() => {
-          if (activePane === opened) closePane(true)
-        })
         return
       }
       bridge.publish(paneSinkId, { props: menuProps() })

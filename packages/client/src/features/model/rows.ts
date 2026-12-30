@@ -15,6 +15,7 @@ import type { createHoverIntent } from '../../shared/popover'
 import type { HostContext } from '@dsh-claude-style/engine/host'
 import type { HostModelEntry, HostModelGroup } from '@dsh-claude-style/contracts/services'
 import { modelComparator as compareModelOrder } from './model-order'
+import { copy } from './copy'
 
 /**
  * Model picker rows: the row/cell builders and the two level-1 list selectors,
@@ -203,18 +204,6 @@ export function createModelRows(options: {
     painted.length = standing
   }
 
-  /**
-   * The rule that separates one provider's models from the next. The provider
-   * name rides the rule itself rather than trailing the model in parentheses:
-   * one quiet line above the group says who serves it, and the model names
-   * stay clean.
-   */
-  function buildProviderRule(name: string) {
-    const rule = buildElement('div', 'dsh-claude-model-rule')
-    if (name) rule.appendChild(buildElement('span', 'dsh-claude-model-rule-name', name))
-    return rule
-  }
-
   /** Each group's controlled content gets an id unique within this picker's rows. */
   let providerGroupSerial = 0
 
@@ -282,15 +271,11 @@ export function createModelRows(options: {
   /**
    * One model row, the skeleton every level builds from: brand mark, name, an
    * optional description line, the peak rate meter and a check when the model is
-   * in force. `onPick` is the whole difference between the rows — a list row
-   * puts its model in force, the current seat's own row only folds the picker.
+   * in force.
    * `provider` names the row's provider beside the model's name, for a row that
    * stands under no provider rule (the recent rows).
-   *
-   * Every row goes through here, the current seat's included: a row built
-   * anywhere else is a row that can quietly lose whatever the others carry.
    */
-  function buildModelRow(group: HostModelGroup, model: HostModelEntry, selected: boolean, withDescription: boolean, onPick: () => void, precomputed?: ModelRowPrecomputed, provider = '') {
+  function buildModelOption(group: HostModelGroup, model: HostModelEntry, selected: boolean, withDescription: boolean, precomputed?: ModelRowPrecomputed, provider = '') {
     // The shared row skeleton; the copy block keeps its own class, and
     // the vendor typography rides on the label inside it.
     const built = buildPopoverItem({ className: 'dsh-claude-model-option', role: 'menuitemradio', textClass: 'dsh-claude-model-copy', check: true })
@@ -359,31 +344,28 @@ export function createModelRows(options: {
     built.check!.innerHTML = selected ? POPOVER_CHECK_SVG : ''
     item.addEventListener('click', (e: MouseEvent) => {
       e.stopPropagation()
-      onPick()
+      pickModel(group.id, model.id)
     })
     return item
-  }
-
-  /** One selectable model row: picking it puts that model in force. */
-  function buildModelOption(group: HostModelGroup, model: HostModelEntry, selected: boolean, withDescription: boolean, precomputed?: ModelRowPrecomputed) {
-    return buildModelRow(group, model, selected, withDescription, () => { pickModel(group.id, model.id) }, precomputed)
   }
 
   /**
    * One recently used model: the recent rows stand in recency order under no
    * provider rule, so each names its own provider beside the model's name.
    */
-  function buildRecentOption(group: HostModelGroup, model: HostModelEntry, selected: boolean) {
-    return buildModelRow(group, model, selected, true, () => { pickModel(group.id, model.id) }, undefined, modelGroupName(group.id, group.name))
-  }
-
-  /**
-   * The model in force, as a row of its own for the case where level 1 lists no
-   * group carrying it: the same row with its check on, and picking it only folds
-   * the picker, because that model is already in force.
-   */
-  function buildCurrentOption(group: HostModelGroup, model: HostModelEntry) {
-    return buildModelRow(group, model, true, true, () => { closeSub() })
+  function buildRecentOption(group: HostModelGroup, model: HostModelEntry, selected: boolean, onRemove: () => void) {
+    const row = buildElement('div', 'dsh-claude-model-recent')
+    const provider = modelGroupName(group.id, group.name)
+    const remove = buildElement('button', 'dsh-claude-model-remove', '×')
+    remove.type = 'button'
+    remove.setAttribute('role', 'menuitem')
+    remove.setAttribute('aria-label', copy('removeRecent', { model: model.name || model.id, provider: provider || group.id }))
+    remove.addEventListener('click', event => {
+      event.stopPropagation()
+      onRemove()
+    })
+    row.append(buildModelOption(group, model, selected, true, undefined, provider), remove)
+    return row
   }
 
   /** The More-models row: label + chevron, hover opens the second level. */
@@ -420,8 +402,7 @@ export function createModelRows(options: {
    * is for. Repeating a provider across the two cards made the same models
    * appear twice, one card apart.
    *
-   * Only a GROUP counts as shown. The seat level 1 surfaces as a row of its
-   * own does not: that row carries one model, not the provider, so hiding the
+   * Only a GROUP counts as shown. A recent row carries one model; hiding its
    * provider's remaining models behind it would strand them.
    */
   function remainingGroups(groups: HostModelGroup[], sections: HostModelGroup[]) {
@@ -506,12 +487,10 @@ export function createModelRows(options: {
   }
 
   return {
-    buildProviderRule,
     buildProviderGroupShell,
     buildProviderGroup,
     buildModelOption,
     buildRecentOption,
-    buildCurrentOption,
     buildModelCell,
     levelOneSections,
     remainingGroups,

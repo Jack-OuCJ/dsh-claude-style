@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-30",
+  "group": "new",
+  "order": 0,
+  "external": false,
+  "zh": "在支持调速的模型名前或推理等级面板中点击闪电，依次切换当前模型可用的速度。最近使用的模型可以逐条移除、撤销，或从「更多模型」选回。",
+  "en": "Click the bolt beside a supported model or in the effort panel to cycle through its available speeds. Remove individual recent models, undo the last removal, or select them again under More models."
+}

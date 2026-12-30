@@ -212,6 +212,13 @@ test('empty list-slot item wrappers do not fill composer right or sidebar leadin
   expect(holds(card)).toBe(hold('composer-right-filled'))
   expect(holds(leadingOutlet)).toBe(`${hold('leading-slot-filled')} ${hold('leading-slot-item')}`)
 
+  rightControl.hidden = true
+  await settle()
+  expect(holds(card)).toBeNull()
+  rightControl.hidden = false
+  await settle()
+  expect(holds(card)).toBe(hold('composer-right-filled'))
+
   rightControl.remove()
   leadingControl.remove()
   await settle()

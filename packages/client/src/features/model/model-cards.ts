@@ -1,9 +1,7 @@
 import { AUTO_POPOVER_ALL, QUIET_ATTR } from '../../constants'
 import { readPrefs } from '../../core/prefs'
 import { closestFrom } from '@dsh-claude-style/engine/dom'
-import { MODEL_MENU_PANE_ATTRIBUTE } from '@dsh-claude-style/contracts/dom'
-import { MODEL_SPEED_PANE } from '@dsh-claude-style/contracts/services'
-import { POPOVER_MARGIN, POPOVER_OPEN_DELAY, canOpenPopover, closeOtherPopovers, createHoverIntent, createPointerWatch, positionAnchoredPopover, programmaticPress, registerPopover, removeStrayNodes, setMenuPopoverOpen, unregisterPopover } from '../../shared/popover'
+import { POPOVER_MARGIN, POPOVER_OPEN_DELAY, canOpenPopover, closeOtherPopovers, createHoverIntent, createPointerWatch, positionAnchoredPopover, registerPopover, removeStrayNodes, setMenuPopoverOpen, unregisterPopover } from '../../shared/popover'
 import { pageViewport } from '../../shared/page-zoom'
 import { releaseCardHeight } from './card-resize'
 import { createModelSubMenu } from './sub-menu'
@@ -41,9 +39,6 @@ export function createModelCards(options: {
   let modelBody: HTMLElement | null = null
   let modelFooter: HTMLElement | null = null
   let modelDetail: HTMLElement | null = null
-  let sideOpener: HTMLButtonElement | undefined
-  const speedSelector = `button[${MODEL_MENU_PANE_ATTRIBUTE}="${MODEL_SPEED_PANE}"]`
-  const sideCard = () => sideOpener ? modelDetail : modelSubPop
   /** Level 2's content: the search field and the list it filters (features/model/sub-menu.ts). */
   let modelSub: ReturnType<typeof createModelSubMenu> | null = null
   /**
@@ -102,7 +97,7 @@ export function createModelCards(options: {
 
   /** True while the pointer sits in either card, or in the gap between them. */
   function pointerInPicker() {
-    return pointerInCardBox(modelPop) || pointerInCardBox(sideCard())
+    return pointerInCardBox(modelPop) || pointerInCardBox(modelSubPop)
   }
 
   /** Close on leave. The gap between the two cards is the intent's keep-alive
@@ -112,7 +107,7 @@ export function createModelCards(options: {
     // A reader typing in the level-2 field or toggling a group inside the sub
     // card is still using it: shrinking the card on collapse must not fold it
     // out from under their pointer. Pressing elsewhere or Escape closes it then.
-    if ((modelDetail !== null && !sideOpener) || modelSubPop?.contains(document.activeElement)) return
+    if (modelDetail !== null || modelPop?.contains(document.activeElement) || modelSubPop?.contains(document.activeElement)) return
     closeModelPopovers()
   }
 
@@ -120,15 +115,9 @@ export function createModelCards(options: {
   // entry for BOTH levels, so opening the More-models card never folds the
   // card that carries it.
   const modelHoverIntent = createHoverIntent(openModelPopover, closeModelIfAway, POPOVER_OPEN_DELAY, MODEL_CLOSE_DELAY, pointerInPicker)
-  // React owns the localized pane title and openPane callback (D43).
-  const speedIntent = createHoverIntent(() => {
-    const button = modelFooter?.querySelector<HTMLButtonElement>(`${speedSelector}:hover:enabled`)
-    if (button && hoverOn() && !modelDetail) programmaticPress(button)
-  }, closeModelIfAway, POPOVER_OPEN_DELAY, MODEL_CLOSE_DELAY, pointerInPicker)
   registerPopover(popoverKey, closeModelPopovers)
 
   function closeModelPopovers() {
-    speedIntent.cancel()
     cancelCloseModel()
     subIntent.cancel()
     // The shared registry calls every closer on each hand-off, and the host
@@ -146,7 +135,6 @@ export function createModelCards(options: {
   }
 
   function foldSubMenu() {
-    if (sideOpener) options.onClose()
     if (modelSubPop?.getAttribute('data-open') !== 'true') return
     modelSub?.forget()
     setMenuPopoverOpen(modelSubPop, false)
@@ -175,7 +163,6 @@ export function createModelCards(options: {
 
   function openModelSub(focusField?: boolean) {
     if (!canOpenPopover(options.trigger())) return
-    if (sideOpener) options.onClose()
     if (modelDetail !== null) return
     cancelCloseModel()
     // Open BEFORE placing: the placement pass reads the sub card only while
@@ -193,11 +180,10 @@ export function createModelCards(options: {
     positionModelPopovers()
   }
 
-  function displayPane(pane: HTMLElement | null, beside?: HTMLButtonElement): boolean {
+  function displayPane(pane: HTMLElement | null): boolean {
     if (modelPop === null || modelBody === null || modelFooter === null) return false
     if (pane !== null && modelPop.getAttribute('data-open') !== 'true') return false
     if (modelDetail === pane) return true
-    speedIntent.cancel()
     if (pane !== null) {
       cancelCloseModel()
       subIntent.cancel()
@@ -206,21 +192,10 @@ export function createModelCards(options: {
       // Folding the side card may race a later leave of the entire picker.
       cancelSubFold()
     }
-    sideOpener?.setAttribute('aria-expanded', 'false')
-    sideOpener = beside
     modelDetail?.remove()
     modelDetail = pane
-    modelBody.hidden = modelFooter.hidden = pane !== null && !beside
-    if (pane && beside) {
-      beside.setAttribute('aria-expanded', 'true')
-      pane.classList.add('dsh-claude-popover-card', 'dsh-claude-model-popover')
-      pane.setAttribute('data-dsh-claude-model-owner', owner)
-      pane.setAttribute(QUIET_ATTR, '')
-      pane.setAttribute('data-open', 'true')
-      pane.addEventListener('mouseenter', cancelCloseModel)
-      pane.addEventListener('mouseleave', scheduleCloseModel)
-      document.body.appendChild(pane)
-    } else if (pane) {
+    modelBody.hidden = modelFooter.hidden = pane !== null
+    if (pane) {
       modelPop.removeAttribute('role')
       modelPop.appendChild(pane)
     } else if (modelPop.getAttribute('data-open') === 'true') {
@@ -254,7 +229,7 @@ export function createModelCards(options: {
     // From the box, not the model's button: it is the row's one item and its
     // right edge is what both cards hang from (seat-box.ts).
     const pos = positionAnchoredPopover(anchor, modelPop, { side: 'above', gap: 6 })
-    const side = sideCard()
+    const side = modelSubPop
     if (side?.getAttribute('data-open') === 'true') {
       const w2 = side.offsetWidth
       const h2 = side.offsetHeight
@@ -266,11 +241,6 @@ export function createModelCards(options: {
       let x2 = pos.x + modelPop.offsetWidth + 2
       if (x2 + w2 > viewport.width - POPOVER_MARGIN) {
         x2 = Math.max(POPOVER_MARGIN, pos.x - 4 - w2)
-        if (sideOpener && x2 + w2 > pos.x) {
-          // Keep the opener uncovered even when neither side fits (D81).
-          positionAnchoredPopover(sideOpener, side, { side: 'above', gap: 2 })
-          return
-        }
       }
       // Bottom-aligned with the first level; a level 2 TALLER than level 1
       // keeps its top instead, so it cannot push itself off the top edge.
@@ -312,13 +282,9 @@ export function createModelCards(options: {
       // row never crosses the popover's boundary. A move within the same
       // button must not restart the dwell.
       modelPop.addEventListener('mouseover', e => {
-        const speed = closestFrom(e.target, speedSelector)
-        if (speed && hoverOn() && !modelDetail && !(e.relatedTarget instanceof Node && speed.contains(e.relatedTarget))) {
-          speedIntent.scheduleOpen()
-        }
-        const side = sideCard()
+        const side = modelSubPop
         if (side?.getAttribute('data-open') !== 'true') return
-        if (sideOpener ? speed === sideOpener : closestFrom(e.target, '.dsh-claude-model-cell')) {
+        if (closestFrom(e.target, '.dsh-claude-model-cell')) {
           cancelCloseModel()
           return
         }
@@ -373,7 +339,7 @@ export function createModelCards(options: {
     body: () => modelBody,
     footer: () => modelFooter,
     popover: () => modelPop,
-    subPopover: sideCard,
+    subPopover: () => modelSubPop,
     sub: () => modelSub,
     mainOpen() { return modelPop !== null && modelPop.getAttribute('data-open') === 'true' },
     subOpen() { return modelSubPop !== null && modelSubPop.getAttribute('data-open') === 'true' },
@@ -403,13 +369,11 @@ export function createModelCards(options: {
       modelDetail = null
       modelSub = null
       pointerWatch.unbind()
-      speedIntent.cancel()
       cancelCloseModel()
     },
     /** Leave the shared popover registry, with no dwell left waiting to open a card, and stop a travel whose animation would outlive this generation. */
     dispose() {
       subIntent.cancel()
-      speedIntent.cancel()
       unregisterPopover(popoverKey)
       modelSub?.release()
       releaseCardHeight()

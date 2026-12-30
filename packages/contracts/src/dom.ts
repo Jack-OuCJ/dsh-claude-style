@@ -370,6 +370,8 @@ export const WORKSPACE_CHIP_LABEL_SELECTOR = '[data-dsh-claude-part~="workspace-
 export const MODEL_PLUGIN_OPTION_ID_ATTRIBUTE = 'data-option-id'
 /** The host's model-menu pane opener identifies the keyed pane for focus return (D3). */
 export const MODEL_MENU_PANE_ATTRIBUTE = 'data-model-menu-pane'
+/** olumi's read-only speed status in the composer's right slot (D3). */
+export const MODEL_SPEED_STATUS_SELECTOR = '[data-model-speed]'
 /** A host button that opens a dialog: the model and effort pickers in the composer stack. */
 export const DIALOG_TRIGGER_SELECTOR = 'button[aria-haspopup="dialog"]'
 /** The sidebar footer block; the skin's account entry lives inside it. */

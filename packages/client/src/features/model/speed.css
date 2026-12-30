@@ -1,0 +1,89 @@
+body[data-dsh-claude-style] [data-dsh-claude-speed-replaced] {
+  display: none;
+}
+body[data-dsh-claude-style] .dsh-claude-speed {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+  transition: background-color var(--dsh-claude-timing-feedback);
+}
+body[data-dsh-claude-style] .dsh-claude-speed:hover {
+  background: var(--dsh-claude-hover-bg);
+}
+body[data-dsh-claude-style] .dsh-claude-speed:focus-visible {
+  outline: 2px solid var(--dsw-focus-ring-color);
+  outline-offset: -2px;
+}
+body[data-dsh-claude-style] .dsh-claude-speed:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+body[data-dsh-claude-style] .dsh-claude-speed svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+body[data-dsh-claude-style] .dsh-claude-speed:not([data-speed="standard"]) svg {
+  color: var(--dsw-alias-brand-primary);
+  fill: currentColor;
+}
+body[data-dsh-claude-style] .dsh-claude-speed-seat {
+  width: 28px;
+  height: 28px;
+}
+body[data-dsh-claude-style] .dsh-claude-speed-seat span {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 4px);
+  z-index: var(--dsh-claude-layer-tooltip);
+  padding: 4px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  pointer-events: none;
+  background: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-bg-base);
+}
+body[data-dsh-claude-style] .dsh-claude-speed-seat[data-hint] span {
+  display: block;
+}
+body[data-dsh-claude-style] .dsh-claude-speed-panel {
+  margin-left: auto;
+  width: 58px;
+  height: 26px;
+  gap: 3px;
+  justify-content: flex-start;
+  padding-left: 6px;
+  color: var(--dsw-alias-label-primary);
+}
+body[data-dsh-claude-style] .dsh-claude-speed-panel:not(:lang(zh), :lang(ja)) {
+  width: 112px;
+}
+body[data-dsh-claude-style] .dsh-claude-speed-panel:lang(en) {
+  width: 80px;
+}
+body[data-dsh-claude-style] .dsh-claude-speed-panel:lang(ja) {
+  width: 68px;
+}
+@media (hover: none), (any-pointer: coarse) {
+  body[data-dsh-claude-style] .dsh-claude-speed {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

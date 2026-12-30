@@ -386,8 +386,8 @@ export function holdRelations(vocabulary: PartsTableVocabulary): HoldRelation[] 
   {
     name: 'composer-right-filled',
     holder: '[data-composer-card]',
-    held: '[data-slot="conversation.input.right"] > :not([data-slot-item]):not([data-slot-error]), [data-slot="conversation.input.right"] > [data-slot-item] > :not([data-slot-error])',
-    attributes: ['data-slot', 'data-slot-item', 'data-slot-error'],
+    held: '[data-slot="conversation.input.right"] > :not([data-slot-item], [data-slot-error], [hidden]), [data-slot="conversation.input.right"] > [data-slot-item] > :not([data-slot-error], [hidden])',
+    attributes: ['data-slot', 'data-slot-item', 'data-slot-error', 'hidden'],
   },
   // theme/sidebar.css: list slots keep an empty `[data-slot-item]` mounted when a
   // registrant returns null, so `[data-slot]:empty` no longer marks an idle row.

@@ -64,6 +64,7 @@ export const RETIRED_OVERLAY_DEPENDENCIES = [
 ] as const
 
 export const HOST_DOM: HostDomEntry[] = [
+  { id: 'model.speed-status', value: dom.MODEL_SPEED_STATUS_SELECTOR, probe: { state: 'any', kind: 'none' }, use: 'olumi 0.4.0-rc.1 ModelSpeedIndicator, replaced only in the composer with a speed button (D3)' },
   { id: 'model.plugin-option-id', value: dom.MODEL_PLUGIN_OPTION_ID_ATTRIBUTE, probe: { state: 'any', kind: 'none' }, use: 'the option id a third-party model menu row carries, written by the picker so the row and its portal target stay matched (D76)' },
   { id: 'model.menu-pane', value: dom.MODEL_MENU_PANE_ATTRIBUTE, probe: { state: 'any', kind: 'none' }, use: 'the host model menu option marker for returning focus from a keyed pane (D3). The pinned 0.2.2-rc.5 capture predates keyed panes. The plugin-options mechanism spec holds the marker and slot controls' },
   { id: 'workspace.leading-outlet', value: dom.SESSION_STATUS_OUTLET_SELECTOR, probe: { state: 'conversation', kind: 'selector', min: 0 }, use: 'native idle leading outlet; third-party decoration in this outlet stays leading rather than treated as a status' },

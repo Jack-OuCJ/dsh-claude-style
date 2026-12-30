@@ -135,8 +135,12 @@ export function createSeatLabels(options: SeatLabelOptions) {
     syncLabel()
   }
 
+  function hostSeat(slot: HTMLElement) {
+    return slot.querySelector(`:scope > :not([${SLOT_NODE_ATTR}])`)
+  }
+
   function syncHostMark(slot: HTMLElement) {
-    const hostRoot = slot.querySelector(`:scope > :not([${SLOT_NODE_ATTR}])`)
+    const hostRoot = hostSeat(slot)
     if (hostRoot !== null) hostRoot.toggleAttribute('data-dsh-claude-model-host', readPrefs().effortSlider === true)
   }
 
@@ -297,6 +301,10 @@ export function createSeatLabels(options: SeatLabelOptions) {
   return {
     /** The seat's part of the pass's write: the seat, its label and the mark. */
     sync: syncModelControl,
+    locked() {
+      const root = modelSlot && hostSeat(modelSlot)
+      return !root || root.matches(':disabled') || root.querySelector('button:disabled') !== null
+    },
     reseat,
     /** Hand the host's own seat and the skin's trigger back. */
     drop: dropModelControl,
