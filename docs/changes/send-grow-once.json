@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-31",
+  "group": "fixes",
+  "order": 0,
+  "external": true,
+  "zh": "修复「在原地长出来」气泡在发送过程中重建时重复播放入场动画的问题，连续发送相同内容时每条消息各自播放一次",
+  "en": "Keep each outgoing bubble on one growth timeline when its row is rebuilt, even when the same message is sent twice in quick succession"
+}
